@@ -1,0 +1,62 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: channelpro-postgres
+    environment:
+      POSTGRES_DB: channelpro
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d channelpro"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  ml_service:
+    build: ./ml_service
+    container_name: channelpro-ml
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgrespassword@postgres:5432/channelpro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    build: ./backend
+    container_name: channelpro-backend
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - DATABASE_URL=postgresql://postgres:postgrespassword@postgres:5432/channelpro
+      - ML_SERVICE_URL=http://ml_service:8000
+      - JWT_SECRET=channelpro_super_secret_jwt_key_2026
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ml_service:
+        condition: service_started
+
+  frontend:
+    build: ./frontend
+    container_name: channelpro-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - VITE_API_URL=http://localhost:5000
+      - VITE_ML_URL=http://localhost:8000
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:

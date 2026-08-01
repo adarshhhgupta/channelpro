@@ -1,0 +1,171 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --paper: #FAFAF7;
+  --ink: #1C2624;
+  --ink-soft: rgba(28, 38, 36, 0.60);
+  --ink-faint: rgba(28, 38, 36, 0.32);
+  --line: rgba(28, 38, 36, 0.11);
+  --slate: #46637A;
+  --slate-soft: #E7EDF1;
+  --green: #2F7D5B;
+  --green-soft: #E5F1EA;
+  --amber: #B98026;
+  --amber-soft: #F7EEDD;
+  --red: #B14A3D;
+  --red-soft: #F6E7E4;
+  --panel: #FFFFFF;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  font-family: 'Inter', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 42px 42px;
+  background-position: -1px -1px;
+}
+
+.display {
+  font-family: 'Space Grotesk', sans-serif;
+}
+
+.mono {
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+/* Functional status badges */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 2px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.badge.good, .badge.cleared, .badge.approved {
+  background: var(--green-soft);
+  color: var(--green);
+  border: 1px solid rgba(47, 125, 91, 0.2);
+}
+
+.badge.warn, .badge.held {
+  background: var(--amber-soft);
+  color: var(--amber);
+  border: 1px solid rgba(185, 128, 38, 0.2);
+}
+
+.badge.bad, .badge.blocked, .badge.overdue {
+  background: var(--red-soft);
+  color: var(--red);
+  border: 1px solid rgba(177, 74, 61, 0.2);
+}
+
+.badge.slate {
+  background: var(--slate-soft);
+  color: var(--slate);
+  border: 1px solid rgba(70, 99, 122, 0.2);
+}
+
+/* Panel Card */
+.panel-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgba(28, 38, 36, 0.04);
+}
+
+.panel-header {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #FCFCFA;
+}
+
+/* Payment-Gate Stepper */
+.stepper-container {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stepper-node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+
+}
+
+.stepper-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.stepper-dot.done {
+  background: var(--green);
+  color: #fff;
+}
+
+.stepper-dot.current {
+  border: 2px solid var(--amber);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.stepper-dot.blocked {
+  background: var(--red);
+  color: #fff;
+}
+
+.stepper-dot.default {
+  border: 1.5px solid var(--ink-faint);
+  color: var(--ink-faint);
+}
+
+.stepper-line {
+  height: 1px;
+  width: 16px;
+  background: var(--line);
+}
+
+/* Live manifest scrolling animation */
+@keyframes row-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-row-in {
+  animation: row-in 0.5s ease forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-row-in {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

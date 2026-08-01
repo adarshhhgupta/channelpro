@@ -1,0 +1,12 @@
+{
+  "name": "channelpro-monorepo",
+  "version": "1.0.0",
+  "description": "ChannelPro Monorepo - Distributor Supply Chain Platform",
+  "scripts": {
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev:backend": "cd backend && npm run dev",
+    "build:frontend": "cd frontend && npm run build",
+    "build:backend": "cd backend && npm run build",
+    "build": "cd frontend && npm run build && cd ../backend && npm run build"
+  }
+}
