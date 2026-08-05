@@ -1,162 +1,138 @@
-import React, { useState } from 'react';
-import { PaymentGateStepper } from './PaymentGateStepper';
-import { ArrowUpRight, ArrowDownRight, AlertTriangle, CheckCircle, Clock } from 'lucide-react';
+import React from 'react';
+import { useDistributor } from '../context/DistributorContext';
+import { ShoppingBag, Truck, Package, AlertTriangle, ArrowRight } from 'lucide-react';
 
 interface Props {
   onNavigate: (view: string) => void;
 }
 
 export const DashboardView: React.FC<Props> = ({ onNavigate }) => {
-  const [orders, setOrders] = useState([
-    { id: 'PO-2218', retailer: 'Annapurna Bazaar', mode: 'COD', amt: 6300, status: 'placed' as const },
-    { id: 'PO-2216', retailer: 'Raghav Agencies', mode: 'Credit Limit', amt: 21000, status: 'held' as const, reason: 'Credit Limit Exceeded' },
-    { id: 'PO-2215', retailer: 'New Milan Traders', mode: 'Prepaid', amt: 8150, status: 'held' as const, reason: 'Prepaid Awaiting Payment' },
-    { id: 'PO-2214', retailer: 'Sri Krishna Stores', mode: 'Credit Limit', amt: 12400, status: 'approved' as const },
-  ]);
+  const { orders, products, returns, exceptions, findRetailer, findProduct } = useDistributor();
 
-  const [exceptions, setExceptions] = useState([
-    { id: 'EX-401', retailer: 'Raghav Agencies', amt: 21000, reason: '4-year loyal retailer, bank RTGS transfer initiated — TXN998241' }
-  ]);
+  const pendingOrdersCount = orders.filter(o => o.status === 'held' || o.status === 'blocked').length;
+  const unassignedCount = orders.filter(o => o.status === 'cleared').length;
+  const stockValue = products.reduce((acc, p) => acc + p.onHand * p.price, 0);
+  const openReturnsCount = returns.filter(r => r.status === 'reported' || r.status === 'verified').length;
+  const pendingExceptionsCount = exceptions.filter(e => e.status === 'pending').length;
 
-  const handleApproveException = (exId: string) => {
-    setExceptions(prev => prev.filter(e => e.id !== exId));
-    setOrders(prev => prev.map(o => o.id === 'PO-2216' ? { ...o, status: 'approved', reason: undefined } : o));
-  };
+  const reorderProducts = products.filter(p => p.onHand <= p.reorder);
 
   return (
     <div className="space-y-6">
-      {/* KPI Row */}
+      {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1 */}
-        <div className="panel-card p-4">
-          <div className="mono text-[11px] uppercase tracking-wider text-[var(--ink-soft)] mb-1">
-            Pending Orders
+        <div className="panel-card p-4 space-y-1">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Pending Orders</span>
+            <ShoppingBag size={15} className="text-[var(--amber)]" />
           </div>
-          <div className="flex items-baseline justify-between">
-            <span className="display font-bold text-2xl">5</span>
-            <span className="mono text-xs text-[var(--green)] flex items-center gap-0.5">
-              <ArrowUpRight size={14} /> +2 today
-            </span>
-          </div>
+          <div className="display text-2xl font-bold">{pendingOrdersCount}</div>
+          <div className="mono text-[11px] text-amber-700">Held or Blocked by Payment Gate</div>
         </div>
 
-        {/* Card 2 */}
-        <div className="panel-card p-4">
-          <div className="mono text-[11px] uppercase tracking-wider text-[var(--ink-soft)] mb-1">
-            Held (Awaiting Pay)
+        <div className="panel-card p-4 space-y-1">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Awaiting Delivery</span>
+            <Truck size={15} className="text-[var(--slate)]" />
           </div>
-          <div className="flex items-baseline justify-between">
-            <span className="display font-bold text-2xl text-[var(--amber)]">2</span>
-            <span className="mono text-xs text-amber-700 flex items-center gap-0.5">
-              ₹29,150 held
-            </span>
-          </div>
+          <div className="display text-2xl font-bold">{unassignedCount}</div>
+          <div className="mono text-[11px] text-slate-600">Cleared & Ready to Assign</div>
         </div>
 
-        {/* Card 3 */}
-        <div className="panel-card p-4">
-          <div className="mono text-[11px] uppercase tracking-wider text-[var(--ink-soft)] mb-1">
-            Outstanding Receivables
+        <div className="panel-card p-4 space-y-1">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Stock Value on Hand</span>
+            <Package size={15} className="text-[var(--green)]" />
           </div>
-          <div className="flex items-baseline justify-between">
-            <span className="display font-bold text-2xl">₹95,800</span>
-            <span className="mono text-xs text-[var(--red)] flex items-center gap-0.5">
-              <ArrowUpRight size={14} /> 22% over limit
-            </span>
-          </div>
+          <div className="display text-2xl font-bold">₹{stockValue.toLocaleString('en-IN')}</div>
+          <div className="mono text-[11px] text-emerald-700">{products.length} Active SKUs</div>
         </div>
 
-        {/* Card 4 */}
-        <div className="panel-card p-4">
-          <div className="mono text-[11px] uppercase tracking-wider text-[var(--ink-soft)] mb-1">
-            This Month Margin
+        <div className="panel-card p-4 space-y-1">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Open Damage Returns</span>
+            <AlertTriangle size={15} className="text-[var(--red)]" />
           </div>
-          <div className="flex items-baseline justify-between">
-            <span className="display font-bold text-2xl text-[var(--green)]">22.06%</span>
-            <span className="mono text-xs text-[var(--green)] flex items-center gap-0.5">
-              <ArrowUpRight size={14} /> +1.4% vs July
-            </span>
-          </div>
+          <div className="display text-2xl font-bold">{openReturnsCount}</div>
+          <div className="mono text-[11px] text-rose-700">RMA Items Awaiting Action</div>
         </div>
       </div>
 
-      {/* Main Two-Column Layout */}
+      {/* Main Grid: Recent Orders & Alerts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Recent Orders Table */}
+        {/* Recent Orders (2 cols) */}
         <div className="lg:col-span-2 panel-card overflow-hidden">
           <div className="panel-header">
-            <span className="display font-semibold text-sm">Recent Dispatch Manifest</span>
-            <button 
+            <h2 className="display text-sm font-semibold">Recent Orders</h2>
+            <button
               onClick={() => onNavigate('orders')}
-              className="mono text-xs text-[var(--slate)] hover:underline"
+              className="mono text-xs text-slate-600 hover:text-black flex items-center gap-1"
             >
-              VIEW_ALL_ORDERS →
+              View all orders <ArrowRight size={13} />
             </button>
           </div>
-          <div className="divide-y divide-[var(--line)]">
-            {orders.map(o => (
-              <div key={o.id} className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:bg-slate-50 transition-colors">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="mono text-xs font-semibold">{o.id}</span>
-                    <span className="font-medium text-sm">{o.retailer}</span>
-                    <span className="mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
-                      {o.mode}
-                    </span>
-                  </div>
-                  {o.reason && (
-                    <div className="mono text-[11px] text-[var(--red)] mt-1">
-                      ⚠️ {o.reason}
-                    </div>
-                  )}
-                </div>
-                <div className="flex items-center gap-4">
-                  <span className="mono font-semibold text-sm">₹{o.amt.toLocaleString()}</span>
-                  <PaymentGateStepper status={o.status} holdReason={o.reason} />
-                </div>
-              </div>
-            ))}
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-[var(--line)] bg-[#FCFCFA] mono text-[11px] uppercase tracking-wider text-[var(--ink-soft)]">
+                  <th className="p-3">Order</th>
+                  <th className="p-3">Retailer</th>
+                  <th className="p-3 text-right">Amount</th>
+                  <th className="p-3 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--line)]">
+                {orders.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="p-6 text-center text-slate-400 mono">
+                      No orders placed yet. Go to Orders tab to place a new order.
+                    </td>
+                  </tr>
+                ) : (
+                  orders.slice(0, 6).map(o => {
+                    const r = findRetailer(o.retailerId);
+                    return (
+                      <tr key={o.id} className="hover:bg-slate-50">
+                        <td className="p-3 mono font-semibold">{o.id}</td>
+                        <td className="p-3 font-medium">{r?.name}</td>
+                        <td className="p-3 text-right mono font-semibold">₹{o.amount.toLocaleString('en-IN')}</td>
+                        <td className="p-3 text-right">
+                          <span className={`badge ${o.status === 'cleared' || o.status === 'delivered' ? 'good' : o.status === 'held' ? 'warn' : o.status === 'blocked' ? 'bad' : 'slate'}`}>
+                            {o.status.toUpperCase()}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
 
-        {/* Right Column: Stacked Panels */}
+        {/* Side Panel: Reorder & Exception Alerts */}
         <div className="space-y-6">
-          {/* Exception Requests Panel */}
+          {/* Reorder Alerts */}
           <div className="panel-card overflow-hidden">
             <div className="panel-header">
-              <span className="display font-semibold text-sm flex items-center gap-1.5">
-                <AlertTriangle size={15} className="text-amber-600" />
-                Pending Exceptions ({exceptions.length})
-              </span>
-              <button onClick={() => onNavigate('exceptions')} className="mono text-[11px] text-[var(--slate)] hover:underline">
-                MANAGE
-              </button>
+              <h2 className="display text-sm font-semibold">Products to Reorder</h2>
             </div>
-            <div className="p-4 space-y-3">
-              {exceptions.length === 0 ? (
-                <div className="mono text-xs text-slate-500 text-center py-4">
-                  No pending exception overrides.
+            <div className="divide-y divide-[var(--line)] text-xs">
+              {reorderProducts.length === 0 ? (
+                <div className="p-4 text-center text-slate-400 mono">
+                  All stock levels healthy.
                 </div>
               ) : (
-                exceptions.map(ex => (
-                  <div key={ex.id} className="p-3 border border-amber-200 bg-[var(--amber-soft)] rounded-sm space-y-2">
-                    <div className="flex items-center justify-between text-xs font-semibold">
-                      <span>{ex.retailer}</span>
-                      <span className="mono text-amber-800">₹{ex.amt.toLocaleString()}</span>
+                reorderProducts.map(p => (
+                  <div key={p.sku} className="p-3 flex items-center justify-between">
+                    <div>
+                      <div className="font-semibold">{p.name}</div>
+                      <div className="mono text-[10px] text-slate-500">{p.sku}</div>
                     </div>
-                    <p className="text-xs text-slate-700 leading-relaxed italic">
-                      "{ex.reason}"
-                    </p>
-                    <div className="flex items-center gap-2 pt-1">
-                      <button 
-                        onClick={() => handleApproveException(ex.id)}
-                        className="px-2.5 py-1 bg-[var(--green)] text-white rounded-sm text-[11px] mono font-medium hover:opacity-90"
-                      >
-                        APPROVE_OVERRIDE
-                      </button>
-                      <button className="px-2.5 py-1 border border-slate-300 rounded-sm text-[11px] mono text-slate-600 hover:bg-slate-100">
-                        DECLINE
-                      </button>
+                    <div className="text-right">
+                      <div className="mono font-bold text-rose-700">{p.onHand} left</div>
+                      <div className="mono text-[10px] text-slate-500">Reorder at {p.reorder}</div>
                     </div>
                   </div>
                 ))
@@ -164,27 +140,23 @@ export const DashboardView: React.FC<Props> = ({ onNavigate }) => {
             </div>
           </div>
 
-          {/* Warehouse Alerts Panel */}
+          {/* Exception Alerts */}
           <div className="panel-card overflow-hidden">
             <div className="panel-header">
-              <span className="display font-semibold text-sm">Warehouse Stock Alerts</span>
+              <h2 className="display text-sm font-semibold">Exception Override Requests</h2>
+              <span className="badge warn">{pendingExceptionsCount} pending</span>
             </div>
-            <div className="p-4 space-y-3">
-              <div className="p-3 border border-red-200 bg-[var(--red-soft)] rounded-sm text-xs space-y-1">
-                <div className="flex justify-between font-semibold text-[var(--red)]">
-                  <span>Reorder Point Triggered</span>
-                  <span className="mono">CH-NICO-4MG</span>
-                </div>
-                <p className="text-slate-600">Nicotex Gum stock at 25 strips (ROP: 40). Auto-PO drafted to Cipla.</p>
-              </div>
-
-              <div className="p-3 border border-amber-200 bg-[var(--amber-soft)] rounded-sm text-xs space-y-1">
-                <div className="flex justify-between font-semibold text-amber-800">
-                  <span>Aging Stock Coupon Live</span>
-                  <span className="mono">GC-HIT-400ML</span>
-                </div>
-                <p className="text-slate-600">65 days in warehouse. 12% clearance coupon active on retailer catalog.</p>
-              </div>
+            <div className="p-3 text-xs">
+              {pendingExceptionsCount === 0 ? (
+                <div className="text-slate-400 mono text-center py-2">No pending exception overrides.</div>
+              ) : (
+                <button
+                  onClick={() => onNavigate('exceptions')}
+                  className="w-full py-2 bg-[var(--ink)] text-white mono text-xs rounded-sm hover:bg-slate-800"
+                >
+                  Review {pendingExceptionsCount} Pending Request(s) →
+                </button>
+              )}
             </div>
           </div>
         </div>

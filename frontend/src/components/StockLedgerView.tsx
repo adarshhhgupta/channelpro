@@ -1,125 +1,188 @@
 import React, { useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, History, Layers } from 'lucide-react';
+import { useDistributor } from '../context/DistributorContext';
+import { BookOpen, PlusCircle, ArrowDownRight, ArrowUpRight } from 'lucide-react';
 
 export const StockLedgerView: React.FC = () => {
-  const [selectedSku, setSelectedSku] = useState('GC-SOAP-75G');
+  const { products, movements, selectedLedgerSku, setSelectedLedgerSku, addStockManually } = useDistributor();
 
-  const products = [
-    { sku: 'GC-SOAP-75G', name: 'Cinthol Original Soap 75g (Pack of 4)', stock: 180, rop: 120, status: 'sufficient' },
-    { sku: 'GC-HIT-400ML', name: 'Godrej Kala HIT Mosquito Spray 400ml', stock: 45, rop: 80, status: 'below_rop' },
-    { sku: 'CH-ORSL-200ML', name: 'Cipla ORS Apple Flavor 200ml Liquid', stock: 320, rop: 250, status: 'sufficient' },
-    { sku: 'CH-NICO-4MG', name: 'Nicotex Mint Chewing Gum 4mg (9s)', stock: 25, rop: 40, status: 'below_rop' },
-    { sku: 'DB-HONEY-500G', name: 'Dabur 100% Pure Honey 500g Bottle', stock: 95, rop: 60, status: 'sufficient' },
-  ];
+  const [sku, setSku] = useState(products[0]?.sku || '');
+  const [qty, setQty] = useState(50);
+  const [note, setNote] = useState('Manual stock correction');
 
-  // Stock movements database map
-  const movementsMap: Record<string, any[]> = {
-    'GC-SOAP-75G': [
-      { id: 'sm_02', type: 'OUT', delta: -120, balance: 180, ref: 'Order PO-2214 · Sri Krishna Stores', date: '2026-07-31 14:20' },
-      { id: 'sm_01', type: 'IN', delta: 300, balance: 300, ref: 'Goods Receipt gr_1001 · Godrej CP Inbound PO-901', date: '2026-07-17 10:15' },
-    ],
-    'GC-HIT-400ML': [
-      { id: 'sm_04', type: 'OUT', delta: -55, balance: 45, ref: 'Order PO-2210 · Venkatesh Enterprises', date: '2026-06-22 16:45' },
-      { id: 'sm_03', type: 'IN', delta: 100, balance: 100, ref: 'Goods Receipt gr_1002 · Godrej CP Inbound PO-902', date: '2026-05-28 09:30' },
-    ],
-    'CH-ORSL-200ML': [
-      { id: 'sm_07', type: 'IN', delta: 200, balance: 320, ref: 'Goods Receipt gr_1003 · Cipla Health Inbound PO-903', date: '2026-07-22 11:00' },
-      { id: 'sm_08', type: 'OUT', delta: -80, balance: 120, ref: 'Order PO-2205 · New Milan Traders', date: '2026-07-15 15:30' },
-    ],
-    'CH-NICO-4MG': [
-      { id: 'sm_06', type: 'OUT', delta: -25, balance: 25, ref: 'Order PO-2212 · Raghav Agencies', date: '2026-07-28 17:10' },
-      { id: 'sm_05', type: 'IN', delta: 50, balance: 50, ref: 'Goods Receipt gr_1004 · Cipla Health Inbound PO-904', date: '2026-07-12 11:20' },
-    ],
-    'DB-HONEY-500G': [
-      { id: 'sm_09', type: 'IN', delta: 100, balance: 95, ref: 'Goods Receipt gr_1005 · Dabur India Inbound PO-905', date: '2026-07-27 13:40' },
-    ]
+  const handleAddStock = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (qty > 0) {
+      addStockManually(sku, qty, note);
+    }
   };
 
-  const selectedProd = products.find(p => p.sku === selectedSku) || products[0];
-  const selectedMovements = movementsMap[selectedSku] || [];
+  const selectedProduct = products.find(p => p.sku === selectedLedgerSku) || products[0];
+  const skuMovements = movements.filter(m => m.sku === selectedLedgerSku);
 
-  const in30d = selectedMovements.filter(m => m.type === 'IN').reduce((sum, m) => sum + m.delta, 0);
-  const out30d = Math.abs(selectedMovements.filter(m => m.type === 'OUT').reduce((sum, m) => sum + m.delta, 0));
+  const totalIn = skuMovements.filter(m => m.type === 'in').reduce((acc, m) => acc + m.delta, 0);
+  const totalOut = skuMovements.filter(m => m.type === 'out').reduce((acc, m) => acc + m.delta, 0);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      {/* Left Column: Product Master List */}
-      <div className="lg:col-span-5 panel-card overflow-hidden">
+    <div className="space-y-6">
+      {/* Add Manual Stock Form */}
+      <div className="panel-card overflow-hidden">
         <div className="panel-header">
-          <span className="display font-semibold text-sm">Product Master Stock List</span>
-          <span className="mono text-xs text-slate-500">Select to View Ledger</span>
+          <div className="flex items-center gap-2">
+            <PlusCircle size={16} className="text-[var(--slate)]" />
+            <h2 className="display text-sm font-semibold">Add Manual Stock to Inventory</h2>
+          </div>
         </div>
-        <div className="divide-y divide-[var(--line)]">
-          {products.map(p => (
-            <div
-              key={p.sku}
-              onClick={() => setSelectedSku(p.sku)}
-              className={`p-3.5 flex items-center justify-between cursor-pointer transition-colors ${
-                selectedSku === p.sku ? 'bg-slate-100 border-l-4 border-l-[var(--slate)]' : 'hover:bg-slate-50'
-              }`}
+        <div className="p-3 bg-[#FCFCFA] text-xs text-slate-600 border-b border-[var(--line)]">
+          For inventory adjustments outside manufacturer POs (manual additions, corrections, initial stock).
+        </div>
+
+        <form onSubmit={handleAddStock} className="p-4 bg-[#FCFCFA] flex flex-wrap items-end gap-3 border-b border-[var(--line)]">
+          <div className="space-y-1">
+            <label className="mono text-[10px] uppercase text-slate-500 font-semibold block">Product</label>
+            <select
+              value={sku}
+              onChange={e => setSku(e.target.value)}
+              className="px-2.5 py-1.5 border border-[var(--line)] rounded-sm text-xs bg-white focus:outline-none"
             >
-              <div>
-                <div className="mono font-semibold text-xs text-slate-900">{p.sku}</div>
-                <div className="text-slate-600 text-xs font-medium truncate max-w-[200px]">{p.name}</div>
-              </div>
-              <div className="text-right">
-                <span className={`badge ${p.status === 'sufficient' ? 'good' : 'bad'}`}>
-                  {p.status === 'sufficient' ? 'sufficient' : 'insufficient · below reorder point'}
-                </span>
-                <div className="mono text-[11px] text-slate-500 mt-1">Stock: {p.stock} (ROP: {p.rop})</div>
-              </div>
-            </div>
-          ))}
-        </div>
+              {products.map(p => (
+                <option key={p.sku} value={p.sku}>{p.name} ({p.sku})</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="mono text-[10px] uppercase text-slate-500 font-semibold block">Qty</label>
+            <input
+              type="number"
+              min={1}
+              value={qty}
+              onChange={e => setQty(parseInt(e.target.value, 10) || 1)}
+              className="w-20 px-2.5 py-1.5 border border-[var(--line)] rounded-sm text-xs focus:outline-none"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="mono text-[10px] uppercase text-slate-500 font-semibold block">Note / Reason</label>
+            <input
+              type="text"
+              value={note}
+              onChange={e => setNote(e.target.value)}
+              className="w-60 px-2.5 py-1.5 border border-[var(--line)] rounded-sm text-xs focus:outline-none"
+              placeholder="Reason for correction..."
+            />
+          </div>
+
+          <button
+            type="submit"
+            className="px-4 py-1.5 bg-[var(--ink)] text-white text-xs mono rounded-sm hover:bg-slate-800 transition-colors"
+          >
+            Add to Inventory →
+          </button>
+        </form>
       </div>
 
-      {/* Right Column: Stock Movement Ledger (Canonical Source of Truth) */}
-      <div className="lg:col-span-7 panel-card overflow-hidden">
-        <div className="panel-header">
-          <div>
-            <span className="display font-semibold text-sm">Stock Movement Ledger</span>
-            <div className="mono text-xs text-[var(--slate)]">{selectedProd.sku} — {selectedProd.name}</div>
-          </div>
-          <span className="badge slate mono">SOURCE OF TRUTH</span>
-        </div>
-
-        {/* Summary Strip */}
-        <div className="grid grid-cols-3 divide-x divide-[var(--line)] border-b border-[var(--line)] bg-[#FCFCFA] p-3 text-center">
-          <div>
-            <div className="mono text-[10px] uppercase text-slate-500">Current Balance</div>
-            <div className="mono font-bold text-lg text-slate-900">{selectedProd.stock}</div>
-          </div>
-          <div>
-            <div className="mono text-[10px] uppercase text-slate-500">30-Day IN Total</div>
-            <div className="mono font-bold text-lg text-[var(--green)]">+{in30d}</div>
-          </div>
-          <div>
-            <div className="mono text-[10px] uppercase text-slate-500">30-Day OUT Total</div>
-            <div className="mono font-bold text-lg text-[var(--red)]">-{out30d}</div>
-          </div>
-        </div>
-
-        {/* Movement Rows Feed */}
-        <div className="divide-y divide-[var(--line)] max-h-[460px] overflow-y-auto">
-          {selectedMovements.map(m => (
-            <div key={m.id} className="p-4 flex items-center justify-between hover:bg-slate-50">
-              <div className="flex items-center gap-3">
-                <div className={`p-2 rounded-full ${m.type === 'IN' ? 'bg-[var(--green-soft)] text-[var(--green)]' : 'bg-[var(--red-soft)] text-[var(--red)]'}`}>
-                  {m.type === 'IN' ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
-                </div>
-                <div>
-                  <div className="font-medium text-xs text-slate-800">{m.ref}</div>
-                  <div className="mono text-[10px] text-slate-400">{m.date} · ID: {m.id}</div>
-                </div>
-              </div>
-              <div className="text-right mono">
-                <div className={`font-bold text-sm ${m.type === 'IN' ? 'text-[var(--green)]' : 'text-[var(--red)]'}`}>
-                  {m.type === 'IN' ? '+' : ''}{m.delta}
-                </div>
-                <div className="text-[10px] text-slate-500">Balance: {m.balance}</div>
-              </div>
+      {/* Main Grid: All Products Inventory & Per-SKU Movement Ledger */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Products Table */}
+        <div className="panel-card overflow-hidden">
+          <div className="panel-header">
+            <div className="flex items-center gap-2">
+              <BookOpen size={15} />
+              <h2 className="display text-sm font-semibold">Warehouse Inventory (Click to view Ledger)</h2>
             </div>
-          ))}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-[var(--line)] bg-[#FCFCFA] mono text-[11px] uppercase tracking-wider text-[var(--ink-soft)]">
+                  <th className="p-3">SKU / Product</th>
+                  <th className="p-3 text-right">On Hand</th>
+                  <th className="p-3 text-right">Reorder</th>
+                  <th className="p-3 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--line)]">
+                {products.map(p => {
+                  const isSelected = p.sku === selectedLedgerSku;
+                  const isLow = p.onHand <= p.reorder;
+                  return (
+                    <tr
+                      key={p.sku}
+                      onClick={() => setSelectedLedgerSku(p.sku)}
+                      className={`cursor-pointer transition-colors ${isSelected ? 'bg-amber-50 font-semibold' : 'hover:bg-slate-50'}`}
+                    >
+                      <td className="p-3">
+                        <div className="font-medium text-slate-900">{p.name}</div>
+                        <div className="mono text-[10px] text-slate-500">{p.sku} · {p.manufacturer}</div>
+                      </td>
+                      <td className="p-3 text-right mono font-bold text-sm">{p.onHand}</td>
+                      <td className="p-3 text-right mono text-slate-500">{p.reorder}</td>
+                      <td className="p-3 text-right">
+                        <span className={`badge ${isLow ? 'warn' : 'good'}`}>
+                          {isLow ? 'REORDER' : 'HEALTHY'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Selected SKU Ledger */}
+        <div className="panel-card overflow-hidden">
+          <div className="panel-header flex items-center justify-between">
+            <div>
+              <h2 className="display text-sm font-semibold">{selectedProduct?.name} Movement Ledger</h2>
+              <span className="mono text-[11px] text-slate-500">{selectedLedgerSku}</span>
+            </div>
+          </div>
+
+          {/* Session Stats */}
+          <div className="grid grid-cols-3 border-b border-[var(--line)] bg-[#FCFCFA] p-3 text-center">
+            <div>
+              <div className="mono text-[10px] text-slate-500 uppercase">Current Balance</div>
+              <div className="display font-bold text-lg">{selectedProduct?.onHand}</div>
+            </div>
+            <div>
+              <div className="mono text-[10px] text-emerald-700 uppercase">Session In (+)</div>
+              <div className="display font-bold text-lg text-emerald-700">+{totalIn}</div>
+            </div>
+            <div>
+              <div className="mono text-[10px] text-rose-700 uppercase">Session Out (-)</div>
+              <div className="display font-bold text-lg text-rose-700">-{totalOut}</div>
+            </div>
+          </div>
+
+          {/* Movement List */}
+          <div className="divide-y divide-[var(--line)] max-h-[380px] overflow-y-auto text-xs">
+            {skuMovements.length === 0 ? (
+              <div className="p-6 text-center text-slate-400 mono">
+                No movements recorded for {selectedProduct?.name} in this session yet.
+              </div>
+            ) : (
+              skuMovements.map(m => (
+                <div key={m.id} className="p-3 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <span className={`mono font-bold text-[10px] px-2 py-0.5 rounded-sm ${m.type === 'in' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
+                      {m.type.toUpperCase()}
+                    </span>
+                    <div>
+                      <div className="font-medium text-slate-800">{m.who}</div>
+                      <div className="mono text-[10px] text-slate-400">{m.date}</div>
+                    </div>
+                  </div>
+                  <div className="text-right mono">
+                    <div className={`font-bold ${m.type === 'in' ? 'text-emerald-700' : 'text-rose-700'}`}>
+                      {m.type === 'in' ? `+${m.delta}` : `-${m.delta}`}
+                    </div>
+                    <div className="text-[10px] text-slate-400">Bal: {m.balance}</div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       </div>
     </div>

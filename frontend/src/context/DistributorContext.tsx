@@ -1,0 +1,518 @@
+import React, { createContext, useContext, useState, ReactNode } from 'react';
+
+export interface Retailer {
+  id: string;
+  code: string;
+  name: string;
+  mode: 'credit' | 'prepaid' | 'cod';
+  creditLimit: number;
+  outstanding: number;
+  address: string;
+  gstin: string;
+}
+
+export interface Product {
+  sku: string;
+  name: string;
+  price: number;
+  onHand: number;
+  reorder: number;
+  manufacturer: string;
+  hsn: string;
+}
+
+export interface Staff {
+  id: string;
+  name: string;
+  role: 'Picker' | 'Verifier' | 'Delivery';
+}
+
+export interface Movement {
+  id: string;
+  sku: string;
+  type: 'in' | 'out';
+  delta: number;
+  balance: number;
+  who: string;
+  date: string;
+}
+
+export interface Order {
+  id: string;
+  retailerId: string;
+  sku: string;
+  qty: number;
+  amount: number;
+  status: 'cleared' | 'held' | 'blocked' | 'dispatched' | 'delivered';
+  gate: [string, string, string];
+  heldReason: string | null;
+  assignedStaff: string | null;
+}
+
+export interface Invoice {
+  id: string;
+  orderId: string;
+  retailerId: string;
+  amount: number;
+  status: 'unpaid' | 'paid';
+  date: string;
+  dueDate: string;
+}
+
+export interface ExceptionRequest {
+  id: string;
+  orderId: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'declined';
+}
+
+export interface PurchaseOrder {
+  id: string;
+  manufacturer: string;
+  sku: string;
+  orderedQty: number;
+  status: 'transit' | 'arrived' | 'received';
+}
+
+export interface DamageReturn {
+  id: string;
+  retailerId: string;
+  sku: string;
+  qty: number;
+  reason: string;
+  status: 'reported' | 'verified' | 'batched' | 'shipped';
+  manufacturer: string;
+  batchId: string | null;
+}
+
+export interface ReturnBatch {
+  id: string;
+  manufacturer: string;
+  returnIds: string[];
+  status: 'open' | 'shipped';
+  creditAmount: number;
+}
+
+export interface StaffTask {
+  id: string;
+  staffId: string;
+  description: string;
+  status: 'assigned' | 'done';
+}
+
+interface DistributorContextType {
+  retailers: Retailer[];
+  products: Product[];
+  staff: Staff[];
+  movements: Movement[];
+  orders: Order[];
+  invoices: Invoice[];
+  exceptions: ExceptionRequest[];
+  pos: PurchaseOrder[];
+  returns: DamageReturn[];
+  returnBatches: ReturnBatch[];
+  tasks: StaffTask[];
+  toastMessage: string | null;
+  selectedLedgerSku: string;
+  setSelectedLedgerSku: (sku: string) => void;
+  showToast: (msg: string) => void;
+  placeOrder: (retailerId: string, sku: string, qty: number) => void;
+  requestException: (orderId: string, reason: string) => void;
+  decideException: (exId: string, decision: 'approved' | 'declined') => void;
+  assignDelivery: (orderId: string, staffId: string) => void;
+  markDelivered: (orderId: string) => void;
+  addStockManually: (sku: string, qty: number, note: string) => void;
+  receivePO: (poId: string) => void;
+  logReturn: (retailerId: string, sku: string, qty: number, reason: string) => void;
+  verifyReturn: (id: string) => void;
+  batchReturns: (manufacturer: string) => void;
+  shipBatch: (batchId: string) => void;
+  assignTask: (staffId: string, description: string) => void;
+  completeTask: (taskId: string) => void;
+  payInvoice: (invId: string) => void;
+  findProduct: (sku: string) => Product | undefined;
+  findRetailer: (id: string) => Retailer | undefined;
+  findStaff: (id: string) => Staff | undefined;
+}
+
+const DistributorContext = createContext<DistributorContextType | undefined>(undefined);
+
+const initialRetailers: Retailer[] = [
+  { id: 'RET-01', code: 'SK', name: 'Sri Krishna Stores', mode: 'credit', creditLimit: 80000, outstanding: 12400, address: '12 Avenue Road, Chickpet, Bengaluru, KA 560053', gstin: '29AACPS1234F1Z2' },
+  { id: 'RET-02', code: 'NM', name: 'New Milan Traders', mode: 'prepaid', creditLimit: 0, outstanding: 0, address: '45 Commercial Street, Bengaluru, KA 560001', gstin: '29AAGCN5678H1Z9' },
+  { id: 'RET-03', code: 'RA', name: 'Raghav Agencies', mode: 'credit', creditLimit: 50000, outstanding: 38600, address: '7 KR Market Road, Bengaluru, KA 560002', gstin: '29AAMFR4321K1Z6' },
+  { id: 'RET-04', code: 'VE', name: 'Venkatesh Enterprises', mode: 'credit', creditLimit: 120000, outstanding: 34600, address: '22 Malleshwaram Main Rd, Bengaluru, KA 560003', gstin: '29AAJCV8765M1Z3' },
+  { id: 'RET-05', code: 'AB', name: 'Annapurna Bazaar', mode: 'cod', creditLimit: 0, outstanding: 0, address: '3 Jayanagar 4th Block, Bengaluru, KA 560011', gstin: '29AAKCA2468P1Z7' },
+];
+
+const initialProducts: Product[] = [
+  { sku: 'SKU-RC-005', name: 'Basmati Rice 5kg', price: 620, onHand: 42, reorder: 60, manufacturer: 'Amul Distribution Co.', hsn: '1006' },
+  { sku: 'SKU-CO-012', name: 'Cooking Oil 1L', price: 142, onHand: 310, reorder: 150, manufacturer: 'Amul Distribution Co.', hsn: '1512' },
+  { sku: 'SKU-DT-021', name: 'Detergent Powder 1kg', price: 98, onHand: 180, reorder: 120, manufacturer: 'Sunrise Chemicals', hsn: '3402' },
+  { sku: 'SKU-TP-009', name: 'Tea Powder 250g', price: 85, onHand: 96, reorder: 100, manufacturer: 'Golden Harvest Foods', hsn: '0902' },
+];
+
+const initialStaff: Staff[] = [
+  { id: 'ST-01', name: 'Manoj Kumar', role: 'Picker' },
+  { id: 'ST-02', name: 'Divya R.', role: 'Verifier' },
+  { id: 'ST-03', name: 'Irfan Sheikh', role: 'Delivery' },
+];
+
+const initialPOs: PurchaseOrder[] = [
+  { id: 'PO-MF-118', manufacturer: 'Amul Distribution Co.', sku: 'SKU-RC-005', orderedQty: 120, status: 'transit' },
+  { id: 'PO-MF-119', manufacturer: 'Golden Harvest Foods', sku: 'SKU-TP-009', orderedQty: 200, status: 'arrived' },
+];
+
+export const DistributorProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const [retailers, setRetailers] = useState<Retailer[]>(initialRetailers);
+  const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [staff] = useState<Staff[]>(initialStaff);
+  const [movements, setMovements] = useState<Movement[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [exceptions, setExceptions] = useState<ExceptionRequest[]>([]);
+  const [pos, setPos] = useState<PurchaseOrder[]>(initialPOs);
+  const [returns, setReturns] = useState<DamageReturn[]>([]);
+  const [returnBatches, setReturnBatches] = useState<ReturnBatch[]>([]);
+  const [tasks, setTasks] = useState<StaffTask[]>([]);
+  const [selectedLedgerSku, setSelectedLedgerSku] = useState<string>('SKU-RC-005');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const [orderSeq, setOrderSeq] = useState(2222);
+  const [poSeq, setPoSeq] = useState(120);
+  const [invSeq, setInvSeq] = useState(1046);
+  const [retSeq, setRetSeq] = useState(1);
+  const [batchSeq, setBatchSeq] = useState(1);
+  const [taskSeq, setTaskSeq] = useState(1);
+  const [moveSeq, setMoveSeq] = useState(1);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage(prev => (prev === msg ? null : prev));
+    }, 3200);
+  };
+
+  const findProduct = (sku: string) => products.find(p => p.sku === sku);
+  const findRetailer = (id: string) => retailers.find(r => r.id === id);
+  const findStaff = (id: string) => staff.find(s => s.id === id);
+
+  const addMovement = (sku: string, type: 'in' | 'out', delta: number, who: string, currentOnHand: number) => {
+    const newMove: Movement = {
+      id: `MOV-${moveSeq}`,
+      sku,
+      type,
+      delta,
+      balance: currentOnHand,
+      who,
+      date: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+    };
+    setMoveSeq(prev => prev + 1);
+    setMovements(prev => [newMove, ...prev]);
+  };
+
+  const evaluateGate = (retailer: Retailer, amount: number) => {
+    if (retailer.mode === 'cod') {
+      return { status: 'cleared' as const, gate: ['done', 'done', 'done'] as [string, string, string], reason: null };
+    }
+    if (retailer.mode === 'prepaid') {
+      return { status: 'held' as const, gate: ['done', 'current', ''] as [string, string, string], reason: 'Prepaid retailer — payment not yet received' };
+    }
+    if (retailer.outstanding + amount <= retailer.creditLimit) {
+      return { status: 'cleared' as const, gate: ['done', 'done', 'done'] as [string, string, string], reason: null };
+    }
+    const overage = (retailer.outstanding + amount - retailer.creditLimit).toLocaleString('en-IN');
+    return {
+      status: 'blocked' as const,
+      gate: ['done', 'blocked', ''] as [string, string, string],
+      reason: `Over credit limit (₹${overage} above ₹${retailer.creditLimit.toLocaleString('en-IN')})`,
+    };
+  };
+
+  const createInvoice = (orderId: string, retailerId: string, amount: number) => {
+    const now = new Date();
+    const due = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
+    const newInv: Invoice = {
+      id: `INV-${invSeq}`,
+      orderId,
+      retailerId,
+      amount,
+      status: 'unpaid',
+      date: now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+      dueDate: due.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+    };
+    setInvSeq(prev => prev + 1);
+    setInvoices(prev => [newInv, ...prev]);
+  };
+
+  const placeOrder = (retailerId: string, sku: string, qty: number) => {
+    const retailer = findRetailer(retailerId);
+    const product = findProduct(sku);
+    if (!retailer || !product || qty <= 0) return;
+
+    const amount = qty * product.price;
+    const gateResult = evaluateGate(retailer, amount);
+    const orderId = `PO-${orderSeq}`;
+    setOrderSeq(prev => prev + 1);
+
+    const newOrder: Order = {
+      id: orderId,
+      retailerId,
+      sku,
+      qty,
+      amount,
+      status: gateResult.status,
+      gate: gateResult.gate,
+      heldReason: gateResult.reason,
+      assignedStaff: null,
+    };
+
+    setOrders(prev => [newOrder, ...prev]);
+
+    if (gateResult.status === 'cleared') {
+      if (retailer.mode === 'credit') {
+        setRetailers(prev => prev.map(r => r.id === retailerId ? { ...r, outstanding: r.outstanding + amount } : r));
+      }
+      createInvoice(orderId, retailerId, amount);
+      showToast(`${orderId} cleared — ready to assign for delivery.`);
+    } else if (gateResult.status === 'blocked') {
+      showToast(`${orderId} blocked — ${gateResult.reason}`);
+    } else {
+      createInvoice(orderId, retailerId, amount);
+      showToast(`${orderId} held — awaiting payment (prepaid retailer).`);
+    }
+  };
+
+  const requestException = (orderId: string, reason: string) => {
+    const exId = `EX-${orderId}`;
+    setExceptions(prev => [{ id: exId, orderId, reason, status: 'pending' }, ...prev]);
+    showToast(`Exception requested for ${orderId}`);
+  };
+
+  const decideException = (exId: string, decision: 'approved' | 'declined') => {
+    setExceptions(prev => prev.map(e => e.id === exId ? { ...e, status: decision } : e));
+    const targetEx = exceptions.find(e => e.id === exId);
+    if (!targetEx) return;
+
+    if (decision === 'approved') {
+      setOrders(prev => prev.map(o => {
+        if (o.id === targetEx.orderId) {
+          const ret = findRetailer(o.retailerId);
+          if (ret && ret.mode === 'credit') {
+            setRetailers(rList => rList.map(r => r.id === ret.id ? { ...r, outstanding: r.outstanding + o.amount } : r));
+          }
+          return { ...o, status: 'cleared', gate: ['done', 'done', 'done'], heldReason: null };
+        }
+        return o;
+      }));
+      showToast(`Exception approved — ${targetEx.orderId} ready to assign for delivery.`);
+    } else {
+      showToast(`Exception declined for ${targetEx.orderId}.`);
+    }
+  };
+
+  const maybeAutoPO = (product: Product, updatedOnHand: number) => {
+    if (updatedOnHand <= product.reorder && !pos.some(p => p.sku === product.sku && p.status !== 'received')) {
+      const newPo: PurchaseOrder = {
+        id: `PO-MF-${poSeq}`,
+        manufacturer: product.manufacturer,
+        sku: product.sku,
+        orderedQty: product.reorder * 2,
+        status: 'transit',
+      };
+      setPoSeq(prev => prev + 1);
+      setPos(prev => [newPo, ...prev]);
+      showToast(`Auto-PO ${newPo.id} drafted to ${product.manufacturer} — ${product.name} below reorder point.`);
+    }
+  };
+
+  const assignDelivery = (orderId: string, staffId: string) => {
+    const order = orders.find(o => o.id === orderId);
+    if (!order) return;
+    const product = findProduct(order.sku);
+    const staffMember = findStaff(staffId);
+    if (!product || !staffMember) return;
+
+    if (product.onHand < order.qty) {
+      showToast(`Cannot assign ${orderId} — insufficient stock on hand.`);
+      return;
+    }
+
+    const newOnHand = product.onHand - order.qty;
+    setProducts(prev => prev.map(p => p.sku === product.sku ? { ...p, onHand: newOnHand } : p));
+
+    addMovement(product.sku, 'out', order.qty, `Order ${order.id} · ${findRetailer(order.retailerId)?.name}`, newOnHand);
+
+    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, assignedStaff: staffId, status: 'dispatched' } : o));
+
+    showToast(`${order.id} assigned to ${staffMember.name} — out for delivery, stock deducted.`);
+    maybeAutoPO(product, newOnHand);
+  };
+
+  const markDelivered = (orderId: string) => {
+    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'delivered' } : o));
+    showToast(`${orderId} marked delivered.`);
+  };
+
+  const addStockManually = (sku: string, qty: number, note: string) => {
+    const product = findProduct(sku);
+    if (!product || qty <= 0) return;
+    const newOnHand = product.onHand + qty;
+    setProducts(prev => prev.map(p => p.sku === sku ? { ...p, onHand: newOnHand } : p));
+    addMovement(sku, 'in', qty, note || 'Manual stock addition', newOnHand);
+    showToast(`${qty} units added to ${product.name}.`);
+  };
+
+  const receivePO = (poId: string) => {
+    const targetPo = pos.find(p => p.id === poId);
+    if (!targetPo || targetPo.status === 'received') return;
+    const product = findProduct(targetPo.sku);
+    if (!product) return;
+
+    const newOnHand = product.onHand + targetPo.orderedQty;
+    setProducts(prev => prev.map(p => p.sku === targetPo.sku ? { ...p, onHand: newOnHand } : p));
+    setPos(prev => prev.map(p => p.id === poId ? { ...p, status: 'received' } : p));
+    addMovement(targetPo.sku, 'in', targetPo.orderedQty, `${targetPo.id} · ${targetPo.manufacturer}`, newOnHand);
+    showToast(`${targetPo.id} received & verified — inventory updated.`);
+  };
+
+  const logReturn = (retailerId: string, sku: string, qty: number, reason: string) => {
+    const product = findProduct(sku);
+    if (!product || qty <= 0) return;
+    const newRet: DamageReturn = {
+      id: `RM-${retSeq}`,
+      retailerId,
+      sku,
+      qty,
+      reason: reason || 'Damage reported',
+      status: 'reported',
+      manufacturer: product.manufacturer,
+      batchId: null,
+    };
+    setRetSeq(prev => prev + 1);
+    setReturns(prev => [newRet, ...prev]);
+    showToast(`Return ${newRet.id} logged — awaiting warehouse verification.`);
+  };
+
+  const verifyReturn = (id: string) => {
+    setReturns(prev => prev.map(r => r.id === id ? { ...r, status: 'verified' } : r));
+    showToast(`${id} verified — eligible for next manufacturer batch.`);
+  };
+
+  const batchReturns = (manufacturer: string) => {
+    const eligible = returns.filter(r => r.status === 'verified' && r.manufacturer === manufacturer);
+    if (eligible.length === 0) {
+      showToast('No verified returns for this manufacturer yet.');
+      return;
+    }
+    const creditAmount = eligible.reduce((acc, r) => acc + r.qty * (findProduct(r.sku)?.price || 0), 0);
+    const batchId = `RB-${batchSeq}`;
+    setBatchSeq(prev => prev + 1);
+
+    const newBatch: ReturnBatch = {
+      id: batchId,
+      manufacturer,
+      returnIds: eligible.map(r => r.id),
+      status: 'open',
+      creditAmount,
+    };
+
+    setReturnBatches(prev => [newBatch, ...prev]);
+    setReturns(prev => prev.map(r => eligible.some(e => e.id === r.id) ? { ...r, status: 'batched', batchId } : r));
+    showToast(`Batch ${batchId} created — ${eligible.length} return(s) for ${manufacturer}.`);
+  };
+
+  const shipBatch = (batchId: string) => {
+    setReturnBatches(prev => prev.map(b => b.id === batchId ? { ...b, status: 'shipped' } : b));
+    setReturns(prev => prev.map(r => r.batchId === batchId ? { ...r, status: 'shipped' } : r));
+    const b = returnBatches.find(x => x.id === batchId);
+    showToast(`${batchId} shipped to ${b?.manufacturer} — credit note of ₹${b?.creditAmount.toLocaleString('en-IN')} expected.`);
+  };
+
+  const assignTask = (staffId: string, description: string) => {
+    const staffMember = findStaff(staffId);
+    if (!staffMember || !description) return;
+    const newTask: StaffTask = {
+      id: `TSK-${taskSeq}`,
+      staffId,
+      description,
+      status: 'assigned',
+    };
+    setTaskSeq(prev => prev + 1);
+    setTasks(prev => [newTask, ...prev]);
+    showToast(`Task assigned to ${staffMember.name}.`);
+  };
+
+  const completeTask = (taskId: string) => {
+    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, status: 'done' } : t));
+    showToast(`Task marked done.`);
+  };
+
+  const payInvoice = (invId: string) => {
+    const inv = invoices.find(i => i.id === invId);
+    if (!inv || inv.status === 'paid') return;
+
+    setInvoices(prev => prev.map(i => i.id === invId ? { ...i, status: 'paid' } : i));
+    const retailer = findRetailer(inv.retailerId);
+    const order = orders.find(o => o.id === inv.orderId);
+
+    if (order && order.status === 'held') {
+      setOrders(prev => prev.map(o => o.id === order.id ? { ...o, status: 'cleared', gate: ['done', 'done', 'done'], heldReason: null } : o));
+      showToast(`${inv.id} paid — ${order.id} ready to assign for delivery.`);
+    } else if (retailer && retailer.mode === 'credit') {
+      setRetailers(prev => prev.map(r => r.id === retailer.id ? { ...r, outstanding: Math.max(0, r.outstanding - inv.amount) } : r));
+      showToast(`${inv.id} paid — retailer outstanding reduced.`);
+    } else {
+      showToast(`${inv.id} marked paid.`);
+    }
+  };
+
+  return (
+    <DistributorContext.Provider
+      value={{
+        retailers,
+        products,
+        staff,
+        movements,
+        orders,
+        invoices,
+        exceptions,
+        pos,
+        returns,
+        returnBatches,
+        tasks,
+        toastMessage,
+        selectedLedgerSku,
+        setSelectedLedgerSku,
+        showToast,
+        placeOrder,
+        requestException,
+        decideException,
+        assignDelivery,
+        markDelivered,
+        addStockManually,
+        receivePO,
+        logReturn,
+        verifyReturn,
+        batchReturns,
+        shipBatch,
+        assignTask,
+        completeTask,
+        payInvoice,
+        findProduct,
+        findRetailer,
+        findStaff,
+      }}
+    >
+      {children}
+    </DistributorContext.Provider>
+  );
+};
+
+export const useDistributor = () => {
+  const context = useContext(DistributorContext);
+  if (!context) {
+    throw new Error('useDistributor must be used within a DistributorProvider');
+  }
+  return context;
+};

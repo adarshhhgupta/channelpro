@@ -1,0 +1,18 @@
+{
+  "short_name": "ChannelPro",
+  "name": "ChannelPro — Supply Chain & Distributor Operations",
+  "description": "Distributor-centric supply chain, warehouse inventory, billing & live operational ledger platform",
+  "icons": [
+    {
+      "src": "/pwa-icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "192x192 512x512",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#FAFAF7",
+  "theme_color": "#1C2624",
+  "display": "standalone",
+  "orientation": "portrait"
+}

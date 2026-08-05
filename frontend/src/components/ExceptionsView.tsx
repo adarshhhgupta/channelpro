@@ -1,75 +1,113 @@
-import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle, XCircle, ShieldCheck, History } from 'lucide-react';
+import React from 'react';
+import { useDistributor } from '../context/DistributorContext';
+import { AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
 
 export const ExceptionsView: React.FC = () => {
-  const [exceptions, setExceptions] = useState([
-    { id: 'EX-401', orderId: 'PO-2216', retailer: 'Raghav Agencies', requestedBy: 'Raghavendra Rao (Retailer)', reason: '4-year loyal retailer, bank RTGS transfer initiated — transaction ID TXN998241', amount: 21000, status: 'pending', date: '2026-08-01 22:30' },
-    { id: 'EX-398', orderId: 'PO-2202', retailer: 'Sri Krishna Stores', requestedBy: 'Krishna Kumar', reason: 'Urgent festival stock requirement — cash deposit receipt attached', amount: 15400, status: 'approved', date: '2026-07-28 11:15', approvedBy: 'Manager Ramesh' },
-  ]);
+  const { exceptions, orders, findRetailer, decideException } = useDistributor();
 
-  const handleApprove = (id: string) => {
-    setExceptions(prev => prev.map(e => e.id === id ? { ...e, status: 'approved', approvedBy: 'Manager Ramesh (Distributor)' } : e));
-  };
-
-  const handleDecline = (id: string) => {
-    setExceptions(prev => prev.map(e => e.id === id ? { ...e, status: 'declined', approvedBy: 'Manager Ramesh (Distributor)' } : e));
-  };
+  const pendingExceptions = exceptions.filter(e => e.status === 'pending');
+  const resolvedExceptions = exceptions.filter(e => e.status !== 'pending');
 
   return (
     <div className="space-y-6">
-      {/* Header Info Banner */}
-      <div className="p-4 bg-[var(--amber-soft)] border border-amber-200 rounded-sm flex items-start gap-3">
-        <AlertTriangle size={20} className="text-amber-700 shrink-0 mt-0.5" />
-        <div className="text-xs text-amber-900 leading-relaxed">
-          <span className="font-semibold">Controlled Exception Path Protocol:</span> Exception approvals bypass standard payment gates or credit limit caps. Every approval logs a permanent audit entry (who, when, why) and feeds into P&L risk analysis. Quota: Max 2 exception overrides per retailer per quarter.
+      {/* Pending Exception Override Requests */}
+      <div className="panel-card overflow-hidden">
+        <div className="panel-header">
+          <div className="flex items-center gap-2">
+            <AlertTriangle size={16} className="text-amber-600" />
+            <h2 className="display text-sm font-semibold">Pending Credit Limit Exception Requests</h2>
+          </div>
+          <span className="mono text-xs text-slate-500">{pendingExceptions.length} pending</span>
+        </div>
+        <div className="p-3 bg-[#FCFCFA] text-xs text-slate-600 border-b border-[var(--line)]">
+          Manager override workflow. Every approval or rejection is logged with the decision maker and reason.
+        </div>
+
+        <div className="divide-y divide-[var(--line)] text-xs">
+          {pendingExceptions.length === 0 ? (
+            <div className="p-6 text-center text-slate-400 mono">
+              No pending credit override requests.
+            </div>
+          ) : (
+            pendingExceptions.map(ex => {
+              const order = orders.find(o => o.id === ex.orderId);
+              const retailer = order ? findRetailer(order.retailerId) : undefined;
+              return (
+                <div key={ex.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 font-semibold mono">
+                      <span>{ex.id}</span>
+                      <span>·</span>
+                      <span>Order {ex.orderId}</span>
+                      <span>(₹{order?.amount.toLocaleString('en-IN')})</span>
+                    </div>
+                    <div className="text-slate-700 font-medium">{retailer?.name}</div>
+                    <div className="text-slate-600 italic">"Reason: {ex.reason}"</div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      onClick={() => decideException(ex.id, 'approved')}
+                      className="px-3 py-1.5 bg-emerald-700 text-white text-xs mono rounded-sm hover:bg-emerald-800 flex items-center gap-1"
+                    >
+                      <CheckCircle size={13} />
+                      Approve Exception
+                    </button>
+                    <button
+                      onClick={() => decideException(ex.id, 'declined')}
+                      className="px-3 py-1.5 bg-rose-700 text-white text-xs mono rounded-sm hover:bg-rose-800 flex items-center gap-1"
+                    >
+                      <XCircle size={13} />
+                      Decline
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
 
-      {/* Exception List */}
+      {/* Exception Decision Log */}
       <div className="panel-card overflow-hidden">
         <div className="panel-header">
-          <span className="display font-semibold text-sm">Exception Request Queue</span>
-          <span className="mono text-xs text-slate-500">Audit Trail Enabled</span>
+          <h2 className="display text-sm font-semibold">Exception Decision Log</h2>
+          <span className="mono text-xs text-slate-500">{resolvedExceptions.length} resolved</span>
         </div>
-        <div className="divide-y divide-[var(--line)]">
-          {exceptions.map(ex => (
-            <div key={ex.id} className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50">
-              <div className="space-y-1 max-w-2xl">
-                <div className="flex items-center gap-2">
-                  <span className="mono font-bold text-xs text-slate-900">{ex.id}</span>
-                  <span className="mono text-xs text-slate-500">({ex.orderId})</span>
-                  <span className="font-semibold text-sm text-slate-800">{ex.retailer}</span>
-                  <span className={`badge ${ex.status === 'approved' ? 'good' : ex.status === 'declined' ? 'bad' : 'warn'}`}>
-                    {ex.status.toUpperCase()}
-                  </span>
-                </div>
-                <div className="mono text-xs text-slate-600 font-semibold">Amount: ₹{ex.amount.toLocaleString()}</div>
-                <p className="text-xs text-slate-700 italic bg-amber-50/60 p-2 border border-amber-100 rounded-sm">
-                  "{ex.reason}"
-                </p>
-                <div className="mono text-[10px] text-slate-400">
-                  Requested by {ex.requestedBy} on {ex.date} {ex.approvedBy ? `· Reviewed by ${ex.approvedBy}` : ''}
-                </div>
-              </div>
 
-              {ex.status === 'pending' && (
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => handleApprove(ex.id)}
-                    className="px-3.5 py-2 bg-[var(--green)] text-white rounded-sm text-xs mono font-medium hover:opacity-90 flex items-center gap-1"
-                  >
-                    <CheckCircle size={14} /> APPROVE_OVERRIDE
-                  </button>
-                  <button
-                    onClick={() => handleDecline(ex.id)}
-                    className="px-3.5 py-2 border border-slate-300 text-slate-700 rounded-sm text-xs mono font-medium hover:bg-slate-100 flex items-center gap-1"
-                  >
-                    <XCircle size={14} /> DECLINE
-                  </button>
-                </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-[var(--line)] bg-[#FCFCFA] mono text-[11px] uppercase tracking-wider text-[var(--ink-soft)]">
+                <th className="p-3.5">Exception ID</th>
+                <th className="p-3.5">Order</th>
+                <th className="p-3.5">Reason Submitted</th>
+                <th className="p-3.5 text-right">Decision</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--line)]">
+              {resolvedExceptions.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="p-6 text-center text-slate-400 mono">
+                    No exceptions resolved yet.
+                  </td>
+                </tr>
+              ) : (
+                resolvedExceptions.map(ex => (
+                  <tr key={ex.id} className="hover:bg-slate-50">
+                    <td className="p-3.5 mono font-semibold">{ex.id}</td>
+                    <td className="p-3.5 mono">{ex.orderId}</td>
+                    <td className="p-3.5 text-slate-600">{ex.reason}</td>
+                    <td className="p-3.5 text-right">
+                      <span className={`badge ${ex.status === 'approved' ? 'good' : 'bad'}`}>
+                        {ex.status.toUpperCase()}
+                      </span>
+                    </td>
+                  </tr>
+                ))
               )}
-            </div>
-          ))}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
