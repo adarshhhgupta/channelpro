@@ -12,8 +12,8 @@ import { RetailerCatalogView } from './components/RetailerCatalogView';
 import { RetailerOrdersView } from './components/RetailerOrdersView';
 import { ManufacturerView } from './components/ManufacturerView';
 import { RagAssistantDrawer } from './components/RagAssistantDrawer';
-import { 
-  LayoutDashboard, ShoppingBag, Warehouse, BookOpen, ClipboardCheck, 
+import {
+  LayoutDashboard, ShoppingBag, Warehouse, BookOpen, ClipboardCheck,
   CreditCard, TrendingUp, AlertTriangle, UserCheck, Layers, LogOut, ArrowLeft
 } from 'lucide-react';
 
@@ -40,7 +40,7 @@ export const App: React.FC = () => {
       {/* Topbar */}
       <header className="h-14 bg-[rgba(250,250,247,0.92)] backdrop-blur-md border-b border-[var(--line)] px-6 flex items-center justify-between sticky top-0 z-40">
         <div className="flex items-center gap-3">
-          <button 
+          <button
             onClick={() => setRole('landing')}
             className="flex items-center gap-2 hover:opacity-80 transition-opacity"
             title="Return to Marketing Landing Page"
@@ -69,11 +69,10 @@ export const App: React.FC = () => {
               <button
                 key={r}
                 onClick={() => handleRoleChange(r)}
-                className={`px-2.5 py-1 rounded-sm text-[11px] capitalize font-medium transition-colors ${
-                  role === r
+                className={`px-2.5 py-1 rounded-sm text-[11px] capitalize font-medium transition-colors ${role === r
                     ? 'bg-[var(--ink)] text-white shadow-xs'
                     : 'text-slate-700 hover:text-black'
-                }`}
+                  }`}
               >
                 {r.replace('_', ' ')}
               </button>
@@ -224,11 +223,10 @@ interface SidebarItemProps {
 const SidebarItem: React.FC<SidebarItemProps> = ({ icon, label, active, onClick }) => (
   <button
     onClick={onClick}
-    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-sm text-xs transition-colors ${
-      active
+    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-sm text-xs transition-colors ${active
         ? 'bg-slate-700 text-white font-medium shadow-xs'
         : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-    }`}
+      }`}
   >
     {icon}
     <span>{label}</span>
