@@ -13,6 +13,10 @@ app.use(cors());
 app.use(express.json());
 
 // Health Check
+app.get('/', (req, res) => {
+  res.json({ message: 'ChannelPro Backend API is online', status: 'healthy', healthCheck: '/api/health' });
+});
+
 app.get('/api/health', (req, res) => {
   res.json({ status: 'healthy', service: 'ChannelPro Backend API', timestamp: new Date().toISOString() });
 });
