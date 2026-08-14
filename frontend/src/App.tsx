@@ -88,8 +88,24 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
 
         {/* Responsive Role Toggle */}
         <div className="flex items-center gap-2">
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-sm text-xs mono border border-slate-200 overflow-x-auto">
-            <span className="px-1.5 text-slate-500 text-[10px] hidden sm:inline">ROLE:</span>
+          {/* Mobile role select dropdown */}
+          <div className="sm:hidden flex items-center bg-[#1C2624] text-white px-2 py-1 rounded-sm border border-slate-700">
+            <span className="mono text-[9px] uppercase text-slate-400 mr-1.5 font-bold">Role:</span>
+            <select
+              value={role}
+              onChange={(e) => handleRoleChange(e.target.value as Role)}
+              className="bg-transparent text-white mono text-xs font-semibold focus:outline-none cursor-pointer pr-1"
+            >
+              <option value="distributor" className="bg-[#1C2624] text-white">Distributor</option>
+              <option value="retailer" className="bg-[#1C2624] text-white">Retailer</option>
+              <option value="warehouse_staff" className="bg-[#1C2624] text-white">Warehouse</option>
+              <option value="manufacturer" className="bg-[#1C2624] text-white">Manufacturer</option>
+            </select>
+          </div>
+
+          {/* Desktop/Tablet role tab pills */}
+          <div className="hidden sm:flex items-center bg-slate-100 p-0.5 rounded-sm text-xs mono border border-slate-200">
+            <span className="px-1.5 text-slate-500 text-[10px]">ROLE:</span>
             {(['distributor', 'retailer', 'warehouse_staff', 'manufacturer'] as const).map(r => (
               <button
                 key={r}
@@ -106,7 +122,7 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
 
           <button
             onClick={() => setRole('landing')}
-            className="p-1.5 text-slate-500 hover:text-slate-900 transition-colors"
+            className="p-1.5 text-slate-500 hover:text-slate-900 transition-colors shrink-0"
             title="Back to Landing Page"
           >
             <LogOut size={16} />

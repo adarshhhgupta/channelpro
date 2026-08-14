@@ -74,16 +74,16 @@ export const RagAssistantDrawer: React.FC<Props> = ({ role }) => {
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 flex items-center gap-2 px-3.5 py-2.5 sm:px-4 sm:py-3 bg-[var(--ink)] text-[var(--paper)] rounded-full shadow-2xl hover:scale-105 transition-all mono text-[11px] sm:text-xs"
+          className="fixed bottom-[70px] right-3 md:bottom-6 md:right-6 z-50 flex items-center gap-2 px-3 py-2 sm:px-4 sm:py-2.5 bg-[#1C2624] text-white border border-emerald-500/40 rounded-full shadow-2xl hover:scale-105 transition-all mono text-[11px] sm:text-xs"
         >
-          <Bot size={16} className="text-emerald-400" />
-          <span>RAG_ASSISTANT</span>
+          <Bot size={16} className="text-emerald-400 shrink-0" />
+          <span className="font-semibold tracking-wide">RAG_ASSISTANT</span>
         </button>
       )}
 
       {/* Floating Responsive Chat Drawer */}
       {isOpen && (
-        <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 w-[calc(100vw-32px)] sm:w-96 h-[460px] sm:h-[520px] bg-[var(--panel)] border border-[var(--ink)] rounded-md shadow-2xl flex flex-col overflow-hidden">
+        <div className="fixed bottom-[70px] right-3 left-3 md:left-auto md:right-6 md:bottom-6 z-50 w-auto md:w-96 h-[450px] md:h-[520px] max-h-[calc(100vh-85px)] bg-white border border-[#1C2624] rounded-lg shadow-2xl flex flex-col overflow-hidden">
           {/* Header */}
           <div className="p-3.5 bg-[var(--ink)] text-[var(--paper)] flex items-center justify-between">
             <div className="flex items-center gap-2">
