@@ -1,12 +1,12 @@
 # ChannelPro — Distributor-Centric Supply Chain, Warehouse & Billing Intelligence Platform
 
-[![Build & Deploy](https://img.shields.io/badge/CI%2FCD-Railway%20Auto--Deploy-purple?style=for-the-badge&logo=railway)](https://railway.app)
+[![Deploy on Render](https://img.shields.io/badge/Deploy-Render-46E3B7?style=for-the-badge&logo=render&logoColor=white)](https://render.com)
+[![Database](https://img.shields.io/badge/Database-Supabase%20PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-channelpro.is--a.dev-brightgreen?style=for-the-badge)](https://channelpro-frontend.onrender.com)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-18.2-61DAFB?style=for-the-badge&logo=react)](https://reactjs.org/)
 [![Vite](https://img.shields.io/badge/Vite-4.4-646CFF?style=for-the-badge&logo=vite)](https://vitejs.dev/)
 [![Node.js](https://img.shields.io/badge/Node.js-20.x-339933?style=for-the-badge&logo=nodedotjs)](https://nodejs.org/)
-[![Python](https://img.shields.io/badge/Python-3.10-3776AB?style=for-the-badge&logo=python)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.100-009688?style=for-the-badge&logo=fastapi)](https://fastapi.tiangolo.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-4169E1?style=for-the-badge&logo=postgresql)](https://www.postgresql.org/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker)](https://www.docker.com/)
 
@@ -47,8 +47,8 @@ mindmap
       Grounded RAG Assistant (pgvector)
     Deployment & Infrastructure
       Docker Compose Monorepo
-      Railway Cloud Auto-Deploy CI/CD
-      PostgreSQL 16 with Vector Search
+      Render Cloud Monorepo CI/CD
+      Supabase PostgreSQL with Vector Search
 ```
 
 ---
@@ -287,16 +287,44 @@ uvicorn main:app --reload --port 8000
 
 ---
 
-## ☁️ Continuous Deployment via Railway (CI/CD)
+## ☁️ Production Deployment Architecture (Render + Supabase + is-a.dev)
 
-ChannelPro is configured for **automated continuous deployment** on [Railway.app](https://railway.app):
+### 🔗 Live URLs
+* 🌐 **Production Web Application**: [https://channelpro-frontend.onrender.com](https://channelpro-frontend.onrender.com)
+* 🏷️ **Custom Developer Domain**: `https://channelpro.is-a.dev` *(Active via GitHub PR #55057 on [is-a-dev/register](https://github.com/is-a-dev/register))*
+* ⚙️ **Production Backend API**: [https://channelpro-backend.onrender.com/api/health](https://channelpro-backend.onrender.com/api/health)
+* 🐘 **Database**: PostgreSQL 16 with `pgvector` hosted on [Supabase](https://supabase.com) (Session Pooler IPv4)
 
-1. **GitHub Integration**: Connected directly to repository `adarshhhgupta/channelpro`.
-2. **Auto-Trigger**: Any `git push origin main` triggers Railway build pipelines.
-3. **Environment Isolation**:
-   - `frontend` service builds static distribution bundle.
-   - `backend` service runs TypeScript compiled server on assigned `$PORT`.
-   - `postgres` plugin hosts PostgreSQL 16 database instance with vector extensions.
+---
+
+### 🔄 Deployment Evolution: From Railway to Render.com + Supabase
+
+ChannelPro was originally hosted on [Railway.app](https://railway.app). However, following Railway's policy update where free accounts are limited to a 30-day / $5 trial credit before shutting down, the platform infrastructure was permanently migrated to a **100% Free Forever, Zero-Cost Production Stack**:
+
+| Component | Platform | Free Tier Benefits | Role |
+|---|---|---|---|
+| **Frontend** | **[Render.com](https://render.com)** | Unlimited bandwidth, Global CDN edge network, zero cold start | Serves React 18 + Vite static build |
+| **Backend API** | **[Render.com](https://render.com)** | 750 free server hours/month, automatic HTTPS/SSL | Express + Node.js API |
+| **Database** | **[Supabase](https://supabase.com)** | 500 MB permanent PostgreSQL, native `pgvector`, never expires | Persistent relational & vector store |
+| **Domain** | **[is-a.dev](https://is-a.dev)** | 100% free developer subdomain with automated SSL | `channelpro.is-a.dev` |
+
+---
+
+### 🚀 Continuous Deployment Workflow (CI/CD)
+
+The project leverages Render's **Infrastructure-as-Code Blueprint** ([`render.yaml`](./render.yaml)):
+
+```
+[ Local Development ]                   [ GitHub Repository ]                  [ Render Production ]
+1. Code & Test locally      ───>     2. git push origin main     ───>     3. Render Auto-Build & Deploy
+   (localhost:3000)                                                          (Live in ~60 seconds)
+```
+
+1. **GitHub Integration**: Direct webhook sync with `adarshhhgupta/channelpro` on branch `main`.
+2. **Automated Builds**: Every `git push origin main` triggers parallel background builds:
+   * `channelpro-frontend`: Runs `npm install && npm run build` and updates the static CDN.
+   * `channelpro-backend`: Compiles TypeScript and restarts the Express web service.
+3. **Zero-Downtime Swaps**: Live traffic is only redirected once new builds pass health checks. If a build fails, Render maintains the previous working version online.
 
 ---
 
