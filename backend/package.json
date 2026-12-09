@@ -1,7 +1,7 @@
 {
   "name": "channelpro-backend",
   "version": "1.0.0",
-  "description": "ChannelPro Node.js NestJS/Express Backend API",
+  "description": "ChannelPro Node.js Express Backend API",
   "main": "dist/server.js",
   "scripts": {
     "build": "tsc",

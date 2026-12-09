@@ -1,284 +1,368 @@
-# ChannelPro — Distributor-Centric Supply Chain, Warehouse & Billing Intelligence Platform
+<div align="center">
 
-[![Deploy on Render](https://img.shields.io/badge/Deploy-Render-46E3B7?style=for-the-badge&logo=render&logoColor=white)](https://render.com)
-[![Database](https://img.shields.io/badge/Database-Supabase%20PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-channelpro.is--a.dev-brightgreen?style=for-the-badge)](https://channelpro-frontend.onrender.com)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
-[![React](https://img.shields.io/badge/React-18.2-61DAFB?style=for-the-badge&logo=react)](https://reactjs.org/)
-[![Vite](https://img.shields.io/badge/Vite-4.4-646CFF?style=for-the-badge&logo=vite)](https://vitejs.dev/)
-[![Node.js](https://img.shields.io/badge/Node.js-20.x-339933?style=for-the-badge&logo=nodedotjs)](https://nodejs.org/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-4169E1?style=for-the-badge&logo=postgresql)](https://www.postgresql.org/)
-[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker)](https://www.docker.com/)
+# ChannelPro
 
----
+**Distributor-centric supply chain, warehouse, and billing platform for B2B FMCG and pharma distribution.**
 
-## 📌 Executive Summary
+Payment-gated dispatch · Canonical stock ledger · Scarce stock allocation · RMA credit batching · GST PDF invoices · FastAPI ML microservice
 
-**ChannelPro** is an enterprise-grade, distributor-centric supply chain, warehouse management, and billing intelligence platform designed to seamlessly connect all key operational nodes in the B2B distribution ecosystem:
+[Live Demo](https://channelpro-frontend.onrender.com) · [channelpro.is-a.dev](https://channelpro.is-a.dev) · [API Health](https://channelpro-backend.onrender.com/api/health) · [Report Bug](https://github.com/adarshhhgupta/channelpro/issues)
 
-$$\text{Manufacturer} \longrightarrow \text{Distributor} \longrightarrow \text{Warehouse Staff} \longrightarrow \text{Retailer}$$
+[![Live Demo](https://img.shields.io/badge/demo-channelpro.is--a.dev-2F7D5B?style=flat-square)](https://channelpro.is-a.dev)
+[![React](https://img.shields.io/badge/React-18.2-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
+[![Node.js](https://img.shields.io/badge/Node.js-Express%204%20%2B%20TS-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://expressjs.com/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
-It solves critical distribution friction points including **payment-gated dispatch holds**, **credit limit overruns**, **scarce stock allocation**, **FEFO/FIFO inventory aging discounts**, **RMA damaged goods reconciliation**, and **AI-driven demand forecasting & complaint intelligence**.
+<br />
 
----
+<img src="docs/screenshots/dashboard.png" alt="ChannelPro Distributor Dashboard" width="90%" />
 
-## 🧠 System Architecture & Capability Mind Map
-
-```mermaid
-mindmap
-  root((ChannelPro Ecosystem))
-    Distributor Core Operations
-      Payment-Gated Stepper
-      Credit Ledger & Audit Trail
-      Exceptions Override Workflow
-      Scarce Stock Allocation
-    Supply Chain & Inventory
-      Canonical Stock Movement Ledger
-      Inbound Goods Receipt & PO Reconcile
-      FEFO/FIFO Stock Batches
-      Aging Stock Discount Engine
-    Reverse Logistics (RMA)
-      Retailer Damaged Goods Claims
-      Manufacturer Return Batching
-      Credit Note Reconciliation
-    AI & Intelligence Suite
-      Time-Series Demand Forecasting
-      NLP Complaint Classifier
-      Grounded RAG Assistant (pgvector)
-    Deployment & Infrastructure
-      Docker Compose Monorepo
-      Render Cloud Monorepo CI/CD
-      Supabase PostgreSQL with Vector Search
-```
+</div>
 
 ---
 
-## 🏗️ High-Level System Architecture Diagram
+## The problem
 
-```mermaid
-flowchart TD
-    subgraph ClientLayer["🖥️ Client Layer (Frontend)"]
-        A["React 18 + Vite Single Page Application<br/>(Tailwind CSS / Operations Ledger UI)"]
-        B["Mobile PWA & Android Container<br/>(Capacitor JS Engine)"]
-    end
+In regional B2B distribution (`Manufacturer -> Distributor -> Retailer`), the distributor is squeezed from both sides: retailers send fragmented orders over calls and chats while expecting credit, and manufacturers require clean purchase orders, discrepancy proof, and batched returns before issuing credit notes. Without a single operational ledger, stock leaves the warehouse before payment terms are checked and damaged returns sit unreconciled.
 
-    subgraph APILayer["⚙️ Application Layer (Node.js Backend)"]
-        C["Express 4 REST API Gateway<br/>(TypeScript & JWT Auth)"]
-        D["Payment & Credit Gate State Machine"]
-        E["Canonical Stock Movement Ledger Engine"]
-        F["Warehouse Allocation Engine<br/>(Priority-Weighted & Pro-Rata)"]
-    end
-
-    subgraph MLLayer["🤖 Intelligence Layer (Python FastAPI)"]
-        G["FastAPI ML Service Engine"]
-        H["Demand Forecasting Model<br/>(Prophet / Holt-Winters)"]
-        I["NLP Complaint Urgency & Fault Classifier"]
-        J["Grounded RAG Policy Assistant<br/>(HuggingFace Embeddings)"]
-    end
-
-    subgraph DataLayer["💾 Data Layer (PostgreSQL 16)"]
-        K[("PostgreSQL 16 Relational Storage")]
-        L["pgvector Extension<br/>(384-dimensional RAG Vector Search)"]
-    end
-
-    A -->|REST API / HTTPS| C
-    B -->|REST API / HTTPS| C
-    C -->|Transactional SQL| K
-    C -->|HTTP / Microservice Call| G
-    G -->|Vector Similarity Search| L
-    G -->|Statistical Querying| K
-```
+ChannelPro models all four roles (`Distributor`, `Retailer`, `Warehouse Staff`, and `Manufacturer`) in one full-stack platform with payment-gated dispatch, signed stock movements, RMA batching, and GST invoice export.
 
 ---
 
-## 🔄 Order Lifecycle & Payment-Gated State Machine
+## Try the demo
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Retailer
-    participant API as Express API Server
-    participant DB as PostgreSQL Database
-    participant Alloc as Allocation Engine
-    actor Distributor as Distributor Admin
+- **Web app:** [channelpro.is-a.dev](https://channelpro.is-a.dev) (hosted on Render; mirror at [channelpro-frontend.onrender.com](https://channelpro-frontend.onrender.com))
+- **Backend API health:** [channelpro-backend.onrender.com/api/health](https://channelpro-backend.onrender.com/api/health)
 
-    Retailer->>API: Submit Purchase Order (SKUs & Quantities)
-    API->>DB: Check Retailer Credit Limit & Outstanding Balance
-    alt Payment Mode = Prepaid OR Credit Limit Exceeded
-        API-->>DB: Set Order Status = HELD (Hold Reason Logged)
-        API-->>Retailer: Order HELD (Awaiting Exception / Bank RTGS)
-        Distributor->>API: Review Exception Request & Approve Override
-        API->>DB: Update Exception Status = APPROVED
-    end
-    API->>Alloc: Trigger Stock Allocation (Priority-Weighted / Pro-Rata)
-    Alloc->>DB: Deduct Stock Batches & Log Stock Movement Ledger (OUT)
-    API->>DB: Update Order Status = APPROVED & DISPATCHED
-    API-->>Retailer: Order Dispatched with Live Tracking
-```
+> [!NOTE]
+> The free Render backend sleeps when idle, so the first API request after inactivity can take about 30–60 seconds to wake up. The interactive frontend demo runs immediately in the browser.
 
----
+### Demo access & seeded test scenarios
 
-## 🛠️ Technology Stack & Layer Matrix
+The demo uses a **role switcher** in the top navigation bar (no password prompt required; `database/seed.sql` does not seed login credentials in `users` yet, and `POST /api/auth/login` issues a JWT for the submitted role). From the landing page, use `LAUNCH_PLATFORM ->`, `DISTRIBUTOR_VIEW ->`, `RETAILER_VIEW`, or `ENTER_LIVE_PLATFORM ->`, then switch between the 4 roles (`Distributor`, `Retailer`, `Warehouse`, `Manufacturer`) in the top bar.
 
-| Layer | Technology | Purpose |
+<!-- TODO: Add seeded email/password demo logins once password-backed authentication is wired to database/seed.sql -->
+
+| Role | How to access | What you can test |
 | :--- | :--- | :--- |
-| **Frontend Framework** | **React 18 + Vite** | High-performance single page application with instant HMR |
-| **Styling & UI System** | **Tailwind CSS + Operations Ledger UI** | High-density operational UI palette (`--paper`, `--ink`, `--slate`) |
-| **Mobile Runtime** | **Capacitor 8** | Native Android container packaging & Progressive Web App (PWA) manifest |
-| **Backend Runtime** | **Node.js 20 + TypeScript** | Strongly-typed RESTful API architecture |
-| **API Framework** | **Express.js 4** | Modular routing, JWT middleware, & request validation |
-| **ML & AI Engine** | **Python 3.10 + FastAPI + Uvicorn** | Asynchronous machine learning microservice |
-| **Vector Search & RAG** | **pgvector (384-dim)** | Vector similarity search for grounded SOP & policy assistant |
-| **Database** | **PostgreSQL 16** | Relational transactional store with ACID guarantees |
-| **Containerization** | **Docker & Docker Compose** | Multi-container local orchestration |
-| **Production Cloud** | **Railway Cloud Platform** | Continuous Deployment via GitHub webhooks (`git push`) |
+| **Distributor** (`distributor`) | Click `LAUNCH_PLATFORM ->` / `DISTRIBUTOR_VIEW ->` or select `Distributor` | KPI dashboard, order payment-gate checks, exception approvals, stock ledger, billing & P&L |
+| **Retailer** (`retailer`) | Click `RETAILER_VIEW` or select `Retailer` | Product catalog (with 12% aging clearance coupon demo), cart checkout, order stepper status |
+| **Warehouse** (`warehouse_staff`) | Select `Warehouse` in top bar | Inbound PO goods receipt, stock ledger adjustments, scarce stock allocation |
+| **Manufacturer** (`manufacturer`) | Select `Manufacturer` in top bar | Incoming distributor PO status updates (`sent -> dispatched -> in_transit`) and RMA credit notes |
+
+When simulating orders in **Distributor -> Orders**, the 5 seeded retailers exercise different payment-gate branches (payment modes shown as `DistributorContext.tsx` / `database/seed.sql`):
+
+| Seeded Retailer | Payment Mode | Gate Behaviour |
+| :--- | :--- | :--- |
+| `Sri Krishna Stores` | `credit` / `credit-limit` | Cleared when `outstanding + order <= creditLimit` (₹80k UI / ₹50k SQL); generates invoice |
+| `New Milan Traders` | `prepaid` / `prepaid-only` | Held at `Payment Check` until the generated invoice is marked paid |
+| `Raghav Agencies` | `credit` / `credit-limit` | Triggers `blocked` (`Over credit limit`) when exceeding limit (₹50k UI / ₹30k SQL); supports Exception Override |
+| `Venkatesh Enterprises` | `credit` / `credit-limit` | High-limit platinum/tier account (₹120k UI / ₹100k SQL) for standard credit orders |
+| `Annapurna Bazaar` | `cod` / `cash-on-delivery` | Cleared immediately for delivery assignment |
 
 ---
 
-## 🎨 Operations Ledger Design System
+## Features
 
-ChannelPro features a custom **Operations Ledger Design System** tailored for high-density logistics dashboards:
+- **Payment-gated order flow & exception overrides** — Evaluates every order through a 3-node state machine (`Placed -> Payment Check -> Approved`) against `prepaid`, `credit`, and `cod` rules, with a reason-logged manager override workflow (`OrdersView`, `ExceptionsView`, `backend/src/controllers/orders.controller.ts`).
 
-- **Typography**: 
-  - `Space Grotesk` (Headings & Metrics)
-  - `Inter` (UI Controls & Navigation)
-  - `IBM Plex Mono` (SKUs, Order IDs, Monetary Values, & Ledger Deltas)
+  ![Payment-Gated Order Flow](docs/screenshots/orders-payment-gate.png)
 
-- **Color Tokens**:
-  - `--paper`: `#FAFAF7` *(Graph-paper background overlay)*
-  - `--ink`: `#1C2624` *(Primary text & high-contrast headers)*
-  - `--slate`: `#46637A` *(Functional primary brand accent)*
-  - `--green`: `#2F7D5B` *(Cleared / Sufficient Stock / Approved / Paid)*
-  - `--amber`: `#B98026` *(Held / Credit Review / Awaiting Settlement)*
-  - `--red`: `#B14A3D` *(Over Limit / Bad Debt / Discrepancy Flagged)*
+- **Canonical stock movement ledger & goods receipt** — Records signed `IN` and `OUT` movements with running balances for order dispatches, manual adjustments, and inbound manufacturer PO receipts (with ordered-vs-received discrepancy flagging in the backend controller).
 
----
+  ![Warehouse Stock Movement Ledger](docs/screenshots/stock-ledger.png)
 
-## ✨ Key Features & Technical Workflows
+- **RMA damaged-goods returns & credit batching** — Logs retailer damage claims, verifies them in the warehouse, groups verified items into per-manufacturer return batches, ships batches, and issues manufacturer credit notes (`ReturnsDamageView`, `ManufacturerView`, `GET /api/returns`).
 
-1. **Payment-Gated Dispatch Stepper**  
-   Strict 3-node state machine (`Placed` $\rightarrow$ `Payment Check` $\rightarrow$ `Approved`) enforcing prepaid terms, credit limits, and COD policies with a fully audited exception override workflow.
+  ![RMA Returns and Manufacturer Batching](docs/screenshots/returns-rma.png)
 
-2. **Canonical Stock Movement Ledger (`IN` / `OUT`)**  
-   Every inventory change generates an immutable ledger transaction recording source reference ID (`goods_receipt`, `order`, `adjustment`, `rma_return`), signed delta quantity, and balance after movement.
+- **GST tax invoice preview & PDF download** — Automatically generates invoices on order placement/clearance, computes CGST (2.5%) and SGST (2.5%), supports print view, and exports A4 PDFs client-side via `jsPDF` and `html2canvas` (`BillingView`, `InvoiceModal`).
 
-3. **Inbound Goods Receipt Verification**  
-   Verifies manufacturer shipments against purchase orders, automatically flagging discrepancies and logging inbound stock entries into FEFO (First-Expired, First-Out) batches.
+  ![Tax Invoice Preview and PDF Export](docs/screenshots/invoice-pdf.png)
 
-4. **Scarce Stock Allocation Engine**  
-   When order demand exceeds warehouse stock, the engine executes **Priority-Weighted** (retailer tier based) or **Pro-Rata** fair-share allocation strategies.
+- **Scarce stock allocation engine** — Allocates limited SKU inventory across pending orders using `priority-weighted` (retailer tier + order age) or `pro-rata` fair-share calculation (`backend/src/engines/allocation.engine.ts`, `WarehouseView`).
+- **Multi-role portals & Android wrapper** — Dedicated views for Distributor, Retailer (`RetailerCatalogView`, `RetailerOrdersView`), Warehouse Staff (`StaffTasksView`), and Manufacturer (`ManufacturerView`), packaged with Capacitor 8 (`frontend/android`).
+- **Python FastAPI ML microservice (`ml_service/`)** — Exposes endpoints for single exponential-smoothing (`alpha = 0.3`) demand forecasting with ROP/safety stock (`/forecast`), keyword-based complaint urgency and fault-origin classification (`/classify_complaint`), dispatch vs. order variance anomaly checks using a 15% threshold (`/detect_anomalies`), and grounded SOP Q&A over 4 in-memory SOP chunks (`/assistant/ask`, called by `RagAssistantDrawer` with a local fallback).
 
-5. **Aging-Stock Discount Engine**  
-   Identifies near-expiry or slow-moving inventory exceeding 30, 60, and 90 day thresholds and auto-generates live discount coupons for retailers.
-
-6. **RMA Damaged Goods & Credit Note Cycle**  
-   Handles retailer damaged goods claims with photo evidence, batches return items per manufacturer, and reconciles credit notes.
-
-7. **ML Demand Forecasting & Safety Stock**  
-   Time-series algorithms compute per-retailer purchase velocity to calculate optimal Reorder Points (ROP) and safety stock levels.
-
-8. **NLP Complaint Intelligence**  
-   Classifies incoming retailer complaints by **urgency** (`high_defect` vs `routine`) and **fault origin** (`manufacturing_defect`, `delivery_handling`, `packaging_issue`).
-
-9. **Grounded RAG AI Assistant (`pgvector`)**  
-   SOP and return policy assistant answering retailer queries using semantic vector search grounded strictly in verified policy documentation.
+> [!IMPORTANT]
+> **Current persistence note:** `database/schema.sql` and `database/seed.sql` define the full 21-table PostgreSQL + `pgvector` schema, while the Express backend currently stores runtime state in memory (`backend/src/db.ts`) and the React frontend manages interactive demo state via `DistributorContext.tsx`.
 
 ---
 
-## 🗄️ Database Schema ER Overview
+## Architecture
 
-```
-                      +------------------+
-                      |   manufacturers  |
-                      +--------+---------+
-                               | 1
-                               |
-                               | N
-+------------------+  N      +-+----------------+      N +-------------------+
-|    retailers     +---------+     products     +--------+   stock_batches   |
-+--------+---------+         +-+----------------+        +-------------------+
-         | 1                   | 1
-         |                     |
-         | N                   | N
-+--------+---------+         +-+----------------+        +-------------------+
-|      orders      +---------+    order_items   |        |  stock_movements  |
-+--------+---------+         +------------------+        +-------------------+
-         | 1
-         |
-         | N
-+--------+---------+         +------------------+        +-------------------+
-|     invoices     +---------+    exceptions    |        |  return_requests  |
-+------------------+         +------------------+        +-------------------+
+### System overview
+
+```mermaid
+flowchart LR
+    Client["React 18 + Vite Web App<br/>(Capacitor Android)"]
+    Backend["Express 4 + TypeScript API<br/>(:5000 · InMemoryStore)"]
+    ML["Python FastAPI ML Service<br/>(:8000 · Forecast / NLP / RAG)"]
+    DB[("Supabase PostgreSQL 16<br/>+ pgvector schema")]
+
+    Client -->|"REST / HTTPS"| Backend
+    Client -->|"POST /assistant/ask"| ML
+    Backend -.->|"Schema & planned persistence"| DB
+    ML -.->|"Planned vector & sales queries"| DB
 ```
 
+### Database schema (21 tables in `database/schema.sql`)
+
+#### Core ordering, procurement & inventory
+
+```mermaid
+erDiagram
+    users {
+        varchar id PK
+        varchar name
+        varchar email
+        varchar password_hash
+        varchar role
+    }
+    manufacturers {
+        varchar id PK
+        varchar name
+        varchar contact_email
+        int lead_time_days
+    }
+    retailers {
+        varchar id PK
+        varchar name
+        varchar payment_mode
+        numeric credit_limit
+        numeric outstanding_balance
+        varchar tier
+    }
+    products {
+        varchar sku PK
+        varchar name
+        varchar category
+        varchar manufacturer_id FK
+        numeric unit_price
+        numeric cost_price
+        int reorder_point
+        int safety_stock
+    }
+    stock_batches {
+        varchar id PK
+        varchar sku FK
+        int quantity
+        date received_date
+        date expiry_date
+    }
+    stock_movements {
+        varchar id PK
+        varchar sku FK
+        varchar type
+        int delta
+        int balance_after
+        varchar reference_type
+        varchar reference_id
+    }
+    purchase_orders {
+        varchar id PK
+        varchar manufacturer_id FK
+        varchar sku FK
+        int ordered_qty
+        varchar status
+        boolean auto_generated
+    }
+    goods_receipts {
+        varchar id PK
+        varchar po_id FK
+        varchar sku FK
+        int ordered_qty
+        int received_qty
+        int discrepancy
+        varchar status
+    }
+    orders {
+        varchar id PK
+        varchar retailer_id FK
+        varchar status
+        varchar payment_mode
+        numeric total_amount
+        varchar hold_reason
+    }
+    order_items {
+        varchar id PK
+        varchar order_id FK
+        varchar sku FK
+        int requested_qty
+        int allocated_qty
+        numeric subtotal
+    }
+
+    manufacturers ||--o{ products : supplies
+    manufacturers ||--o{ purchase_orders : receives
+    retailers ||--o{ orders : places
+    products ||--o{ stock_batches : stored_in
+    products ||--o{ stock_movements : tracked_in
+    products ||--o{ purchase_orders : ordered_in
+    products ||--o{ goods_receipts : verified_in
+    products ||--o{ order_items : line_of
+    purchase_orders ||--o{ goods_receipts : reconciled_by
+    orders ||--o{ order_items : contains
+```
+
+#### Billing, exceptions, returns & intelligence
+
+```mermaid
+erDiagram
+    retailers {
+        varchar id PK
+        varchar name
+    }
+    manufacturers {
+        varchar id PK
+        varchar name
+    }
+    products {
+        varchar sku PK
+        varchar name
+    }
+    orders {
+        varchar id PK
+        varchar retailer_id FK
+    }
+    invoices {
+        varchar id PK
+        varchar order_id FK
+        varchar retailer_id FK
+        numeric amount
+        varchar status
+        date due_date
+    }
+    payments {
+        varchar id PK
+        varchar invoice_id FK
+        varchar retailer_id FK
+        numeric amount
+        varchar payment_method
+    }
+    credit_ledger {
+        varchar retailer_id PK
+        numeric credit_limit
+        numeric outstanding_balance
+        numeric available_credit
+    }
+    exceptions {
+        varchar id PK
+        varchar order_id FK
+        varchar retailer_id FK
+        text reason
+        numeric amount
+        varchar status
+    }
+    return_requests {
+        varchar id PK
+        varchar retailer_id FK
+        varchar sku FK
+        int quantity
+        varchar status
+        text evidence_photo_url
+    }
+    return_batches {
+        varchar id PK
+        varchar manufacturer_id FK
+        int item_count
+        numeric total_value
+        varchar status
+    }
+    credit_notes {
+        varchar id PK
+        varchar batch_id FK
+        varchar manufacturer_id FK
+        numeric amount
+        varchar status
+    }
+    complaints {
+        varchar id PK
+        varchar retailer_id FK
+        text text
+        varchar urgency_label
+        varchar fault_origin_label
+    }
+    discount_rules {
+        varchar id PK
+        int min_age_days
+        int max_age_days
+        numeric discount_percent
+    }
+    coupons {
+        varchar code PK
+        varchar sku FK
+        numeric discount_percent
+        int min_order_qty
+        boolean is_active
+    }
+    document_chunks {
+        varchar id PK
+        varchar source_doc
+        varchar section_title
+        varchar manufacturer_id FK
+        vector embedding
+    }
+
+    retailers ||--o{ invoices : billed_to
+    retailers ||--o{ payments : submits
+    retailers ||--|| credit_ledger : has
+    retailers ||--o{ exceptions : requests
+    retailers ||--o{ return_requests : files
+    retailers ||--o{ complaints : logs
+    orders ||--o{ invoices : generates
+    orders ||--o{ exceptions : triggers
+    invoices ||--o{ payments : paid_by
+    products ||--o{ return_requests : claimed_for
+    products ||--o{ coupons : discounted_by
+    manufacturers ||--o{ return_batches : handles
+    manufacturers ||--o{ credit_notes : issues
+    manufacturers ||--o{ document_chunks : documents
+    return_batches ||--o{ credit_notes : settles
+```
+
 ---
 
-## 🚦 API Endpoints Reference
+## Quickstart
 
-### 🔐 Authentication
-* `POST /api/auth/login` — Authenticate user and issue JWT token
+### Option 1: Docker Compose (3 commands)
 
-### 📦 Orders & Exceptions
-* `GET /api/orders` — Fetch orders with filter criteria (status, retailer, date)
-* `POST /api/orders` — Place new purchase order with payment checks
-* `GET /api/exceptions` — Fetch pending credit limit exception requests
-* `POST /api/exceptions/request` — Submit exception override request
-* `POST /api/exceptions/approve` — Approve/Decline credit exception
-
-### 🏭 Inventory & Warehouse
-* `GET /api/inventory/products` — Retrieve product catalog with current stock
-* `GET /api/inventory/stock-ledger` — Retrieve canonical stock movement log
-* `GET /api/inventory/goods-receipts` — Get inbound PO goods receipt records
-* `POST /api/inventory/confirm-receipt` — Confirm inbound shipment & log stock `IN`
-* `GET /api/inventory/allocation-queue` — Preview warehouse allocation strategies
-
-### 💰 Finance & Billing
-* `GET /api/finance/billing` — Retrieve retailer invoices & payment ledgers
-* `GET /api/finance/profit-loss` — Generate distributor P&L summary report
-
----
-
-## 💻 Local Development Setup
-
-### Prerequisites
-- [Node.js 20+](https://nodejs.org/)
-- [Docker & Docker Compose](https://www.docker.com/)
-- [Python 3.10+](https://www.python.org/)
-
-### Option 1: Quickstart with Docker Compose (Recommended)
 ```bash
-# Clone the repository
 git clone https://github.com/adarshhhgupta/channelpro.git
 cd channelpro
-
-# Build and start all 4 services (Postgres, ML, Backend, Frontend)
-docker-compose up --build -d
+docker compose up --build -d
 ```
-Access the services at:
-- **Frontend App**: `http://localhost:3000`
-- **Backend API**: `http://localhost:5000`
-- **ML Microservice**: `http://localhost:8000`
-- **PostgreSQL Database**: `localhost:5432`
 
----
+Ports exposed in [`docker-compose.yml`](docker-compose.yml):
+- **Frontend:** `http://localhost:3000` (multi-stage Node build served via Nginx with SPA fallback)
+- **Backend API:** `http://localhost:5000` (`/api/health`)
+- **ML Service:** `http://localhost:8000` (`/health`)
+- **PostgreSQL (`pgvector/pgvector:pg16`):** `localhost:5432` (auto-loads [`database/schema.sql`](database/schema.sql) and [`database/seed.sql`](database/seed.sql))
 
-### Option 2: Monorepo Development Mode
+### Option 2: Manual dev mode
 
-#### 1. Backend API (Node.js / Express)
+Configure environment variables from the `.env.example` templates first:
+- [`backend/.env.example`](backend/.env.example) -> `backend/.env`
+- [`frontend/.env.example`](frontend/.env.example) -> `frontend/.env`
+- [`ml_service/.env.example`](ml_service/.env.example) -> `ml_service/.env`
+
+**1. Backend API (`backend/`):**
 ```bash
 cd backend
 npm install
 npm run dev
 ```
 
-#### 2. Frontend Application (React / Vite)
+**2. Frontend (`frontend/`):**
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-#### 3. ML Service (Python / FastAPI)
+**3. ML Service (`ml_service/`):**
 ```bash
 cd ml_service
 pip install -r requirements.txt
@@ -287,49 +371,87 @@ uvicorn main:app --reload --port 8000
 
 ---
 
-## ☁️ Production Deployment Architecture (Render + Supabase + is-a.dev)
+## Tech stack
 
-### 🔗 Live URLs
-* 🌐 **Production Web Application**: [https://channelpro-frontend.onrender.com](https://channelpro-frontend.onrender.com)
-* 🏷️ **Custom Developer Domain**: `https://channelpro.is-a.dev` *(Active via GitHub PR #55057 on [is-a-dev/register](https://github.com/is-a-dev/register))*
-* ⚙️ **Production Backend API**: [https://channelpro-backend.onrender.com/api/health](https://channelpro-backend.onrender.com/api/health)
-* 🐘 **Database**: PostgreSQL 16 with `pgvector` hosted on [Supabase](https://supabase.com) (Session Pooler IPv4)
-
----
-
-### 🔄 Deployment Evolution: From Railway to Render.com + Supabase
-
-ChannelPro was originally hosted on [Railway.app](https://railway.app). However, following Railway's policy update where free accounts are limited to a 30-day / $5 trial credit before shutting down, the platform infrastructure was permanently migrated to a **100% Free Forever, Zero-Cost Production Stack**:
-
-| Component | Platform | Free Tier Benefits | Role |
-|---|---|---|---|
-| **Frontend** | **[Render.com](https://render.com)** | Unlimited bandwidth, Global CDN edge network, zero cold start | Serves React 18 + Vite static build |
-| **Backend API** | **[Render.com](https://render.com)** | 750 free server hours/month, automatic HTTPS/SSL | Express + Node.js API |
-| **Database** | **[Supabase](https://supabase.com)** | 500 MB permanent PostgreSQL, native `pgvector`, never expires | Persistent relational & vector store |
-| **Domain** | **[is-a.dev](https://is-a.dev)** | 100% free developer subdomain with automated SSL | `channelpro.is-a.dev` |
+| Layer | Technology | Details |
+| :--- | :--- | :--- |
+| **Frontend** | React 18.2, Vite 4.4, TypeScript 5.0, Tailwind CSS 3.3 | Operations Ledger UI, `lucide-react`, `jsPDF` + `html2canvas` PDF export |
+| **Mobile** | Capacitor 8.5 | Android project configuration in [`frontend/android`](frontend/android) |
+| **Backend API** | Node.js, Express 4.18, TypeScript 5.1 | REST API with `cors`, `dotenv`, `jsonwebtoken` |
+| **ML Service** | Python 3.10, FastAPI, Uvicorn, Pydantic, NumPy, scikit-learn | Demand forecast, complaint classifier, anomaly check, SOP assistant |
+| **Database** | PostgreSQL 16 + `pgvector` | 21-table schema (`database/schema.sql`) and seed data (`database/seed.sql`) |
+| **Hosting** | Render + Supabase + is-a.dev | Render static site & web service (`render.yaml`), Supabase Postgres |
 
 ---
 
-### 🚀 Continuous Deployment Workflow (CI/CD)
+<details>
+<summary>API reference (verified routes from backend/src/server.ts and ml_service/main.py)</summary>
 
-The project leverages Render's **Infrastructure-as-Code Blueprint** ([`render.yaml`](./render.yaml)):
+### Backend API (`http://localhost:5000`)
 
-```
-[ Local Development ]                   [ GitHub Repository ]                  [ Render Production ]
-1. Code & Test locally      ───>     2. git push origin main     ───>     3. Render Auto-Build & Deploy
-   (localhost:3000)                                                          (Live in ~60 seconds)
-```
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/` | API online status banner |
+| `GET` | `/api/health` | Service health check and timestamp |
+| `POST` | `/api/auth/login` | Issues a 24h JWT for `{ role, email }` (`distributor`, `retailer`, `warehouse_staff`, `manufacturer`) |
+| `GET` | `/api/orders` | List orders; supports `filter` (`cleared`/`approved`, `held`, `blocked`), `role`, `retailerId` |
+| `POST` | `/api/orders` | Place order, evaluate payment gate, and log `OUT` stock movement when approved |
+| `GET` | `/api/exceptions` | List credit/payment exception override requests |
+| `POST` | `/api/exceptions/request` | Submit exception override request (`reason` min 10 chars) |
+| `POST` | `/api/exceptions/approve` | Approve exception override, release held order, and deduct stock |
+| `GET` | `/api/products` | List products with `healthy` or `below_reorder` status |
+| `GET` | `/api/stock-ledger` | List `IN`/`OUT` stock movements (optional `sku` query) and 30-day totals |
+| `GET` | `/api/goods-receipts` | List inbound manufacturer goods receipts |
+| `POST` | `/api/goods-receipts/confirm` | Confirm receipt quantity, compute discrepancy, update stock, and log `IN` movement |
+| `GET` | `/api/allocation-queue` | Simulate scarce stock allocation (`sku`, `strategy=priority-weighted\|pro-rata`) |
+| `GET` | `/api/returns` | List retailer damaged-goods return requests |
+| `GET` | `/api/finance/billing` | Retrieve retailer credit ledger and invoices |
+| `GET` | `/api/finance/pnl` | Retrieve current-month P&L snapshot and 6-month history |
+| `GET` | `/api/manufacturer/pos` | List manufacturer purchase orders |
+| `POST` | `/api/manufacturer/update-status` | Acknowledge manufacturer PO status update |
 
-1. **GitHub Integration**: Direct webhook sync with `adarshhhgupta/channelpro` on branch `main`.
-2. **Automated Builds**: Every `git push origin main` triggers parallel background builds:
-   * `channelpro-frontend`: Runs `npm install && npm run build` and updates the static CDN.
-   * `channelpro-backend`: Compiles TypeScript and restarts the Express web service.
-3. **Zero-Downtime Swaps**: Live traffic is only redirected once new builds pass health checks. If a build fails, Render maintains the previous working version online.
+### ML Microservice (`http://localhost:8000`)
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/health` | ML service health check |
+| `POST` | `/forecast` | 30-day demand forecast, ROP, safety stock, and seasonality insight (`sku`, `retailer_id`, optional `historical_sales`) |
+| `POST` | `/classify_complaint` | Keyword-based complaint urgency (`high_defect`/`routine`) and fault origin (`delivery_handling`/`manufacturing_defect`/`packaging_issue`) |
+| `POST` | `/assistant/ask` | Grounded policy Q&A with source citations over SOP chunks (`question`, `role`) |
+| `POST` | `/detect_anomalies` | Flags dispatch vs. order quantity variance exceeding 15% (`staff_id`, `order_qty`, `dispatched_qty`) |
+
+</details>
+
+<details>
+<summary>Deployment (Render + Supabase + render.yaml)</summary>
+
+ChannelPro uses [`render.yaml`](render.yaml) for Render deployments paired with a Supabase PostgreSQL + `pgvector` database (previously prototyped on Railway before moving to Render + Supabase):
+
+| Service | Platform | Configuration |
+| :--- | :--- | :--- |
+| **Frontend** | Render Static Site (`channelpro-frontend`) | `rootDir: frontend`, `npm install && npm run build`, publishes `dist` with SPA rewrite `/* -> /index.html` |
+| **Backend API** | Render Web Service (`channelpro-backend`) | `rootDir: backend`, `plan: free`, `npm install && npm run build`, `npm start` on `PORT=5000` with generated `JWT_SECRET` |
+| **Database** | Supabase | PostgreSQL 16 with `pgvector` extension (`database/schema.sql`) |
+| **Domain** | is-a.dev | Custom domain `channelpro.is-a.dev` |
+
+</details>
 
 ---
 
-## 📄 License & Credits
+## Roadmap
 
-Designed & Developed by **Adarsh Kumar Gupta** for supply chain and warehouse distribution intelligence.
+Planned work and partial integrations not yet wired end-to-end:
 
-Distributed under the **MIT License**.
+- [ ] **PostgreSQL persistence:** Connect `backend/src/db.ts` and `frontend/src/context/DistributorContext.tsx` directly to Supabase PostgreSQL instead of in-memory state.
+- [ ] **Database-backed authentication:** Wire `/api/auth/login` to the `users` table with password hashing and seeded demo accounts.
+- [ ] **Live `pgvector` RAG search:** Generate 384-dim embeddings into `document_chunks.embedding` and query Supabase `pgvector` from `ml_service/rag_assistant.py` (currently uses keyword matching over 4 in-memory SOP chunks).
+- [ ] **Time-series model & UI integration:** Upgrade `ml_service/forecasting.py` from single exponential smoothing to Prophet / Holt-Winters trained on historical orders, and connect `/forecast`, `/classify_complaint`, and `/detect_anomalies` to the frontend.
+- [ ] **Automated aging-stock coupons & FEFO batches:** Compute batch age from `stock_batches` and dynamically apply `discount_rules` / `coupons` (currently a static coupon preview in `WarehouseView` and `RetailerCatalogView`).
+- [ ] **RMA photo evidence upload:** Add image upload and storage for `return_requests.evidence_photo_url`.
+- [ ] **Real-time delivery tracking:** Extend manual `dispatched -> delivered` status toggles with live shipment tracking.
+
+---
+
+## License & author
+
+Created by **Adarsh Kumar Gupta**. Licensed under the [MIT License](LICENSE).
