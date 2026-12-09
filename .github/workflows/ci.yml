@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: channelpro
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgrespassword
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d channelpro"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgrespassword@localhost:5432/channelpro
+      DB_SSL: "false"
+      JWT_SECRET: ci_test_only_jwt_secret_key_2026
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Type-check and build backend
+        working-directory: backend
+        run: npx tsc --noEmit && npm run build
+
+      - name: Type-check and build frontend
+        working-directory: frontend
+        run: npx tsc --noEmit && npm run build
+
+      - name: Syntax-check ML service
+        run: python -m py_compile ml_service/*.py
+
+      - name: Run database migrations and seed
+        working-directory: backend
+        run: npm run db:migrate && npm run db:seed
+
+      - name: Run integration tests
+        working-directory: backend
+        run: npm test
