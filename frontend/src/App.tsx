@@ -28,7 +28,7 @@ export type Role = 'landing' | 'distributor' | 'retailer' | 'warehouse_staff' | 
 const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> = ({ role, setRole }) => {
   const [currentView, setCurrentView] = useState<string>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
-  const { orders, products, pos, returns, tasks, exceptions } = useDistributor();
+  const { orders, products, pos, returns, tasks, exceptions, dataMode, isWakingServer } = useDistributor();
 
   const handleRoleChange = (newRole: Role) => {
     setRole(newRole);
@@ -88,6 +88,30 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
 
         {/* Responsive Role Toggle */}
         <div className="flex items-center gap-2">
+          {/* Backend Connection / Cold-Start Indicator */}
+          {isWakingServer ? (
+            <span
+              className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-amber-50 border border-amber-200 text-amber-800 mono text-[10px]"
+              title="Free Render backend sleeps when idle"
+            >
+              Waking the server (up to 60s)...
+            </span>
+          ) : dataMode === 'live' ? (
+            <span
+              className="hidden md:inline-flex items-center px-2 py-0.5 rounded-sm bg-emerald-50 border border-emerald-200 text-emerald-800 mono text-[10px]"
+              title="Connected to PostgreSQL backend"
+            >
+              live db
+            </span>
+          ) : (
+            <span
+              className="hidden md:inline-flex items-center px-2 py-0.5 rounded-sm bg-slate-100 border border-slate-200 text-slate-600 mono text-[10px]"
+              title="Backend unreachable or running in memory mode — showing local demo data"
+            >
+              demo data
+            </span>
+          )}
+
           {/* Mobile role select dropdown */}
           <div className="sm:hidden flex items-center bg-[#1C2624] text-white px-2 py-1 rounded-sm border border-slate-700">
             <span className="mono text-[9px] uppercase text-slate-400 mr-1.5 font-bold">Role:</span>
@@ -305,7 +329,7 @@ export const App: React.FC = () => {
   }
 
   return (
-    <DistributorProvider>
+    <DistributorProvider activeRole={role}>
       <DistributorAppShell role={role} setRole={setRole} />
     </DistributorProvider>
   );
