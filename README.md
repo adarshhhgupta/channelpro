@@ -17,6 +17,8 @@ Payment-gated dispatch · Canonical stock ledger · Scarce stock allocation · R
 
 <br />
 
+**Live Deployed App:** https://channelpro-frontend.onrender.com
+
 <img src="docs/screenshots/dashboard.png" alt="ChannelPro Distributor Dashboard" width="90%" />
 
 </div>
