@@ -1,3 +1,16 @@
+export type UserRole = 'distributor' | 'retailer' | 'warehouse_staff' | 'manufacturer';
+
+export interface UserRecord {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+  role: UserRole;
+  retailerId?: string;
+  manufacturerId?: string;
+  isDemo: boolean;
+}
+
 export interface Retailer {
   id: string;
   name: string;
@@ -87,11 +100,11 @@ export interface ReturnRequest {
 
 class InMemoryStore {
   retailers: Retailer[] = [
-    { id: 'ret_01', name: 'Sri Krishna Stores', contactName: 'Krishna Kumar', phone: '+91 98450 12345', city: 'Bengaluru', paymentMode: 'credit-limit', creditLimit: 50000, outstandingBalance: 12400, tier: 'gold' },
+    { id: 'ret_01', name: 'Sri Krishna Stores', contactName: 'Krishna Kumar', phone: '+91 98450 12345', city: 'Bengaluru', paymentMode: 'credit-limit', creditLimit: 80000, outstandingBalance: 12400, tier: 'gold' },
     { id: 'ret_02', name: 'New Milan Traders', contactName: 'Sunil Milan', phone: '+91 98450 23456', city: 'Mysuru', paymentMode: 'prepaid-only', creditLimit: 0, outstandingBalance: 0, tier: 'silver' },
-    { id: 'ret_03', name: 'Raghav Agencies', contactName: 'Raghavendra Rao', phone: '+91 98450 34567', city: 'Bengaluru', paymentMode: 'credit-limit', creditLimit: 30000, outstandingBalance: 42500, tier: 'bronze' },
-    { id: 'ret_04', name: 'Venkatesh Enterprises', contactName: 'Venkatesh Babu', phone: '+91 98450 45678', city: 'Hubballi', paymentMode: 'credit-limit', creditLimit: 100000, outstandingBalance: 34600, tier: 'platinum' },
-    { id: 'ret_05', name: 'Annapurna Bazaar', contactName: 'Annapurna Devi', phone: '+91 98450 56789', city: 'Belagavi', paymentMode: 'cash-on-delivery', creditLimit: 15000, outstandingBalance: 6300, tier: 'silver' },
+    { id: 'ret_03', name: 'Raghav Agencies', contactName: 'Raghavendra Rao', phone: '+91 98450 34567', city: 'Bengaluru', paymentMode: 'credit-limit', creditLimit: 50000, outstandingBalance: 38600, tier: 'bronze' },
+    { id: 'ret_04', name: 'Venkatesh Enterprises', contactName: 'Venkatesh Babu', phone: '+91 98450 45678', city: 'Hubballi', paymentMode: 'credit-limit', creditLimit: 120000, outstandingBalance: 34600, tier: 'platinum' },
+    { id: 'ret_05', name: 'Annapurna Bazaar', contactName: 'Annapurna Devi', phone: '+91 98450 56789', city: 'Belagavi', paymentMode: 'cash-on-delivery', creditLimit: 0, outstandingBalance: 0, tier: 'silver' },
   ];
 
   products: Product[] = [
@@ -114,7 +127,7 @@ class InMemoryStore {
   orders: Order[] = [
     { id: 'PO-2214', retailerId: 'ret_01', retailerName: 'Sri Krishna Stores', status: 'approved', paymentMode: 'credit-limit', totalAmount: 12400, createdAt: new Date(Date.now() - 2 * 86400000).toISOString(), items: [{ sku: 'GC-SOAP-75G', requestedQty: 80, allocatedQty: 80, unitPrice: 140 }] },
     { id: 'PO-2215', retailerId: 'ret_02', retailerName: 'New Milan Traders', status: 'held', paymentMode: 'prepaid-only', totalAmount: 8150, holdReason: 'Prepaid terms: Awaiting payment confirmation', createdAt: new Date(Date.now() - 86400000).toISOString(), items: [{ sku: 'CH-ORSL-200ML', requestedQty: 200, allocatedQty: 0, unitPrice: 35 }] },
-    { id: 'PO-2216', retailerId: 'ret_03', retailerName: 'Raghav Agencies', status: 'held', paymentMode: 'credit-limit', totalAmount: 21000, holdReason: 'Credit Limit Exceeded (Limit: ₹30,000, Outstanding: ₹42,500)', createdAt: new Date(Date.now() - 14400000).toISOString(), items: [{ sku: 'DB-HONEY-500G', requestedQty: 80, allocatedQty: 0, unitPrice: 245 }] },
+    { id: 'PO-2216', retailerId: 'ret_03', retailerName: 'Raghav Agencies', status: 'held', paymentMode: 'credit-limit', totalAmount: 21000, holdReason: 'Credit Limit Exceeded (Limit: ₹50,000, Outstanding: ₹38,600)', createdAt: new Date(Date.now() - 14400000).toISOString(), items: [{ sku: 'DB-HONEY-500G', requestedQty: 80, allocatedQty: 0, unitPrice: 245 }] },
     { id: 'PO-2217', retailerId: 'ret_04', retailerName: 'Venkatesh Enterprises', status: 'approved', paymentMode: 'credit-limit', totalAmount: 34600, createdAt: new Date(Date.now() - 86400000).toISOString(), items: [{ sku: 'GC-HIT-400ML', requestedQty: 140, allocatedQty: 140, unitPrice: 230 }] },
     { id: 'PO-2218', retailerId: 'ret_05', retailerName: 'Annapurna Bazaar', status: 'placed', paymentMode: 'cash-on-delivery', totalAmount: 6300, createdAt: new Date(Date.now() - 1800000).toISOString(), items: [{ sku: 'CH-ORSL-200ML', requestedQty: 180, allocatedQty: 180, unitPrice: 35 }] },
   ];
@@ -131,6 +144,14 @@ class InMemoryStore {
   returnRequests: ReturnRequest[] = [
     { id: 'RMA-101', retailerId: 'ret_01', retailerName: 'Sri Krishna Stores', sku: 'GC-SOAP-75G', quantity: 12, reason: 'Crushed outer packaging during transit', status: 'verified', reportedDate: new Date(Date.now() - 3 * 86400000).toISOString() },
     { id: 'RMA-102', retailerId: 'ret_04', retailerName: 'Venkatesh Enterprises', sku: 'GC-HIT-400ML', quantity: 5, reason: 'Faulty nozzle spray mechanism', status: 'batched', reportedDate: new Date(Date.now() - 5 * 86400000).toISOString() },
+  ];
+
+  // DEMO-ONLY accounts matching database/seed.sql
+  users: UserRecord[] = [
+    { id: 'usr_dist_01', name: 'Shree Ganesh Distributor (DEMO)', email: 'distributor@channelpro.demo', passwordHash: '$2b$10$QkpUlfjsj3u/neleVZRkBeBHrhJ/YtB0mx/W20S7T4bS4B3Ns0tye', role: 'distributor', isDemo: true },
+    { id: 'usr_ret_01', name: 'Sri Krishna Stores (DEMO)', email: 'retailer@channelpro.demo', passwordHash: '$2b$10$qTmLsIydnDQsblwK2iCD3u1ZsXjy6VJExqRGphJ6LSRDnrsIg4O0S', role: 'retailer', retailerId: 'ret_01', isDemo: true },
+    { id: 'usr_wh_01', name: 'Central Depot Warehouse (DEMO)', email: 'warehouse@channelpro.demo', passwordHash: '$2b$10$5EN3LhtnqmR/nqOl/uXvjOjDXdOV/CyPZQ91Yt8.yjWV6eF7W92wW', role: 'warehouse_staff', isDemo: true },
+    { id: 'usr_mfg_01', name: 'Godrej Consumer Products (DEMO)', email: 'manufacturer@channelpro.demo', passwordHash: '$2b$10$ogTf27SSiZYE0yHa.x09nuUPububtTwbRSmbWSelUaftJXkP2Lhwa', role: 'manufacturer', manufacturerId: 'mfg_01', isDemo: true },
   ];
 }
 
