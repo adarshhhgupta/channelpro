@@ -7,14 +7,22 @@ INSERT INTO manufacturers (id, name, contact_email, contact_phone, lead_time_day
 ('mfg_03', 'Dabur India Ltd', 'orders@dabur.com', '+91 120 3982000', 6)
 ON CONFLICT (id) DO NOTHING;
 
--- 2. Retailers
+-- 2. Retailers (credit limits aligned across seed.sql, backend db.ts, and frontend DistributorContext)
 INSERT INTO retailers (id, name, contact_name, phone, city, payment_mode, credit_limit, outstanding_balance, tier) VALUES
-('ret_01', 'Sri Krishna Stores', 'Krishna Kumar', '+91 98450 12345', 'Bengaluru', 'credit-limit', 50000.00, 12400.00, 'gold'),
+('ret_01', 'Sri Krishna Stores', 'Krishna Kumar', '+91 98450 12345', 'Bengaluru', 'credit-limit', 80000.00, 12400.00, 'gold'),
 ('ret_02', 'New Milan Traders', 'Sunil Milan', '+91 98450 23456', 'Mysuru', 'prepaid-only', 0.00, 0.00, 'silver'),
-('ret_03', 'Raghav Agencies', 'Raghavendra Rao', '+91 98450 34567', 'Bengaluru', 'credit-limit', 30000.00, 42500.00, 'bronze'),
-('ret_04', 'Venkatesh Enterprises', 'Venkatesh Babu', '+91 98450 45678', 'Hubballi', 'credit-limit', 100000.00, 34600.00, 'platinum'),
-('ret_05', 'Annapurna Bazaar', 'Annapurna Devi', '+91 98450 56789', 'Belagavi', 'cash-on-delivery', 15000.00, 6300.00, 'silver')
+('ret_03', 'Raghav Agencies', 'Raghavendra Rao', '+91 98450 34567', 'Bengaluru', 'credit-limit', 50000.00, 38600.00, 'bronze'),
+('ret_04', 'Venkatesh Enterprises', 'Venkatesh Babu', '+91 98450 45678', 'Hubballi', 'credit-limit', 120000.00, 34600.00, 'platinum'),
+('ret_05', 'Annapurna Bazaar', 'Annapurna Devi', '+91 98450 56789', 'Belagavi', 'cash-on-delivery', 0.00, 0.00, 'silver')
 ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO credit_ledger (retailer_id, credit_limit, outstanding_balance) VALUES
+('ret_01', 80000.00, 12400.00),
+('ret_02', 0.00, 0.00),
+('ret_03', 50000.00, 38600.00),
+('ret_04', 120000.00, 34600.00),
+('ret_05', 0.00, 0.00)
+ON CONFLICT (retailer_id) DO NOTHING;
 
 -- 3. Products
 INSERT INTO products (sku, name, category, manufacturer_id, unit_price, cost_price, reorder_point, safety_stock, unit_of_measure) VALUES
@@ -48,7 +56,7 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO orders (id, retailer_id, status, payment_mode, total_amount, hold_reason, created_at) VALUES
 ('PO-2214', 'ret_01', 'approved', 'credit-limit', 12400.00, NULL, CURRENT_TIMESTAMP - INTERVAL '2 days'),
 ('PO-2215', 'ret_02', 'held', 'prepaid-only', 8150.00, 'Prepaid terms: Awaiting payment confirmation', CURRENT_TIMESTAMP - INTERVAL '1 day'),
-('PO-2216', 'ret_03', 'held', 'credit-limit', 21000.00, 'Credit Limit Exceeded (Limit: ₹30,000, Current Balance: ₹42,500)', CURRENT_TIMESTAMP - INTERVAL '4 hours'),
+('PO-2216', 'ret_03', 'held', 'credit-limit', 21000.00, 'Credit Limit Exceeded (Limit: ₹50,000, Current Balance: ₹38,600)', CURRENT_TIMESTAMP - INTERVAL '4 hours'),
 ('PO-2217', 'ret_04', 'approved', 'credit-limit', 34600.00, NULL, CURRENT_TIMESTAMP - INTERVAL '1 day'),
 ('PO-2218', 'ret_05', 'placed', 'cash-on-delivery', 6300.00, NULL, CURRENT_TIMESTAMP - INTERVAL '30 minutes'),
 ('PO-2200', 'ret_03', 'delivered', 'credit-limit', 21500.00, NULL, CURRENT_TIMESTAMP - INTERVAL '65 days'),
@@ -70,10 +78,15 @@ INSERT INTO invoices (id, order_id, retailer_id, amount, status, due_date, creat
 ('INV-8610', 'PO-2150', 'ret_03', 21000.00, 'bad_debt', CURRENT_DATE - INTERVAL '70 days', CURRENT_TIMESTAMP - INTERVAL '100 days')
 ON CONFLICT (id) DO NOTHING;
 
--- 7. Purchase Orders (Manufacturer Inbound)
+-- 7. Purchase Orders & Goods Receipts (Manufacturer Inbound)
 INSERT INTO purchase_orders (id, manufacturer_id, sku, ordered_qty, status, auto_generated, estimated_arrival, created_at) VALUES
 ('PO-MFG-901', 'mfg_02', 'CH-NICO-4MG', 100, 'dispatched', TRUE, CURRENT_DATE + INTERVAL '2 days', CURRENT_TIMESTAMP - INTERVAL '1 day'),
 ('PO-MFG-902', 'mfg_01', 'GC-SOAP-75G', 200, 'sent', FALSE, CURRENT_DATE + INTERVAL '4 days', CURRENT_TIMESTAMP - INTERVAL '3 hours')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO goods_receipts (id, po_id, sku, ordered_qty, received_qty, discrepancy, status, verified_by, received_date) VALUES
+('gr_1001', 'PO-MFG-901', 'CH-NICO-4MG', 100, 100, 0, 'verified', 'Warehouse Manager Ramesh', CURRENT_TIMESTAMP - INTERVAL '1 day'),
+('gr_1002', 'PO-MFG-902', 'GC-SOAP-75G', 200, 185, -15, 'pending', NULL, CURRENT_TIMESTAMP)
 ON CONFLICT (id) DO NOTHING;
 
 -- 8. Exceptions
@@ -104,4 +117,17 @@ INSERT INTO document_chunks (id, source_doc, section_title, manufacturer_id, chu
 ('doc_01', 'Distributor Policy Manual 2026.pdf', 'Return & Exchange Policy', 'mfg_01', 'Godrej Consumer Products damaged goods policy: Retailers may report damaged units within 72 hours of delivery. Damaged units with verified batch numbers are batch-shipped back to Godrej warehouse every Friday. Credit notes are issued to distributor within 5 working days of batch receipt.'),
 ('doc_02', 'Pharma Storage SOP v4.pdf', 'Temperature & Aging Storage Rules', 'mfg_02', 'Cipla Health storage guidelines: ORS and Nicotex products must be stored in cool dry area below 25°C. Stock aging past 60 days must trigger automated promotional coupons to clear inventory before reaching 75% of total shelf life.'),
 ('doc_03', 'ChannelPro Operational Guidelines.pdf', 'Payment Gated Dispatch Protocol', NULL, 'Payment Gate Protocol: Orders from prepaid retailers remain in Held status until payment proof is verified. Credit limit breaches require explicit Exception Approval by a Distributor Manager with recorded rationale.')
+ON CONFLICT (id) DO NOTHING;
+
+-- 12. DEMO-ONLY Users (passwords are for public portfolio demo only; never reuse elsewhere)
+-- Passwords:
+--   distributor@channelpro.demo  -> DemoDist!2026
+--   retailer@channelpro.demo     -> DemoRetail!2026
+--   warehouse@channelpro.demo    -> DemoWh!2026
+--   manufacturer@channelpro.demo -> DemoMfg!2026
+INSERT INTO users (id, name, email, password_hash, role, retailer_id, manufacturer_id, is_demo) VALUES
+('usr_dist_01', 'Shree Ganesh Distributor (DEMO)', 'distributor@channelpro.demo', '$2b$10$QkpUlfjsj3u/neleVZRkBeBHrhJ/YtB0mx/W20S7T4bS4B3Ns0tye', 'distributor', NULL, NULL, TRUE),
+('usr_ret_01', 'Sri Krishna Stores (DEMO)', 'retailer@channelpro.demo', '$2b$10$qTmLsIydnDQsblwK2iCD3u1ZsXjy6VJExqRGphJ6LSRDnrsIg4O0S', 'retailer', 'ret_01', NULL, TRUE),
+('usr_wh_01', 'Central Depot Warehouse (DEMO)', 'warehouse@channelpro.demo', '$2b$10$5EN3LhtnqmR/nqOl/uXvjOjDXdOV/CyPZQ91Yt8.yjWV6eF7W92wW', 'warehouse_staff', NULL, NULL, TRUE),
+('usr_mfg_01', 'Godrej Consumer Products (DEMO)', 'manufacturer@channelpro.demo', '$2b$10$ogTf27SSiZYE0yHa.x09nuUPububtTwbRSmbWSelUaftJXkP2Lhwa', 'manufacturer', NULL, 'mfg_01', TRUE)
 ON CONFLICT (id) DO NOTHING;

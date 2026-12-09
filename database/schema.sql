@@ -1,3 +1,5 @@
+-- Reference snapshot of the ChannelPro PostgreSQL + pgvector schema.
+-- Canonical schema changes live in database/migrations/NNNN_*.sql.
 -- Enable pgvector extension for RAG embeddings
 CREATE EXTENSION IF NOT EXISTS vector;
 
@@ -8,6 +10,9 @@ CREATE TABLE IF NOT EXISTS users (
     email VARCHAR(255) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     role VARCHAR(32) NOT NULL CHECK (role IN ('distributor', 'retailer', 'warehouse_staff', 'manufacturer')),
+    retailer_id VARCHAR(64) REFERENCES retailers(id),
+    manufacturer_id VARCHAR(64) REFERENCES manufacturers(id),
+    is_demo BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -53,7 +58,7 @@ CREATE TABLE IF NOT EXISTS products (
 CREATE TABLE IF NOT EXISTS stock_batches (
     id VARCHAR(64) PRIMARY KEY,
     sku VARCHAR(64) REFERENCES products(sku),
-    quantity INT NOT NULL,
+    quantity INT NOT NULL CHECK (quantity >= 0),
     received_date DATE NOT NULL,
     expiry_date DATE,
     source_goods_receipt_id VARCHAR(64),
@@ -94,7 +99,7 @@ CREATE TABLE IF NOT EXISTS goods_receipts (
     received_qty INT NOT NULL,
     discrepancy INT NOT NULL, -- received_qty - ordered_qty
     status VARCHAR(32) NOT NULL CHECK (status IN ('pending', 'verified', 'discrepancy_flagged')),
-    verified_by VARCHAR(64),
+    verified_by VARCHAR(255),
     received_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -169,9 +174,10 @@ CREATE TABLE IF NOT EXISTS return_requests (
     id VARCHAR(64) PRIMARY KEY,
     retailer_id VARCHAR(64) REFERENCES retailers(id),
     sku VARCHAR(64) REFERENCES products(sku),
-    quantity INT NOT NULL,
+    quantity INT NOT NULL CHECK (quantity >= 0),
     reason VARCHAR(255) NOT NULL,
     evidence_photo_url TEXT,
+    batch_id VARCHAR(64) REFERENCES return_batches(id),
     status VARCHAR(32) NOT NULL CHECK (status IN ('reported', 'verified', 'batched', 'shipped', 'credited')),
     reported_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -237,3 +243,16 @@ CREATE TABLE IF NOT EXISTS document_chunks (
     chunk_text TEXT NOT NULL,
     embedding vector(384) -- standard bge-small / all-MiniLM-L6-v2 dimension
 );
+
+-- Atomic ID sequences
+CREATE SEQUENCE IF NOT EXISTS order_seq START WITH 2230;
+CREATE SEQUENCE IF NOT EXISTS invoice_seq START WITH 8810;
+CREATE SEQUENCE IF NOT EXISTS exception_seq START WITH 410;
+CREATE SEQUENCE IF NOT EXISTS stock_movement_seq START WITH 100;
+CREATE SEQUENCE IF NOT EXISTS stock_batch_seq START WITH 200;
+CREATE SEQUENCE IF NOT EXISTS goods_receipt_seq START WITH 1010;
+CREATE SEQUENCE IF NOT EXISTS po_seq START WITH 910;
+CREATE SEQUENCE IF NOT EXISTS return_seq START WITH 110;
+CREATE SEQUENCE IF NOT EXISTS return_batch_seq START WITH 10;
+CREATE SEQUENCE IF NOT EXISTS credit_note_seq START WITH 100;
+CREATE SEQUENCE IF NOT EXISTS payment_seq START WITH 100;
