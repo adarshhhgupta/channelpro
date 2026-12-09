@@ -7,9 +7,12 @@ services:
     rootDir: backend
     buildCommand: npm install && npm run build
     startCommand: npm start
+    healthCheckPath: /api/health
     envVars:
       - key: PORT
         value: 5000
+      - key: DATABASE_URL
+        sync: false
       - key: JWT_SECRET
         generateValue: true
 
@@ -20,6 +23,9 @@ services:
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false
     routes:
       - type: rewrite
         source: /*

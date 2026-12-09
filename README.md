@@ -8,11 +8,11 @@ Payment-gated dispatch · Canonical stock ledger · Scarce stock allocation · R
 
 [Live Demo](https://channelpro-frontend.onrender.com) · [channelpro.is-a.dev](https://channelpro.is-a.dev) · [API Health](https://channelpro-backend.onrender.com/api/health) · [Report Bug](https://github.com/adarshhhgupta/channelpro/issues)
 
+[![CI](https://github.com/adarshhhgupta/channelpro/actions/workflows/ci.yml/badge.svg)](https://github.com/adarshhhgupta/channelpro/actions/workflows/ci.yml)
 [![Live Demo](https://img.shields.io/badge/demo-channelpro.is--a.dev-2F7D5B?style=flat-square)](https://channelpro.is-a.dev)
 [![React](https://img.shields.io/badge/React-18.2-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![Node.js](https://img.shields.io/badge/Node.js-Express%204%20%2B%20TS-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://expressjs.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
 <br />
@@ -41,18 +41,18 @@ ChannelPro models all four roles (`Distributor`, `Retailer`, `Warehouse Staff`, 
 > [!NOTE]
 > The free Render backend sleeps when idle, so the first API request after inactivity can take about 30–60 seconds to wake up. The interactive frontend demo runs immediately in the browser.
 
-### Demo access & seeded test scenarios
+### Demo access & seeded credentials
 
-The demo uses a **role switcher** in the top navigation bar (no password prompt required; `database/seed.sql` does not seed login credentials in `users` yet, and `POST /api/auth/login` issues a JWT for the submitted role). From the landing page, use `LAUNCH_PLATFORM ->`, `DISTRIBUTOR_VIEW ->`, `RETAILER_VIEW`, or `ENTER_LIVE_PLATFORM ->`, then switch between the 4 roles (`Distributor`, `Retailer`, `Warehouse`, `Manufacturer`) in the top bar.
+The frontend uses a **role switcher** in the top navigation bar backed by `POST /api/auth/demo-login` when connected to Postgres (with automatic fallback to local demo data when offline or in memory mode). From the landing page, use `LAUNCH_PLATFORM ->`, `DISTRIBUTOR_VIEW ->`, `RETAILER_VIEW`, or `ENTER_LIVE_PLATFORM ->`, then switch between the 4 roles (`Distributor`, `Retailer`, `Warehouse`, `Manufacturer`) in the top bar.
 
-<!-- TODO: Add seeded email/password demo logins once password-backed authentication is wired to database/seed.sql -->
+Seeded **DEMO-ONLY** accounts for `POST /api/auth/login` (never reuse these passwords elsewhere):
 
-| Role | How to access | What you can test |
-| :--- | :--- | :--- |
-| **Distributor** (`distributor`) | Click `LAUNCH_PLATFORM ->` / `DISTRIBUTOR_VIEW ->` or select `Distributor` | KPI dashboard, order payment-gate checks, exception approvals, stock ledger, billing & P&L |
-| **Retailer** (`retailer`) | Click `RETAILER_VIEW` or select `Retailer` | Product catalog (with 12% aging clearance coupon demo), cart checkout, order stepper status |
-| **Warehouse** (`warehouse_staff`) | Select `Warehouse` in top bar | Inbound PO goods receipt, stock ledger adjustments, scarce stock allocation |
-| **Manufacturer** (`manufacturer`) | Select `Manufacturer` in top bar | Incoming distributor PO status updates (`sent -> dispatched -> in_transit`) and RMA credit notes |
+| Role | Demo Email | Demo Password | Scope |
+| :--- | :--- | :--- | :--- |
+| **Distributor** (`distributor`) | `distributor@channelpro.demo` | `DemoDist!2026` | Full dashboard, order gate, exception approvals, billing & P&L |
+| **Retailer** (`retailer`) | `retailer@channelpro.demo` | `DemoRetail!2026` | Scoped to `ret_01` (`Sri Krishna Stores`) orders and returns |
+| **Warehouse** (`warehouse_staff`) | `warehouse@channelpro.demo` | `DemoWh!2026` | Goods receipt confirmation, stock ledger, return verification & batching |
+| **Manufacturer** (`manufacturer`) | `manufacturer@channelpro.demo` | `DemoMfg!2026` | Incoming distributor PO status updates and RMA credit notes |
 
 When simulating orders in **Distributor -> Orders**, the 5 seeded retailers exercise different payment-gate branches (payment modes shown as `DistributorContext.tsx` / `database/seed.sql`):
 
@@ -89,7 +89,7 @@ When simulating orders in **Distributor -> Orders**, the 5 seeded retailers exer
 - **Python FastAPI ML microservice (`ml_service/`)** — Exposes endpoints for single exponential-smoothing (`alpha = 0.3`) demand forecasting with ROP/safety stock (`/forecast`), keyword-based complaint urgency and fault-origin classification (`/classify_complaint`), dispatch vs. order variance anomaly checks using a 15% threshold (`/detect_anomalies`), and grounded SOP Q&A over 4 in-memory SOP chunks (`/assistant/ask`, called by `RagAssistantDrawer` with a local fallback).
 
 > [!IMPORTANT]
-> **Current persistence note:** `database/schema.sql` and `database/seed.sql` define the full 21-table PostgreSQL + `pgvector` schema, while the Express backend currently stores runtime state in memory (`backend/src/db.ts`) and the React frontend manages interactive demo state via `DistributorContext.tsx`.
+> **Persistence & fallback behaviour:** When `DATABASE_URL` is configured, the Express backend runs against PostgreSQL (`PgChannelProStore`) using parameterized queries, `SELECT ... FOR UPDATE` locks, FEFO `stock_batches` deductions, and bcrypt + JWT auth; when `DATABASE_URL` is unset, it falls back to `InMemoryChannelProStore`. In the React frontend (`DistributorContext.tsx`), `DashboardView`, `OrdersView`, `GoodsReceiptView`, `StockLedgerView` (ledger feed), `ReturnsDamageView`, `BillingView`, and `ExceptionsView` hydrate from and mutate the Postgres-backed API, showing a `"Waking the server (up to 60s)..."` indicator during Render cold starts and falling back to `"demo data"` local state when the backend is unreachable or in memory mode. `StaffTasksView`, `WarehouseView`, `ProfitLossView`, `RetailerCatalogView`, `RetailerOrdersView`, `ManufacturerView`, and `DeliveriesView` dispatch/deliver actions remain local-state views.
 
 ---
 
@@ -100,13 +100,13 @@ When simulating orders in **Distributor -> Orders**, the 5 seeded retailers exer
 ```mermaid
 flowchart LR
     Client["React 18 + Vite Web App<br/>(Capacitor Android)"]
-    Backend["Express 4 + TypeScript API<br/>(:5000 · InMemoryStore)"]
+    Backend["Express 4 + TypeScript API<br/>(:5000 · PgStore / InMemoryStore)"]
     ML["Python FastAPI ML Service<br/>(:8000 · Forecast / NLP / RAG)"]
     DB[("Supabase PostgreSQL 16<br/>+ pgvector schema")]
 
-    Client -->|"REST / HTTPS"| Backend
+    Client -->|"REST / JWT Auth"| Backend
     Client -->|"POST /assistant/ask"| ML
-    Backend -.->|"Schema & planned persistence"| DB
+    Backend -->|"SQL Transactions (when DATABASE_URL set)"| DB
     ML -.->|"Planned vector & sales queries"| DB
 ```
 
@@ -354,8 +354,21 @@ Configure environment variables from the `.env.example` templates first:
 ```bash
 cd backend
 npm install
+npm run db:migrate   # applies database/migrations/0001..0003 when DATABASE_URL is set
+npm run db:seed      # seeds demo data (pass -- --reset to truncate and reseed)
 npm run dev
 ```
+
+Run backend tests (`vitest` + `supertest`; runs memory tests by default and full Postgres integration tests when `DATABASE_URL` is set):
+```bash
+npm test
+```
+
+**Environment variables:**
+- `DATABASE_URL`: PostgreSQL connection string (`backend/.env`); leave unset to use `InMemoryChannelProStore`.
+- `JWT_SECRET`: Signing key for 24h JWT tokens (`backend/.env`, required in production).
+- `PORT`: Backend HTTP port (default `5000`).
+- `VITE_API_URL`: Backend base URL for the frontend (`frontend/.env`, default `http://localhost:5000`).
 
 **2. Frontend (`frontend/`):**
 ```bash
@@ -391,26 +404,37 @@ uvicorn main:app --reload --port 8000
 
 ### Backend API (`http://localhost:5000`)
 
+All `/api/*` routes below except `/api/health`, `/api/auth/login`, and `/api/auth/demo-login` require `Authorization: Bearer <token>` and enforce role guards.
+
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/` | API online status banner |
-| `GET` | `/api/health` | Service health check and timestamp |
-| `POST` | `/api/auth/login` | Issues a 24h JWT for `{ role, email }` (`distributor`, `retailer`, `warehouse_staff`, `manufacturer`) |
-| `GET` | `/api/orders` | List orders; supports `filter` (`cleared`/`approved`, `held`, `blocked`), `role`, `retailerId` |
-| `POST` | `/api/orders` | Place order, evaluate payment gate, and log `OUT` stock movement when approved |
+| `GET` | `/` | API online status banner (`store`: `memory` or `postgres`) |
+| `GET` | `/api/health` | Health check (`SELECT 1` probe in `postgres` mode) |
+| `POST` | `/api/auth/login` | Verifies email + bcrypt password against `users` and issues a 24h JWT |
+| `POST` | `/api/auth/demo-login` | Issues a 24h JWT for seeded `is_demo = TRUE` accounts by `role` |
+| `GET` | `/api/orders` | List orders (`retailer` role automatically scoped to own `retailerId`) |
+| `POST` | `/api/orders` | Transactional order placement, payment gate, invoice creation, and FEFO stock deduction |
 | `GET` | `/api/exceptions` | List credit/payment exception override requests |
 | `POST` | `/api/exceptions/request` | Submit exception override request (`reason` min 10 chars) |
-| `POST` | `/api/exceptions/approve` | Approve exception override, release held order, and deduct stock |
-| `GET` | `/api/products` | List products with `healthy` or `below_reorder` status |
+| `POST` | `/api/exceptions/approve` | (`distributor` only) Approve exception, release order, update credit, deduct stock FEFO |
+| `POST` | `/api/exceptions/decline` | (`distributor` only) Decline pending exception request |
+| `GET` | `/api/products` | List products with aggregated `stock_batches` balances |
 | `GET` | `/api/stock-ledger` | List `IN`/`OUT` stock movements (optional `sku` query) and 30-day totals |
 | `GET` | `/api/goods-receipts` | List inbound manufacturer goods receipts |
-| `POST` | `/api/goods-receipts/confirm` | Confirm receipt quantity, compute discrepancy, update stock, and log `IN` movement |
+| `POST` | `/api/goods-receipts/confirm` | (`warehouse_staff` / `distributor`) Confirm receipt, compute discrepancy, add batch + `IN` movement |
 | `GET` | `/api/allocation-queue` | Simulate scarce stock allocation (`sku`, `strategy=priority-weighted\|pro-rata`) |
 | `GET` | `/api/returns` | List retailer damaged-goods return requests |
-| `GET` | `/api/finance/billing` | Retrieve retailer credit ledger and invoices |
-| `GET` | `/api/finance/pnl` | Retrieve current-month P&L snapshot and 6-month history |
+| `POST` | `/api/returns` | Log a new damaged-goods return request |
+| `POST` | `/api/returns/:id/verify` | (`warehouse_staff` / `distributor`) Mark a return request as verified |
+| `GET` | `/api/returns/batches` | List manufacturer return batches and credit notes |
+| `POST` | `/api/returns/batch` | (`warehouse_staff` / `distributor`) Group verified returns for a manufacturer into a batch |
+| `POST` | `/api/returns/batches/:id/ship` | (`warehouse_staff` / `distributor`) Mark a return batch as shipped |
+| `POST` | `/api/returns/batches/:id/credit-note` | (`manufacturer` / `distributor`) Issue a credit note and reconcile batch |
+| `GET` | `/api/finance/billing` | (`distributor` only) Retrieve retailer credit ledger and invoices |
+| `POST` | `/api/finance/invoices/:id/pay` | Mark invoice paid, record payment, release prepaid order or reduce credit balance |
+| `GET` | `/api/finance/pnl` | (`distributor` only) Compute revenue, COGS, margin, and bad-debt P&L summary |
 | `GET` | `/api/manufacturer/pos` | List manufacturer purchase orders |
-| `POST` | `/api/manufacturer/update-status` | Acknowledge manufacturer PO status update |
+| `POST` | `/api/manufacturer/update-status` | Update manufacturer PO status |
 
 ### ML Microservice (`http://localhost:8000`)
 
@@ -444,8 +468,7 @@ ChannelPro uses [`render.yaml`](render.yaml) for Render deployments paired with 
 
 Planned work and partial integrations not yet wired end-to-end:
 
-- [ ] **PostgreSQL persistence:** Connect `backend/src/db.ts` and `frontend/src/context/DistributorContext.tsx` directly to Supabase PostgreSQL instead of in-memory state.
-- [ ] **Database-backed authentication:** Wire `/api/auth/login` to the `users` table with password hashing and seeded demo accounts.
+- [ ] **Wire remaining frontend views to API:** Connect `StaffTasksView`, `WarehouseView`, `ProfitLossView`, `RetailerCatalogView`, `RetailerOrdersView`, `ManufacturerView`, and `DeliveriesView` dispatch/deliver actions to persisted backend endpoints.
 - [ ] **Live `pgvector` RAG search:** Generate 384-dim embeddings into `document_chunks.embedding` and query Supabase `pgvector` from `ml_service/rag_assistant.py` (currently uses keyword matching over 4 in-memory SOP chunks).
 - [ ] **Time-series model & UI integration:** Upgrade `ml_service/forecasting.py` from single exponential smoothing to Prophet / Holt-Winters trained on historical orders, and connect `/forecast`, `/classify_complaint`, and `/detect_anomalies` to the frontend.
 - [ ] **Automated aging-stock coupons & FEFO batches:** Compute batch age from `stock_batches` and dynamically apply `discount_rules` / `coupons` (currently a static coupon preview in `WarehouseView` and `RetailerCatalogView`).
