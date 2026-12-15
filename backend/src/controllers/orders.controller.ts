@@ -27,13 +27,14 @@ export const getOrders = async (req: Request, res: Response) => {
 
 export const placeOrder = async (req: Request, res: Response) => {
   try {
-    const { retailerId, items, paymentMode } = req.body;
+    const { retailerId, items, paymentMode, applyClearance } = req.body;
     const effectiveRetailerId =
       req.user?.role === 'retailer' && req.user.retailerId ? req.user.retailerId : retailerId;
     const order = await activeStore.placeOrder({
       retailerId: effectiveRetailerId,
       items,
       paymentMode,
+      applyClearance: applyClearance === true,
     });
     return res.status(201).json({ message: 'Order placed successfully', order });
   } catch (err) {

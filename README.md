@@ -85,11 +85,17 @@ When simulating orders in **Distributor -> Orders**, the 5 seeded retailers exer
   ![Tax Invoice Preview and PDF Export](docs/screenshots/invoice-pdf.png)
 
 - **Scarce stock allocation engine** — Allocates limited SKU inventory across pending orders using `priority-weighted` (retailer tier + order age) or `pro-rata` fair-share calculation (`backend/src/engines/allocation.engine.ts`, `WarehouseView`).
+- **Demand forecasting with backtest** — Holt's linear exponential smoothing on weekly order demand per SKU, a 4-week forecast, and a MAPE backtest on the last 4 weeks, drawn as an actual-vs-predicted chart (`ForecastView`, `GET /api/insights/forecast`). SKUs with fewer than 4 weeks of real orders use a seeded demo history and are labelled `DEMO HISTORY`.
+- **Auto-reorder drafts** — When on-hand + on-order stock falls to the reorder point, ChannelPro drafts a purchase order sized to forecast lead-time demand + one weekly review cycle + safety stock, rounded to case size. Drafts are idempotent, hidden from manufacturers, and go out only when the distributor approves them (`ReorderView`, `POST /api/insights/reorder/drafts`, `POST /api/purchase-orders/:id/approve`).
+- **Aging & near-expiry clearance** — Batch age (from `discount_rules`) and days to expiry set an automatic discount; the larger rule wins. Clearance orders are priced batch by batch in FEFO order, so only units drawn from discounted batches get the discount (`ClearanceView`, `GET /api/insights/clearance`, `applyClearance` on `POST /api/orders`).
+- **Receivables ageing & payment reminders** — Open invoices bucketed into not due / 1–30 / 31–60 / 61–90 / 90+ days, per-retailer exposure, reminder messages that escalate gentle → firm → final, and NPCI-format `upi://pay` links. Sends are simulated and logged; the UPI payee is a placeholder until `UPI_PAYEE_VPA` is set (`ReceivablesView`, `GET /api/finance/receivables`).
+- **WhatsApp-style order intake** — Paste a chat message in English, Hindi or Hinglish ("Bhai 20 cinthol soap, 2 dozen hit 400ml aur 50 ORS bhejo") and it becomes a draft order: number words, "dozen", `x15`, filler words and pack sizes (`400ml` is not a quantity) are handled, and typos are fuzzy-matched. Unknown items are flagged for review instead of guessed (`WhatsAppOrderView`, `POST /api/orders/parse-message`).
+- **Shared insights engine** — All of the above is pure TypeScript in `backend/src/engines/insights.engine.ts`, mirrored at `frontend/src/lib/insights.engine.ts` so the UI works offline in demo mode; a test fails if the two copies drift.
 - **Multi-role portals & Android wrapper** — Dedicated views for Distributor, Retailer (`RetailerCatalogView`, `RetailerOrdersView`), Warehouse Staff (`StaffTasksView`), and Manufacturer (`ManufacturerView`), packaged with Capacitor 8 (`frontend/android`).
 - **Python FastAPI ML microservice (`ml_service/`)** — Exposes endpoints for single exponential-smoothing (`alpha = 0.3`) demand forecasting with ROP/safety stock (`/forecast`), keyword-based complaint urgency and fault-origin classification (`/classify_complaint`), dispatch vs. order variance anomaly checks using a 15% threshold (`/detect_anomalies`), and grounded SOP Q&A over 4 in-memory SOP chunks (`/assistant/ask`, called by `RagAssistantDrawer` with a local fallback).
 
 > [!IMPORTANT]
-> **Persistence & fallback behaviour:** When `DATABASE_URL` is configured, the Express backend runs against PostgreSQL (`PgChannelProStore`) using parameterized queries, `SELECT ... FOR UPDATE` locks, FEFO `stock_batches` deductions, and bcrypt + JWT auth; when `DATABASE_URL` is unset, it falls back to `InMemoryChannelProStore`. In the React frontend (`DistributorContext.tsx`), `DashboardView`, `OrdersView`, `GoodsReceiptView`, `StockLedgerView` (ledger feed), `ReturnsDamageView`, `BillingView`, and `ExceptionsView` hydrate from and mutate the Postgres-backed API, showing a `"Waking the server (up to 60s)..."` indicator during Render cold starts and falling back to `"demo data"` local state when the backend is unreachable or in memory mode. `StaffTasksView`, `WarehouseView`, `ProfitLossView`, `RetailerCatalogView`, `RetailerOrdersView`, `ManufacturerView`, and `DeliveriesView` dispatch/deliver actions remain local-state views.
+> **Persistence & fallback behaviour:** When `DATABASE_URL` is configured, the Express backend runs against PostgreSQL (`PgChannelProStore`) using parameterized queries, `SELECT ... FOR UPDATE` locks, FEFO `stock_batches` deductions, and bcrypt + JWT auth; when `DATABASE_URL` is unset, it falls back to `InMemoryChannelProStore`. In the React frontend (`DistributorContext.tsx`), `DashboardView`, `OrdersView`, `GoodsReceiptView`, `StockLedgerView` (ledger feed), `ReturnsDamageView`, `BillingView`, and `ExceptionsView` hydrate from and mutate the Postgres-backed API, showing a `"Waking the server (up to 60s)..."` indicator during Render cold starts and falling back to `"demo data"` local state when the backend is unreachable or in memory mode. `DeliveriesView` (dispatch/deliver), `ManufacturerView`, `ProfitLossView` and the new forecast, reorder, clearance, receivables and WhatsApp screens also use the API when live. `StaffTasksView` and `WarehouseView` remain local-state views.
 
 ---
 
@@ -434,7 +440,18 @@ All `/api/*` routes below except `/api/health`, `/api/auth/login`, and `/api/aut
 | `POST` | `/api/finance/invoices/:id/pay` | Mark invoice paid, record payment, release prepaid order or reduce credit balance |
 | `GET` | `/api/finance/pnl` | (`distributor` only) Compute revenue, COGS, margin, and bad-debt P&L summary |
 | `GET` | `/api/manufacturer/pos` | List manufacturer purchase orders |
-| `POST` | `/api/manufacturer/update-status` | Update manufacturer PO status |
+| `POST` | `/api/manufacturer/update-status` | Update manufacturer PO status (manufacturers: only sent POs addressed to them) |
+| `POST` | `/api/orders/parse-message` | (`distributor` / `retailer`) Parse a WhatsApp-style message into order lines |
+| `POST` | `/api/orders/:id/dispatch` | (`distributor` / `warehouse_staff`) Mark an approved order dispatched |
+| `POST` | `/api/orders/:id/deliver` | (`distributor` / `warehouse_staff`) Mark a dispatched order delivered |
+| `GET` | `/api/insights/forecast` | (`distributor` / `warehouse_staff`) Per-SKU Holt forecast with backtest MAPE (optional `sku`) |
+| `GET` | `/api/insights/reorder` | (`distributor` / `warehouse_staff`) Reorder plan per SKU and open drafts |
+| `POST` | `/api/insights/reorder/drafts` | (`distributor`) Create drafted, auto-generated POs for SKUs that need them (idempotent) |
+| `POST` | `/api/purchase-orders/:id/approve` | (`distributor`) Approve a draft PO and send it to the manufacturer |
+| `GET` | `/api/insights/clearance` | Clearance offers and per-batch age/expiry discounts |
+| `GET` | `/api/finance/receivables` | (`distributor`) Receivables ageing, reminder previews and UPI links |
+| `POST` | `/api/finance/receivables/:invoiceId/remind` | (`distributor`) Log a simulated WhatsApp reminder |
+| `GET` | `/api/finance/reminders` | (`distributor`) Reminder log (kept in memory, resets on restart) |
 
 ### ML Microservice (`http://localhost:8000`)
 
@@ -468,10 +485,13 @@ ChannelPro uses [`render.yaml`](render.yaml) for Render deployments paired with 
 
 Planned work and partial integrations not yet wired end-to-end:
 
-- [ ] **Wire remaining frontend views to API:** Connect `StaffTasksView`, `WarehouseView`, `ProfitLossView`, `RetailerCatalogView`, `RetailerOrdersView`, `ManufacturerView`, and `DeliveriesView` dispatch/deliver actions to persisted backend endpoints.
+- [x] **Auto-reorder, clearance discounts, receivables ageing, WhatsApp-style ordering and Holt forecasting** (v1.1).
+- [x] **Wire `ProfitLossView`, `ManufacturerView` and `DeliveriesView` to the API** (v1.1).
+- [ ] **Wire `StaffTasksView` and `WarehouseView` to the API:** staff tasks need a table; the warehouse view should read `/api/allocation-queue`.
+- [ ] **Real WhatsApp & UPI integrations:** swap the simulated reminder send for the WhatsApp Business Cloud API and confirm payments through a payment gateway webhook; persist the reminder log.
 - [ ] **Live `pgvector` RAG search:** Generate 384-dim embeddings into `document_chunks.embedding` and query Supabase `pgvector` from `ml_service/rag_assistant.py` (currently uses keyword matching over 4 in-memory SOP chunks).
-- [ ] **Time-series model & UI integration:** Upgrade `ml_service/forecasting.py` from single exponential smoothing to Prophet / Holt-Winters trained on historical orders, and connect `/forecast`, `/classify_complaint`, and `/detect_anomalies` to the frontend.
-- [ ] **Automated aging-stock coupons & FEFO batches:** Compute batch age from `stock_batches` and dynamically apply `discount_rules` / `coupons` (currently a static coupon preview in `WarehouseView` and `RetailerCatalogView`).
+- [ ] **Seasonal forecasting & ML service integration:** Holt's linear method now runs in the backend; add Holt-Winters seasonality once there is a year of history, and connect `/classify_complaint` and `/detect_anomalies` to the frontend.
+- [ ] **Coupon codes:** age/expiry discounts are automatic now; the `coupons` table (code-based offers) is still unused.
 - [ ] **RMA photo evidence upload:** Add image upload and storage for `return_requests.evidence_photo_url`.
 - [ ] **Real-time delivery tracking:** Extend manual `dispatched -> delivered` status toggles with live shipment tracking.
 

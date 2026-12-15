@@ -5,6 +5,13 @@ import {
   AllocationStrategy,
   computeScarceAllocation,
 } from '../engines/allocation.engine';
+import {
+  DEFAULT_DISCOUNT_RULES,
+  DiscountRule,
+  evaluateBatch,
+  fefoOrder,
+  priceLineWithClearance,
+} from '../engines/insights.engine';
 import { formatRupees, fromPaise, toPaise } from '../lib/money';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
 import type {
@@ -12,19 +19,28 @@ import type {
   BillingResponse,
   ChannelProStore,
   ConfirmReceiptResult,
+  CreatePurchaseOrderInput,
   CreditNoteRecord,
+  DemandEventRecord,
+  FulfilmentStatus,
   InvoiceRecord,
   ManufacturerPORecord,
+  ManufacturerRecord,
   OrdersQueryInput,
   PayInvoiceResult,
   PlaceOrderInput,
   ProductWithStatus,
   ProfitLossResponse,
   ReturnBatchRecord,
+  StockBatchRecord,
   StockLedgerResponse,
   StoreHealth,
   StoreMode,
 } from './store';
+
+function isoDaysFromNow(days: number): string {
+  return new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+}
 
 export class InMemoryChannelProStore implements ChannelProStore {
   readonly mode: StoreMode = 'memory';
@@ -104,6 +120,23 @@ export class InMemoryChannelProStore implements ChannelProStore {
     },
   ];
 
+  private poCounter = 910;
+
+  private manufacturers: ManufacturerRecord[] = [
+    { id: 'mfg_01', name: 'Godrej Consumer Products', leadTimeDays: 5 },
+    { id: 'mfg_02', name: 'Cipla Health Ltd', leadTimeDays: 7 },
+    { id: 'mfg_03', name: 'Dabur India Ltd', leadTimeDays: 6 },
+  ];
+
+  // Mirrors database/seed.sql stock_batches
+  private stockBatches: StockBatchRecord[] = [
+    { id: 'batch_101', sku: 'GC-SOAP-75G', quantity: 180, receivedDate: isoDaysFromNow(-15), expiryDate: isoDaysFromNow(365) },
+    { id: 'batch_102', sku: 'GC-HIT-400ML', quantity: 45, receivedDate: isoDaysFromNow(-65), expiryDate: isoDaysFromNow(500) },
+    { id: 'batch_103', sku: 'CH-ORSL-200ML', quantity: 320, receivedDate: isoDaysFromNow(-10), expiryDate: isoDaysFromNow(240) },
+    { id: 'batch_104', sku: 'CH-NICO-4MG', quantity: 25, receivedDate: isoDaysFromNow(-20), expiryDate: isoDaysFromNow(180) },
+    { id: 'batch_105', sku: 'DB-HONEY-500G', quantity: 95, receivedDate: isoDaysFromNow(-5), expiryDate: isoDaysFromNow(400) },
+  ];
+
   private returnBatches: ReturnBatchRecord[] = [];
   private creditNotes: CreditNoteRecord[] = [];
 
@@ -157,8 +190,20 @@ export class InMemoryChannelProStore implements ChannelProStore {
         throw new ValidationError('Each order item requires a valid sku and positive integer quantity');
       }
       const prod = db.products.find((p) => p.sku === item.sku);
-      const unitPricePaise = toPaise(prod ? prod.unitPrice : 100);
-      totalPaise += unitPricePaise * item.quantity;
+      let unitPricePaise = toPaise(prod ? prod.unitPrice : 100);
+      let subtotalPaise = unitPricePaise * item.quantity;
+      if (input.applyClearance && prod) {
+        const priced = priceLineWithClearance({
+          sku: item.sku,
+          quantity: item.quantity,
+          listUnitPrice: prod.unitPrice,
+          batches: this.stockBatches,
+          rules: DEFAULT_DISCOUNT_RULES,
+        });
+        unitPricePaise = priced.effectiveUnitPricePaise;
+        subtotalPaise = priced.subtotalPaise;
+      }
+      totalPaise += subtotalPaise;
       return {
         sku: item.sku,
         requestedQty: item.quantity,
@@ -222,6 +267,7 @@ export class InMemoryChannelProStore implements ChannelProStore {
         const prod = db.products.find((p) => p.sku === item.sku);
         if (prod) {
           prod.currentStock = Math.max(0, prod.currentStock - item.requestedQty);
+          this.deductBatchesFefo(item.sku, item.requestedQty);
           db.stockMovements.unshift({
             id: `sm_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
             sku: item.sku,
@@ -651,11 +697,85 @@ export class InMemoryChannelProStore implements ChannelProStore {
     poId: string,
     status: string
   ): Promise<ManufacturerPORecord | null> {
+    const allowed = ['drafted', 'sent', 'dispatched', 'in_transit', 'arrived', 'verified'];
+    if (!allowed.includes(status)) {
+      throw new ValidationError(`Invalid purchase order status: ${status}`);
+    }
     const po = this.manufacturerPOs.find((p) => p.id === poId);
     if (po) {
       po.status = status;
       return po;
     }
     return null;
+  }
+
+  private deductBatchesFefo(sku: string, qty: number): void {
+    let remaining = qty;
+    const ordered = fefoOrder(this.stockBatches.filter((b) => b.sku === sku).map((b) => evaluateBatch(b)));
+    for (const ev of ordered) {
+      if (remaining <= 0) break;
+      const batch = this.stockBatches.find((b) => b.id === ev.id);
+      if (!batch) continue;
+      const take = Math.min(remaining, batch.quantity);
+      batch.quantity -= take;
+      remaining -= take;
+    }
+  }
+
+  async getDiscountRules(): Promise<DiscountRule[]> {
+    return DEFAULT_DISCOUNT_RULES;
+  }
+
+  async getStockBatches(): Promise<StockBatchRecord[]> {
+    return this.stockBatches.filter((b) => b.quantity > 0).map((b) => ({ ...b }));
+  }
+
+  async getDemandEvents(): Promise<DemandEventRecord[]> {
+    const events: DemandEventRecord[] = [];
+    for (const o of db.orders) {
+      for (const it of o.items) events.push({ sku: it.sku, date: o.createdAt, quantity: it.requestedQty });
+    }
+    return events;
+  }
+
+  async getManufacturers(): Promise<ManufacturerRecord[]> {
+    return this.manufacturers;
+  }
+
+  async createPurchaseOrder(input: CreatePurchaseOrderInput): Promise<ManufacturerPORecord> {
+    if (!Number.isInteger(input.orderedQty) || input.orderedQty <= 0) {
+      throw new ValidationError('orderedQty must be a positive integer');
+    }
+    const prod = db.products.find((p) => p.sku === input.sku);
+    const mfg = this.manufacturers.find((m) => m.id === input.manufacturerId);
+    if (!prod || !mfg || prod.manufacturerId !== mfg.id) {
+      throw new NotFoundError(`SKU ${input.sku} is not supplied by manufacturer ${input.manufacturerId}`);
+    }
+    const po: ManufacturerPORecord = {
+      id: `PO-MFG-${this.poCounter++}`,
+      manufacturerId: mfg.id,
+      manufacturerName: mfg.name,
+      sku: prod.sku,
+      productName: prod.name,
+      orderedQty: input.orderedQty,
+      status: input.status || 'drafted',
+      estimatedArrival: isoDaysFromNow(mfg.leadTimeDays),
+      autoGenerated: input.autoGenerated,
+    };
+    this.manufacturerPOs.unshift(po);
+    return po;
+  }
+
+  async updateOrderFulfilment(orderId: string, status: FulfilmentStatus): Promise<Order> {
+    const order = db.orders.find((o) => o.id === orderId);
+    if (!order) throw new NotFoundError('Order not found');
+    const requiredFrom = status === 'dispatched' ? ['approved', 'placed'] : ['dispatched'];
+    if (!requiredFrom.includes(order.status)) {
+      throw new ConflictError(
+        `Order ${orderId} is '${order.status}'; it must be ${requiredFrom.join(' or ')} to mark it ${status}`
+      );
+    }
+    order.status = status;
+    return order;
   }
 }
