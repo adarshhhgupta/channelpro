@@ -17,6 +17,7 @@ import { ManufacturerView } from './components/ManufacturerView';
 import { RagAssistantDrawer } from './components/RagAssistantDrawer';
 import { ToastNotification } from './components/ToastNotification';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { ThemeToggle } from './components/ThemeToggle';
 import { ForecastView } from './components/ForecastView';
 import { ReorderView } from './components/ReorderView';
 import { ClearanceView } from './components/ClearanceView';
@@ -60,7 +61,7 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
   return (
     <div className="h-screen text-[#1C2624] flex flex-col bg-[#FAFAF7] overflow-hidden">
       {/* Responsive Topbar */}
-      <header className="h-[54px] bg-white border-b border-[rgba(28,38,36,0.11)] px-3 sm:px-6 flex items-center justify-between sticky top-0 z-40 shrink-0">
+      <header className="app-topbar h-[54px] bg-white border-b border-[rgba(28,38,36,0.11)] px-3 sm:px-6 flex items-center justify-between sticky top-0 z-40 shrink-0">
         <div className="flex items-center gap-2 sm:gap-3">
           {/* Mobile Hamburger Drawer Toggle */}
           <button
@@ -141,7 +142,7 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
                 key={r}
                 onClick={() => handleRoleChange(r)}
                 className={`px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-sm text-[10px] sm:text-[11px] capitalize font-medium transition-colors whitespace-nowrap ${role === r
-                    ? 'bg-[#1C2624] text-white shadow-xs'
+                    ? 'role-pill-active bg-[#1C2624] text-white shadow-xs'
                     : 'text-slate-600 hover:text-black'
                   }`}
               >
@@ -149,6 +150,8 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
               </button>
             ))}
           </div>
+
+          <ThemeToggle compact />
 
           <button
             onClick={() => setRole('landing')}
@@ -172,7 +175,7 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
         {/* Responsive Left Sidebar Drawer */}
         <aside
-          className={`bg-[#1C2624] text-[#D8DED9] p-3 flex flex-col justify-between border-r border-[rgba(28,38,36,0.11)] shrink-0 space-y-6 select-none overflow-y-auto z-[50] transition-all duration-200 ease-in-out ${
+          className={`app-sidebar bg-[#1C2624] text-[#D8DED9] p-3 flex flex-col justify-between border-r border-[rgba(28,38,36,0.11)] shrink-0 space-y-6 select-none overflow-y-auto z-[50] transition-all duration-200 ease-in-out ${
             mobileMenuOpen
               ? 'fixed inset-y-0 left-0 w-[240px] shadow-2xl pt-[60px] md:pt-3'
               : 'hidden md:flex md:w-[220px]'

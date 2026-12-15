@@ -1,5 +1,6 @@
 import React from 'react';
 import { useDistributor } from '../context/DistributorContext';
+import { TiltCard } from './TiltCard';
 import { ShoppingBag, Truck, Package, AlertTriangle, ArrowRight } from 'lucide-react';
 
 interface Props {
@@ -21,41 +22,41 @@ export const DashboardView: React.FC<Props> = ({ onNavigate }) => {
     <div className="space-y-6">
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="panel-card p-4 space-y-1">
+        <TiltCard className="panel-card p-4 space-y-1 h-full">
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span>Pending Orders</span>
             <ShoppingBag size={15} className="text-[var(--amber)]" />
           </div>
           <div className="display text-2xl font-bold">{pendingOrdersCount}</div>
           <div className="mono text-[11px] text-amber-700">Held or Blocked by Payment Gate</div>
-        </div>
+        </TiltCard>
 
-        <div className="panel-card p-4 space-y-1">
+        <TiltCard className="panel-card p-4 space-y-1 h-full">
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span>Awaiting Delivery</span>
             <Truck size={15} className="text-[var(--slate)]" />
           </div>
           <div className="display text-2xl font-bold">{unassignedCount}</div>
           <div className="mono text-[11px] text-slate-600">Cleared & Ready to Assign</div>
-        </div>
+        </TiltCard>
 
-        <div className="panel-card p-4 space-y-1">
+        <TiltCard className="panel-card p-4 space-y-1 h-full">
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span>Stock Value on Hand</span>
             <Package size={15} className="text-[var(--green)]" />
           </div>
           <div className="display text-2xl font-bold">₹{stockValue.toLocaleString('en-IN')}</div>
           <div className="mono text-[11px] text-emerald-700">{products.length} Active SKUs</div>
-        </div>
+        </TiltCard>
 
-        <div className="panel-card p-4 space-y-1">
+        <TiltCard className="panel-card p-4 space-y-1 h-full">
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span>Open Damage Returns</span>
             <AlertTriangle size={15} className="text-[var(--red)]" />
           </div>
           <div className="display text-2xl font-bold">{openReturnsCount}</div>
           <div className="mono text-[11px] text-rose-700">RMA Items Awaiting Action</div>
-        </div>
+        </TiltCard>
       </div>
 
       {/* Main Grid: Recent Orders & Alerts */}

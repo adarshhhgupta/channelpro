@@ -76,7 +76,7 @@ export const InvoiceModal: React.FC<Props> = ({ invoice, onClose }) => {
         </div>
 
         {/* Printable / Renderable Invoice Document */}
-        <div id="invoice-doc-node" className="p-8 text-[var(--ink)] bg-white text-xs leading-relaxed">
+        <div id="invoice-doc-node" className="light-island p-8 text-[var(--ink)] bg-white text-xs leading-relaxed">
           {/* Header */}
           <div className="flex justify-between items-start border-b-2 border-[var(--ink)] pb-4 mb-6">
             <div>

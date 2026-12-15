@@ -35,19 +35,19 @@ const ForecastChart: React.FC<{ f: ApiSkuForecast }> = ({ f }) => {
         const v = (max / ticks) * i;
         return (
           <g key={i}>
-            <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} stroke="rgba(28,38,36,0.08)" />
-            <text x={PAD.l - 6} y={y(v) + 3} textAnchor="end" fontSize="10" fill="rgba(28,38,36,0.55)" fontFamily="monospace">
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} style={{ stroke: 'var(--line)' }} />
+            <text x={PAD.l - 6} y={y(v) + 3} textAnchor="end" fontSize="10" style={{ fill: 'var(--ink-soft)' }} fontFamily="monospace">
               {Math.round(v)}
             </text>
           </g>
         );
       })}
       <rect x={x(n - 1)} y={PAD.t} width={x(total - 1) - x(n - 1)} height={H - PAD.t - PAD.b} fill="rgba(201,161,92,0.08)" />
-      <rect x={x(n - holdout)} y={PAD.t} width={x(n - 1) - x(n - holdout)} height={H - PAD.t - PAD.b} fill="rgba(70,99,122,0.06)" />
+      <rect x={x(n - holdout)} y={PAD.t} width={x(n - 1) - x(n - holdout)} height={H - PAD.t - PAD.b} style={{ fill: 'var(--slate-soft)' }} />
       <path d={path(fittedPts)} fill="none" stroke="#46637A" strokeWidth="1.25" strokeDasharray="3 3" opacity="0.7" />
-      <path d={historyPath} fill="none" stroke="#1C2624" strokeWidth="2" />
+      <path d={historyPath} fill="none" style={{ stroke: 'var(--ink)' }} strokeWidth="2" />
       {f.history.map((v, i) => (
-        <circle key={i} cx={x(i)} cy={y(v)} r="2.5" fill="#1C2624" />
+        <circle key={i} cx={x(i)} cy={y(v)} r="2.5" style={{ fill: 'var(--ink)' }} />
       ))}
       <path d={backtestPath} fill="none" stroke="#B45309" strokeWidth="2" strokeDasharray="5 3" />
       <path d={path(forecastPts)} fill="none" stroke="#C9A15C" strokeWidth="2.5" strokeDasharray="6 4" />
@@ -62,7 +62,7 @@ const ForecastChart: React.FC<{ f: ApiSkuForecast }> = ({ f }) => {
       {Array.from({ length: total }, (_, i) => i)
         .filter((i) => i % 2 === 1 || i === n - 1)
         .map((i) => (
-          <text key={i} x={x(i)} y={H - 10} textAnchor="middle" fontSize="10" fill="rgba(28,38,36,0.55)" fontFamily="monospace">
+          <text key={i} x={x(i)} y={H - 10} textAnchor="middle" fontSize="10" style={{ fill: 'var(--ink-soft)' }} fontFamily="monospace">
             {weekLabel(i - (n - 1))}
           </text>
         ))}
@@ -172,7 +172,7 @@ export const ForecastView: React.FC = () => {
               <div className="p-4 sm:p-6 space-y-4">
                 <ForecastChart f={current} />
                 <div className="flex flex-wrap gap-x-5 gap-y-2 mono text-[11px] text-slate-600">
-                  <Legend color="#1C2624" label="Actual weekly demand" />
+                  <Legend color="var(--ink)" label="Actual weekly demand" />
                   <Legend color="#46637A" label="Model fit" dashed />
                   <Legend color="#B45309" label="Backtest prediction" dashed />
                   <Legend color="#C9A15C" label="Forecast" dashed />
@@ -204,7 +204,7 @@ export const ForecastView: React.FC = () => {
 const Legend: React.FC<{ color: string; label: string; dashed?: boolean }> = ({ color, label, dashed }) => (
   <span className="inline-flex items-center gap-1.5">
     <svg width="18" height="6" aria-hidden="true">
-      <line x1="0" y1="3" x2="18" y2="3" stroke={color} strokeWidth="2" strokeDasharray={dashed ? '4 3' : undefined} />
+      <line x1="0" y1="3" x2="18" y2="3" style={{ stroke: color }} strokeWidth="2" strokeDasharray={dashed ? '4 3' : undefined} />
     </svg>
     {label}
   </span>
