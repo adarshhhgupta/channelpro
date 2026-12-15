@@ -26,6 +26,20 @@ import {
   verifyReturnRequest,
 } from './controllers/inventory.controller';
 import { getBillingAndInvoices, getProfitAndLoss, payInvoice } from './controllers/finance.controller';
+import {
+  approvePurchaseOrderHandler,
+  createReorderDraftsHandler,
+  deliverOrderHandler,
+  dispatchOrderHandler,
+  getClearanceHandler,
+  getForecastHandler,
+  getReceivablesHandler,
+  getRemindersHandler,
+  getReorderPlanHandler,
+  parseOrderMessageHandler,
+  sendReminderHandler,
+} from './controllers/insights.controller';
+import { ForbiddenError } from './repositories/errors';
 import { closePool } from './lib/pg';
 import { handleRouteError } from './repositories/errors';
 import { activeStore } from './repositories/store';
@@ -98,10 +112,37 @@ app.get('/api/finance/billing', requireAuth, requireRole('distributor'), getBill
 app.post('/api/finance/invoices/:id/pay', requireAuth, requireRole('distributor', 'retailer'), payInvoice);
 app.get('/api/finance/pnl', requireAuth, requireRole('distributor'), getProfitAndLoss);
 
+// Receivables, reminders & UPI links (reminders are simulated, no external API)
+app.get('/api/finance/receivables', requireAuth, requireRole('distributor'), getReceivablesHandler);
+app.get('/api/finance/reminders', requireAuth, requireRole('distributor'), getRemindersHandler);
+app.post('/api/finance/receivables/:invoiceId/remind', requireAuth, requireRole('distributor'), sendReminderHandler);
+
+// Demand forecasting & auto-reorder
+app.get('/api/insights/forecast', requireAuth, requireRole('distributor', 'warehouse_staff'), getForecastHandler);
+app.get('/api/insights/reorder', requireAuth, requireRole('distributor', 'warehouse_staff'), getReorderPlanHandler);
+app.post('/api/insights/reorder/drafts', requireAuth, requireRole('distributor'), createReorderDraftsHandler);
+app.post('/api/purchase-orders/:id/approve', requireAuth, requireRole('distributor'), approvePurchaseOrderHandler);
+
+// Aging / near-expiry clearance offers
+app.get('/api/insights/clearance', requireAuth, getClearanceHandler);
+
+// WhatsApp-style order intake & fulfilment
+app.post('/api/orders/parse-message', requireAuth, requireRole('distributor', 'retailer'), parseOrderMessageHandler);
+app.post('/api/orders/:id/dispatch', requireAuth, requireRole('distributor', 'warehouse_staff'), dispatchOrderHandler);
+app.post('/api/orders/:id/deliver', requireAuth, requireRole('distributor', 'warehouse_staff'), deliverOrderHandler);
+
 // Manufacturer Facing Routes
 app.get('/api/manufacturer/pos', requireAuth, requireRole('manufacturer', 'distributor'), async (req, res) => {
   try {
-    const purchaseOrders = await activeStore.getManufacturerPOs();
+    let purchaseOrders = await activeStore.getManufacturerPOs();
+    if (req.user?.role === 'manufacturer') {
+      // Drafts are internal to the distributor until approved and sent.
+      purchaseOrders = purchaseOrders.filter(
+        (po) =>
+          po.status !== 'drafted' &&
+          (!req.user?.manufacturerId || po.manufacturerId === req.user.manufacturerId)
+      );
+    }
     return res.json({ purchaseOrders });
   } catch (err) {
     return handleRouteError(res, err);
@@ -111,6 +152,17 @@ app.get('/api/manufacturer/pos', requireAuth, requireRole('manufacturer', 'distr
 app.post('/api/manufacturer/update-status', requireAuth, requireRole('manufacturer', 'distributor'), async (req, res) => {
   try {
     const { poId, status } = req.body;
+    if (req.user?.role === 'manufacturer') {
+      const existing = (await activeStore.getManufacturerPOs()).find((po) => po.id === poId);
+      if (
+        !existing ||
+        existing.status === 'drafted' ||
+        status === 'drafted' ||
+        (req.user.manufacturerId && existing.manufacturerId !== req.user.manufacturerId)
+      ) {
+        throw new ForbiddenError('Manufacturers can only update sent purchase orders addressed to them');
+      }
+    }
     const purchaseOrder = await activeStore.updateManufacturerPOStatus(poId, status);
     return res.json({
       message: `Purchase order ${poId} status updated to ${status}`,

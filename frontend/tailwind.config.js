@@ -1,3 +1,5 @@
+import defaultColors from 'tailwindcss/colors';
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
@@ -10,9 +12,10 @@ export default {
         paper: '#FAFAF7',
         ink: '#1C2624',
         brandSlate: '#46637A',
-        green: '#2F7D5B',
-        amber: '#B98026',
-        red: '#B14A3D',
+        // Brand shades as DEFAULT (`bg-amber`), with Tailwind's numbered scale kept (`bg-amber-700`).
+        green: { ...defaultColors.green, DEFAULT: '#2F7D5B' },
+        amber: { ...defaultColors.amber, DEFAULT: '#B98026' },
+        red: { ...defaultColors.red, DEFAULT: '#B14A3D' },
       },
     },
   },

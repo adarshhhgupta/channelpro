@@ -17,10 +17,16 @@ import { ManufacturerView } from './components/ManufacturerView';
 import { RagAssistantDrawer } from './components/RagAssistantDrawer';
 import { ToastNotification } from './components/ToastNotification';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { ForecastView } from './components/ForecastView';
+import { ReorderView } from './components/ReorderView';
+import { ClearanceView } from './components/ClearanceView';
+import { ReceivablesView } from './components/ReceivablesView';
+import { WhatsAppOrderView } from './components/WhatsAppOrderView';
 import { DistributorProvider, useDistributor } from './context/DistributorContext';
 import {
   LayoutDashboard, ShoppingBag, Truck, Warehouse, BookOpen, ClipboardCheck,
-  AlertOctagon, Users, CreditCard, TrendingUp, AlertTriangle, LogOut, Menu, X
+  AlertOctagon, Users, CreditCard, TrendingUp, AlertTriangle, LogOut, Menu, X,
+  MessageSquare, LineChart, PackagePlus, Tag, BellRing
 } from 'lucide-react';
 
 export type Role = 'landing' | 'distributor' | 'retailer' | 'warehouse_staff' | 'manufacturer';
@@ -91,7 +97,7 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
           {/* Backend Connection / Cold-Start Indicator */}
           {isWakingServer ? (
             <span
-              className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-amber-50 border border-amber-200 text-amber-800 mono text-[10px]"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] mono text-[10px]"
               title="Free Render backend sleeps when idle"
             >
               Waking the server (up to 60s)...
@@ -191,11 +197,23 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
                   </div>
                   <nav className="space-y-0.5">
                     <SidebarItem icon={<ShoppingBag size={14} />} label="Orders" badge={orders.length} active={currentView === 'orders'} onClick={() => handleNavClick('orders')} />
+                    <SidebarItem icon={<MessageSquare size={14} />} label="WhatsApp Orders" active={currentView === 'whatsapp'} onClick={() => handleNavClick('whatsapp')} />
                     <SidebarItem icon={<Truck size={14} />} label="Deliveries" badge={clearedOrdersCount} active={currentView === 'deliveries'} onClick={() => handleNavClick('deliveries')} />
                     <SidebarItem icon={<BookOpen size={14} />} label="Warehouse Inventory" badge={reorderCount > 0 ? `${reorderCount}` : undefined} active={currentView === 'stock_ledger'} onClick={() => handleNavClick('stock_ledger')} />
                     <SidebarItem icon={<ClipboardCheck size={14} />} label="Goods Receipt" badge={pendingPoCount} active={currentView === 'goods_receipt'} onClick={() => handleNavClick('goods_receipt')} />
                     <SidebarItem icon={<AlertOctagon size={14} />} label="Returns & Damage" badge={pendingReturnsCount} active={currentView === 'returns'} onClick={() => handleNavClick('returns')} />
                     <SidebarItem icon={<Warehouse size={14} />} label="Scarce Allocation" active={currentView === 'warehouse'} onClick={() => handleNavClick('warehouse')} />
+                  </nav>
+                </div>
+
+                <div>
+                  <div className="mono text-[10px] uppercase text-[#6E7A76] font-semibold px-2 py-1 tracking-wider">
+                    PLANNING
+                  </div>
+                  <nav className="space-y-0.5">
+                    <SidebarItem icon={<LineChart size={14} />} label="Demand Forecast" active={currentView === 'forecast'} onClick={() => handleNavClick('forecast')} />
+                    <SidebarItem icon={<PackagePlus size={14} />} label="Auto-Reorder" active={currentView === 'reorder'} onClick={() => handleNavClick('reorder')} />
+                    <SidebarItem icon={<Tag size={14} />} label="Clearance Stock" active={currentView === 'clearance'} onClick={() => handleNavClick('clearance')} />
                   </nav>
                 </div>
 
@@ -214,6 +232,7 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
                   </div>
                   <nav className="space-y-0.5">
                     <SidebarItem icon={<CreditCard size={14} />} label="Billing & Invoices" active={currentView === 'billing'} onClick={() => handleNavClick('billing')} />
+                    <SidebarItem icon={<BellRing size={14} />} label="Receivables" active={currentView === 'receivables'} onClick={() => handleNavClick('receivables')} />
                     <SidebarItem icon={<TrendingUp size={14} />} label="Profit & Loss" active={currentView === 'pnl'} onClick={() => handleNavClick('pnl')} />
                   </nav>
                 </div>
@@ -238,6 +257,8 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
                   </div>
                   <nav className="space-y-0.5">
                     <SidebarItem icon={<ShoppingBag size={14} />} label="Product Catalog" active={currentView === 'catalog'} onClick={() => handleNavClick('catalog')} />
+                    <SidebarItem icon={<Tag size={14} />} label="Clearance Deals" active={currentView === 'clearance_shop'} onClick={() => handleNavClick('clearance_shop')} />
+                    <SidebarItem icon={<MessageSquare size={14} />} label="Order by Message" active={currentView === 'whatsapp_retailer'} onClick={() => handleNavClick('whatsapp_retailer')} />
                   </nav>
                 </div>
 
@@ -263,6 +284,8 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
                     <SidebarItem icon={<ClipboardCheck size={14} />} label="Goods Receipt" badge={pendingPoCount} active={currentView === 'goods_receipt'} onClick={() => handleNavClick('goods_receipt')} />
                     <SidebarItem icon={<BookOpen size={14} />} label="Stock Ledger" active={currentView === 'stock_ledger'} onClick={() => handleNavClick('stock_ledger')} />
                     <SidebarItem icon={<Warehouse size={14} />} label="Scarce Allocation" active={currentView === 'warehouse'} onClick={() => handleNavClick('warehouse')} />
+                    <SidebarItem icon={<PackagePlus size={14} />} label="Reorder Status" active={currentView === 'reorder'} onClick={() => handleNavClick('reorder')} />
+                    <SidebarItem icon={<Tag size={14} />} label="Clearance Stock" active={currentView === 'clearance'} onClick={() => handleNavClick('clearance')} />
                   </nav>
                 </div>
               </>
@@ -284,7 +307,7 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
           </div>
 
           <div className="border-t border-[#2A362F] pt-3 mono text-[10px] text-[#6E7A76]">
-            ChannelPro v1.0.0<br />
+            ChannelPro v1.1.0<br />
             Live Operations Ledger
           </div>
         </aside>
@@ -305,6 +328,13 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
           {currentView === 'catalog' && <RetailerCatalogView onOrderPlaced={() => handleNavClick('retailer_orders')} />}
           {currentView === 'retailer_orders' && <RetailerOrdersView />}
           {currentView === 'manufacturer_portal' && <ManufacturerView />}
+          {currentView === 'forecast' && <ForecastView />}
+          {currentView === 'reorder' && <ReorderView canApprove={role === 'distributor'} />}
+          {currentView === 'clearance' && <ClearanceView mode="manage" />}
+          {currentView === 'clearance_shop' && <ClearanceView mode="shop" />}
+          {currentView === 'receivables' && <ReceivablesView />}
+          {currentView === 'whatsapp' && <WhatsAppOrderView asRetailer={false} />}
+          {currentView === 'whatsapp_retailer' && <WhatsAppOrderView asRetailer />}
         </main>
       </div>
 

@@ -1,0 +1,274 @@
+import {
+  AgedInvoice,
+  buildClearanceOffers,
+  buildReceivablesReport,
+  buildReminderMessage,
+  buildUpiLink,
+  CatalogItem,
+  ClearanceOffer,
+  ForecastResult,
+  forecastSku,
+  parseOrderMessage,
+  ParsedOrderMessage,
+  ReceivablesReport,
+  ReorderSuggestion,
+  suggestReorder,
+} from '../engines/insights.engine';
+import { ConflictError, NotFoundError, ValidationError } from '../repositories/errors';
+import type { ChannelProStore, ManufacturerPORecord } from '../repositories/store';
+
+/** PO statuses that count as stock already on its way to the warehouse. */
+const OPEN_PO_STATUSES = new Set(['drafted', 'sent', 'dispatched', 'in_transit', 'arrived']);
+
+export function distributorName(): string {
+  return process.env.DISTRIBUTOR_NAME?.trim() || 'Shree Ganesh Distributors';
+}
+
+/** Non-routable demo payee; set UPI_PAYEE_VPA in production to collect real payments. */
+export function upiPayeeVpa(): string {
+  return process.env.UPI_PAYEE_VPA?.trim() || 'demo-distributor@example';
+}
+
+export function isUpiDemo(): boolean {
+  return !process.env.UPI_PAYEE_VPA?.trim();
+}
+
+/* ----------------------------- Forecasting ------------------------------ */
+
+export interface SkuForecast extends ForecastResult {
+  productName: string;
+  currentStock: number;
+}
+
+export async function getForecasts(store: ChannelProStore, sku?: string): Promise<SkuForecast[]> {
+  const [products, events] = await Promise.all([store.getProducts(), store.getDemandEvents()]);
+  return products
+    .filter((p) => !sku || p.sku === sku)
+    .map((p) => ({
+      ...forecastSku({
+        sku: p.sku,
+        events: events.filter((e) => e.sku === p.sku),
+        fallbackWeeklyBaseline: Math.max(10, Math.round(p.reorderPoint / 2)),
+      }),
+      productName: p.name,
+      currentStock: p.currentStock,
+    }));
+}
+
+/* ----------------------------- Auto-reorder ----------------------------- */
+
+export interface ReorderPlanLine extends ReorderSuggestion {
+  productName: string;
+  manufacturerId: string;
+  manufacturerName: string;
+  currentStock: number;
+  onOrder: number;
+  reorderPoint: number;
+  safetyStock: number;
+  leadTimeDays: number;
+  avgWeeklyForecast: number;
+  forecastSource: ForecastResult['source'];
+  openDraftPoId: string | null;
+}
+
+export async function getReorderPlan(store: ChannelProStore): Promise<{
+  lines: ReorderPlanLine[];
+  drafts: ManufacturerPORecord[];
+}> {
+  const [products, pos, manufacturers, forecasts] = await Promise.all([
+    store.getProducts(),
+    store.getManufacturerPOs(),
+    store.getManufacturers(),
+    getForecasts(store),
+  ]);
+
+  const lines = products.map((p) => {
+    const openPos = pos.filter((po) => po.sku === p.sku && OPEN_PO_STATUSES.has(po.status));
+    const onOrder = openPos.reduce((sum, po) => sum + po.orderedQty, 0);
+    const draft = openPos.find((po) => po.status === 'drafted') || null;
+    const mfg = manufacturers.find((m) => m.id === p.manufacturerId);
+    const fc = forecasts.find((f) => f.sku === p.sku);
+    const leadTimeDays = mfg?.leadTimeDays ?? 7;
+    const avgWeeklyForecast = fc?.avgWeeklyForecast ?? 0;
+    const suggestion = suggestReorder({
+      sku: p.sku,
+      currentStock: p.currentStock,
+      onOrder,
+      reorderPoint: p.reorderPoint,
+      safetyStock: p.safetyStock,
+      leadTimeDays,
+      avgWeeklyForecast,
+    });
+    return {
+      ...suggestion,
+      productName: p.name,
+      manufacturerId: p.manufacturerId,
+      manufacturerName: mfg?.name || p.manufacturerId,
+      currentStock: p.currentStock,
+      onOrder,
+      reorderPoint: p.reorderPoint,
+      safetyStock: p.safetyStock,
+      leadTimeDays,
+      avgWeeklyForecast,
+      forecastSource: fc?.source ?? 'synthetic-demo',
+      openDraftPoId: draft ? draft.id : null,
+    };
+  });
+
+  lines.sort((a, b) => Number(b.needsReorder) - Number(a.needsReorder) || a.sku.localeCompare(b.sku));
+  const drafts = pos.filter((po) => po.status === 'drafted');
+  return { lines, drafts };
+}
+
+/** Creates a drafted, auto-generated PO for every SKU that needs one. Idempotent. */
+export async function createReorderDrafts(
+  store: ChannelProStore,
+  skus?: string[]
+): Promise<{ created: ManufacturerPORecord[]; skipped: { sku: string; reason: string }[] }> {
+  const plan = await getReorderPlan(store);
+  const created: ManufacturerPORecord[] = [];
+  const skipped: { sku: string; reason: string }[] = [];
+  for (const line of plan.lines) {
+    if (skus && skus.length > 0 && !skus.includes(line.sku)) continue;
+    if (!line.needsReorder) {
+      skipped.push({ sku: line.sku, reason: line.openDraftPoId ? `Draft ${line.openDraftPoId} already open` : 'Stock position above reorder point' });
+      continue;
+    }
+    created.push(
+      await store.createPurchaseOrder({
+        manufacturerId: line.manufacturerId,
+        sku: line.sku,
+        orderedQty: line.suggestedQty,
+        autoGenerated: true,
+        status: 'drafted',
+      })
+    );
+  }
+  return { created, skipped };
+}
+
+export async function approvePurchaseOrder(store: ChannelProStore, poId: string): Promise<ManufacturerPORecord> {
+  const pos = await store.getManufacturerPOs();
+  const po = pos.find((p) => p.id === poId);
+  if (!po) throw new NotFoundError('Purchase order not found');
+  if (po.status !== 'drafted') throw new ConflictError(`Purchase order ${poId} is already '${po.status}'`);
+  const updated = await store.updateManufacturerPOStatus(poId, 'sent');
+  if (!updated) throw new NotFoundError('Purchase order not found');
+  return updated;
+}
+
+/* ------------------------------- Clearance ------------------------------ */
+
+export async function getClearance(store: ChannelProStore): Promise<{
+  offers: (ClearanceOffer & { productName: string })[];
+  batches: ReturnType<typeof buildClearanceOffers>['batches'];
+}> {
+  const [products, batches, rules] = await Promise.all([
+    store.getProducts(),
+    store.getStockBatches(),
+    store.getDiscountRules(),
+  ]);
+  const result = buildClearanceOffers(products, batches, rules);
+  return {
+    offers: result.offers.map((o) => ({ ...o, productName: products.find((p) => p.sku === o.sku)?.name || o.sku })),
+    batches: result.batches,
+  };
+}
+
+/* ------------------------------ Receivables ----------------------------- */
+
+export interface ReminderLogEntry {
+  id: string;
+  invoiceId: string;
+  retailerId: string;
+  retailerName: string;
+  to: string;
+  channel: 'whatsapp-simulated';
+  tier: AgedInvoice['reminderTier'];
+  message: string;
+  upiLink: string;
+  sentAt: string;
+}
+
+const reminderLog: ReminderLogEntry[] = [];
+let reminderSeq = 1;
+
+export function getReminderLog(): ReminderLogEntry[] {
+  return reminderLog.slice();
+}
+
+export interface ReceivableInvoiceView extends AgedInvoice {
+  upiLink: string;
+  reminderPreview: string | null;
+}
+
+export interface ReceivablesView extends Omit<ReceivablesReport, 'invoices'> {
+  upiDemo: boolean;
+  invoices: ReceivableInvoiceView[];
+}
+
+export async function getReceivables(store: ChannelProStore): Promise<ReceivablesView> {
+  const billing = await store.getBillingAndInvoices();
+  const phoneById = new Map(billing.retailersCreditLedger.map((r) => [r.id, r.phone]));
+  const report = buildReceivablesReport(
+    billing.invoices.map((i) => ({
+      id: i.id,
+      retailerId: i.retailerId || '',
+      retailerName: i.retailerName,
+      amount: i.amount,
+      status: i.status,
+      dueDate: i.dueDate,
+      phone: phoneById.get(i.retailerId || ''),
+    }))
+  );
+  const name = distributorName();
+  return {
+    ...report,
+    upiDemo: isUpiDemo(),
+    invoices: report.invoices.map((inv) => {
+      const upiLink = buildUpiLink({ payeeVpa: upiPayeeVpa(), payeeName: name, amount: inv.amount, invoiceId: inv.id });
+      return {
+        ...inv,
+        upiLink,
+        reminderPreview: inv.reminderTier === 'none' ? null : buildReminderMessage(inv, name, upiLink),
+      };
+    }),
+  };
+}
+
+/** Simulated send: records the WhatsApp message that would go out. No external API is called. */
+export async function sendReminder(store: ChannelProStore, invoiceId: string): Promise<ReminderLogEntry> {
+  const report = await getReceivables(store);
+  const inv = report.invoices.find((i) => i.id === invoiceId);
+  if (!inv) throw new NotFoundError('Open invoice not found');
+  if (!inv.reminderPreview) {
+    throw new ValidationError(`Invoice ${invoiceId} is not due yet; reminders start 3 days before the due date`);
+  }
+  const entry: ReminderLogEntry = {
+    id: `REM-${reminderSeq++}`,
+    invoiceId: inv.id,
+    retailerId: inv.retailerId,
+    retailerName: inv.retailerName,
+    to: inv.phone || 'unknown',
+    channel: 'whatsapp-simulated',
+    tier: inv.reminderTier,
+    message: inv.reminderPreview,
+    upiLink: inv.upiLink,
+    sentAt: new Date().toISOString(),
+  };
+  reminderLog.unshift(entry);
+  if (reminderLog.length > 100) reminderLog.length = 100;
+  return entry;
+}
+
+/* --------------------------- WhatsApp ordering -------------------------- */
+
+export async function parseWhatsAppOrder(store: ChannelProStore, text: unknown): Promise<ParsedOrderMessage> {
+  if (typeof text !== 'string' || text.trim().length === 0) {
+    throw new ValidationError('text is required');
+  }
+  if (text.length > 2000) throw new ValidationError('Message is too long (max 2000 characters)');
+  const products = await store.getProducts();
+  const catalog: CatalogItem[] = products.map((p) => ({ sku: p.sku, name: p.name }));
+  return parseOrderMessage(text, catalog);
+}

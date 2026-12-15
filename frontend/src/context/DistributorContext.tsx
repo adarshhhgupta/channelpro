@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import {
   api,
   ApiRole,
@@ -124,7 +124,7 @@ interface DistributorContextType {
   isWakingServer: boolean;
   setSelectedLedgerSku: (sku: string) => void;
   showToast: (msg: string) => void;
-  placeOrder: (retailerId: string, sku: string, qty: number) => void;
+  placeOrder: (retailerId: string, sku: string, qty: number, demoAmountOverride?: number) => void;
   requestException: (orderId: string, reason: string) => void;
   decideException: (exId: string, decision: 'approved' | 'declined') => void;
   assignDelivery: (orderId: string, staffId: string) => void;
@@ -138,6 +138,7 @@ interface DistributorContextType {
   assignTask: (staffId: string, description: string) => void;
   completeTask: (taskId: string) => void;
   payInvoice: (invId: string) => void;
+  refreshFromBackend: () => Promise<void>;
   findProduct: (sku: string) => Product | undefined;
   findRetailer: (id: string) => Retailer | undefined;
   findStaff: (id: string) => Staff | undefined;
@@ -200,8 +201,14 @@ export const DistributorProvider: React.FC<{ activeRole: ApiRole; children: Reac
   const [tasks, setTasks] = useState<StaffTask[]>([]);
   const [selectedLedgerSku, setSelectedLedgerSku] = useState<string>('SKU-RC-005');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [dataMode, setDataMode] = useState<'live' | 'demo'>('demo');
+  const [rawDataMode, setDataMode] = useState<'live' | 'demo'>('demo');
+  // Role whose API token is currently active. Until it matches activeRole after a
+  // role switch, everything behaves as demo so no screen calls the API with a stale token.
+  const [authRole, setAuthRole] = useState<ApiRole | null>(null);
+  const dataMode: 'live' | 'demo' = rawDataMode === 'live' && authRole === activeRole ? 'live' : 'demo';
   const [isWakingServer, setIsWakingServer] = useState<boolean>(false);
+  // Staff assignment is a UI-side note; order status itself is persisted via the API.
+  const deliveryAssignments = useRef<Record<string, string>>({});
 
   const [orderSeq, setOrderSeq] = useState(2222);
   const [poSeq, setPoSeq] = useState(120);
@@ -221,7 +228,8 @@ export const DistributorProvider: React.FC<{ activeRole: ApiRole; children: Reac
   const hydrateFromBackend = async () => {
     const [prodRes, ordRes, billRes, exRes, grRes, ledRes, retRes, batchRes] = await Promise.all([
       api.getProducts(),
-      api.getOrders(),
+      // Manufacturers may not list retailer orders; treat a 403 as "no orders" for that role.
+      api.getOrders().catch(() => ({ orders: [] })),
       api.getBilling().catch(() => null),
       api.getExceptions().catch(() => ({ exceptions: [] })),
       api.getGoodsReceipts().catch(() => ({ receipts: [] })),
@@ -310,7 +318,7 @@ export const DistributorProvider: React.FC<{ activeRole: ApiRole; children: Reac
         status: uiStatus,
         gate,
         heldReason: o.holdReason || null,
-        assignedStaff: null,
+        assignedStaff: deliveryAssignments.current[o.id] || null,
       };
     });
     setOrders(mappedOrders);
@@ -393,6 +401,7 @@ export const DistributorProvider: React.FC<{ activeRole: ApiRole; children: Reac
         await demoLogin(activeRole);
         await hydrateFromBackend();
         if (!cancelled) {
+          setAuthRole(activeRole);
           setDataMode('live');
         }
       } catch {
@@ -476,7 +485,7 @@ export const DistributorProvider: React.FC<{ activeRole: ApiRole; children: Reac
     setInvoices((prev) => [newInv, ...prev]);
   };
 
-  const placeOrder = (retailerId: string, sku: string, qty: number) => {
+  const placeOrder = (retailerId: string, sku: string, qty: number, demoAmountOverride?: number) => {
     if (dataMode === 'live') {
       void api
         .placeOrder(retailerId, sku, qty)
@@ -492,7 +501,7 @@ export const DistributorProvider: React.FC<{ activeRole: ApiRole; children: Reac
     const product = findProduct(sku);
     if (!retailer || !product || qty <= 0) return;
 
-    const amount = qty * product.price;
+    const amount = demoAmountOverride ?? qty * product.price;
     const gateResult = evaluateGate(retailer, amount);
     const orderId = `PO-${orderSeq}`;
     setOrderSeq((prev) => prev + 1);
@@ -606,9 +615,29 @@ export const DistributorProvider: React.FC<{ activeRole: ApiRole; children: Reac
     }
   };
 
+  const refreshFromBackend = async () => {
+    if (dataMode !== 'live') return;
+    try {
+      await hydrateFromBackend();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Refresh failed');
+    }
+  };
+
   const assignDelivery = (orderId: string, staffId: string) => {
     const order = orders.find((o) => o.id === orderId);
     if (!order) return;
+    if (dataMode === 'live') {
+      deliveryAssignments.current[orderId] = staffId;
+      void api
+        .dispatchOrder(orderId)
+        .then(async () => {
+          await hydrateFromBackend();
+          showToast(`${orderId} dispatched with ${findStaff(staffId)?.name || 'staff'}.`);
+        })
+        .catch((err) => showToast(err instanceof Error ? err.message : 'Dispatch failed'));
+      return;
+    }
     const product = findProduct(order.sku);
     const staffMember = findStaff(staffId);
     if (!product || !staffMember) return;
@@ -640,6 +669,16 @@ export const DistributorProvider: React.FC<{ activeRole: ApiRole; children: Reac
   };
 
   const markDelivered = (orderId: string) => {
+    if (dataMode === 'live') {
+      void api
+        .deliverOrder(orderId)
+        .then(async () => {
+          await hydrateFromBackend();
+          showToast(`${orderId} marked delivered.`);
+        })
+        .catch((err) => showToast(err instanceof Error ? err.message : 'Delivery update failed'));
+      return;
+    }
     setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: 'delivered' } : o)));
     showToast(`${orderId} marked delivered.`);
   };
@@ -894,6 +933,7 @@ export const DistributorProvider: React.FC<{ activeRole: ApiRole; children: Reac
         assignTask,
         completeTask,
         payInvoice,
+        refreshFromBackend,
         findProduct,
         findRetailer,
         findStaff,
