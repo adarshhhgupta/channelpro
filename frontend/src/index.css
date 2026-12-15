@@ -363,3 +363,38 @@ html.dark .hover\:bg-slate-900:hover { background-color: #D7E0DB; }
 html.dark .hover\:bg-amber-50:hover { background-color: rgba(224,176,96,0.12); }
 html.dark .hover\:text-black:hover { color: #FFFFFF; }
 html.dark .hover\:text-slate-900:hover { color: #FFFFFF; }
+
+/* ---------- Landing page scroll effects ---------- */
+.reveal {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition: opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.reveal.is-shown {
+  opacity: 1;
+  transform: none;
+}
+
+.scroll-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  pointer-events: none;
+}
+.scroll-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), #E3C58A);
+  transform-origin: 0 50%;
+  transition: transform 0.08s linear;
+}
+
+.landing-nav { transition: box-shadow 0.3s ease, background-color 0.3s ease; }
+.landing-nav.is-scrolled { box-shadow: 0 8px 24px -16px rgba(28, 38, 36, 0.35); }
+html.dark .landing-nav.is-scrolled { box-shadow: 0 10px 28px -16px rgba(0, 0, 0, 0.8); }
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal, .reveal.is-shown { opacity: 1; transform: none; transition: none; }
+  .scroll-progress-fill { transition: none; }
+}
