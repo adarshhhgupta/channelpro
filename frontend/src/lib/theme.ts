@@ -14,14 +14,6 @@ function readStored(): Theme | null {
   }
 }
 
-function systemTheme(): Theme {
-  try {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  } catch {
-    return 'light';
-  }
-}
-
 export function currentTheme(): Theme {
   return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
 }
@@ -34,32 +26,20 @@ function apply(theme: Theme) {
   window.dispatchEvent(new CustomEvent('channelpro-theme', { detail: theme }));
 }
 
-/** Theme state shared across components; the choice is saved per browser. */
+/** Theme state shared across components. Starts light; the user's choice is saved per browser. */
 export function useTheme() {
-  const [theme, setThemeState] = useState<Theme>(() => readStored() ?? systemTheme());
+  // Light by default; dark only when the user has chosen it.
+  const [theme, setThemeState] = useState<Theme>(() => readStored() ?? 'light');
 
   useEffect(() => {
     apply(theme);
   }, [theme]);
 
-  // Follow the OS setting until the user picks a theme explicitly.
+  // Keep every toggle on the page in sync.
   useEffect(() => {
-    let mq: MediaQueryList | null = null;
-    try {
-      mq = window.matchMedia('(prefers-color-scheme: dark)');
-    } catch {
-      return;
-    }
-    const onChange = () => {
-      if (!readStored()) setThemeState(mq!.matches ? 'dark' : 'light');
-    };
-    mq.addEventListener?.('change', onChange);
     const onOther = (e: Event) => setThemeState((e as CustomEvent<Theme>).detail);
     window.addEventListener('channelpro-theme', onOther);
-    return () => {
-      mq?.removeEventListener?.('change', onChange);
-      window.removeEventListener('channelpro-theme', onOther);
-    };
+    return () => window.removeEventListener('channelpro-theme', onOther);
   }, []);
 
   const setTheme = useCallback((t: Theme) => {

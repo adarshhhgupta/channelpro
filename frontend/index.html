@@ -15,14 +15,11 @@
     <link rel="apple-touch-icon" href="/pwa-icon.svg" />
     <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg" />
 
-    <!-- Apply the saved (or system) colour theme before first paint to avoid a flash -->
+    <!-- Apply a saved dark-theme choice before first paint (default is light) -->
     <script>
       (function () {
         var t = null;
         try { t = localStorage.getItem('channelpro-theme'); } catch (e) {}
-        if (t !== 'light' && t !== 'dark') {
-          try { t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch (e) { t = 'light'; }
-        }
         if (t === 'dark') {
           document.documentElement.classList.add('dark');
           document.documentElement.style.colorScheme = 'dark';
