@@ -40,6 +40,8 @@ import {
   sendReminderHandler,
 } from './controllers/insights.controller';
 import { booksCommand, booksReport } from './controllers/books.controller';
+import { requireWorkspace, wsAction, wsLogin, wsPinLogin, wsPublicInfo, wsSignup, wsState } from './controllers/workspace.controller';
+import { ensureDemoWorkspace } from './services/workspace.demo';
 import { ForbiddenError } from './repositories/errors';
 import { closePool } from './lib/pg';
 import { handleRouteError } from './repositories/errors';
@@ -137,6 +139,14 @@ app.get('/api/books/reports/:name', requireAuth, requireRole('distributor', 'war
 app.post('/api/books/reports/:name', requireAuth, requireRole('distributor', 'warehouse_staff'), booksReport);
 app.post('/api/books/commands/:name', requireAuth, requireRole('distributor', 'warehouse_staff'), booksCommand);
 
+// Workspaces: each subscribed distributor's own data, staff, retailers and manufacturers
+app.get('/api/ws/info', wsPublicInfo);
+app.post('/api/ws/signup', loginRateLimiter, wsSignup);
+app.post('/api/ws/login', loginRateLimiter, wsLogin);
+app.post('/api/ws/pin-login', loginRateLimiter, wsPinLogin);
+app.get('/api/ws/state', requireWorkspace, wsState);
+app.post('/api/ws/actions/:name', requireWorkspace, wsAction);
+
 // Manufacturer Facing Routes
 app.get('/api/manufacturer/pos', requireAuth, requireRole('manufacturer', 'distributor'), async (req, res) => {
   try {
@@ -180,6 +190,7 @@ app.post('/api/manufacturer/update-status', requireAuth, requireRole('manufactur
 });
 
 if (require.main === module) {
+  ensureDemoWorkspace().catch((err) => console.error('[ws] Could not create the demo workspace:', err instanceof Error ? err.message : err));
   const server = app.listen(PORT, () => {
     console.log(
       `[store] Active store: ${activeStore.mode}` +

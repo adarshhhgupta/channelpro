@@ -35,6 +35,9 @@ import { BankReconView } from './components/books/BankReconView';
 import { MastersView } from './components/books/MastersView';
 import { AuditView } from './components/books/AuditView';
 import { DistributorProvider, useDistributor } from './context/DistributorContext';
+import { WorkspaceApp } from './workspace/WorkspaceApp';
+import { session } from './workspace/api';
+import type { PlanId } from './workspace/engine';
 import {
   LayoutDashboard, ShoppingBag, Truck, Warehouse, BookOpen, ClipboardCheck,
   AlertOctagon, Users, CreditCard, TrendingUp, AlertTriangle, LogOut, Menu, X,
@@ -409,9 +412,29 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
 
 export const App: React.FC = () => {
   const [role, setRole] = useState<Role>('landing');
+  // A subscriber's own workspace (sign-up / log-in), separate from the live demo below.
+  const [workspace, setWorkspace] = useState<{ start: 'signup' | 'login'; plan?: PlanId } | null>(null);
+
+  if (workspace) {
+    return (
+      <WorkspaceApp
+        start={workspace.start}
+        plan={workspace.plan}
+        onExit={() => setWorkspace(null)}
+        onOpenFullApp={() => { setWorkspace(null); setRole('distributor'); }}
+      />
+    );
+  }
 
   if (role === 'landing') {
-    return <LandingPage onEnterApp={(r) => setRole((r as Role) || 'distributor')} />;
+    return (
+      <LandingPage
+        onEnterApp={(r) => setRole((r as Role) || 'distributor')}
+        onStartTrial={(plan) => setWorkspace({ start: 'signup', plan })}
+        onLogin={() => setWorkspace({ start: 'login' })}
+        hasSession={Boolean(session.get())}
+      />
+    );
   }
 
   return (

@@ -62,7 +62,11 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   }
 
   try {
-    const decoded = jwt.verify(token, getJwtSecret()) as jwt.JwtPayload & AuthClaims;
+    const decoded = jwt.verify(token, getJwtSecret()) as jwt.JwtPayload & AuthClaims & { ws?: number };
+    // Workspace (subscriber) tokens are only valid on /api/ws routes.
+    if (decoded.ws) {
+      return res.status(401).json({ error: 'Invalid or expired authentication token' });
+    }
     req.user = {
       id: decoded.id || (typeof decoded.sub === 'string' ? decoded.sub : ''),
       role: decoded.role,

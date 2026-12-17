@@ -91,6 +91,13 @@ When simulating orders in **Distributor -> Orders**, the 5 seeded retailers exer
 - **Receivables ageing & payment reminders** — Open invoices bucketed into not due / 1–30 / 31–60 / 61–90 / 90+ days, per-retailer exposure, reminder messages that escalate gentle → firm → final, and NPCI-format `upi://pay` links. Sends are simulated and logged; the UPI payee is a placeholder until `UPI_PAYEE_VPA` is set (`ReceivablesView`, `GET /api/finance/receivables`).
 - **WhatsApp-style order intake** — Paste a chat message in English, Hindi or Hinglish ("Bhai 20 cinthol soap, 2 dozen hit 400ml aur 50 ORS bhejo") and it becomes a draft order: number words, "dozen", `x15`, filler words and pack sizes (`400ml` is not a quantity) are handled, and typos are fuzzy-matched. Unknown items are flagged for review instead of guessed (`WhatsAppOrderView`, `POST /api/orders/parse-message`).
 - **Shared insights engine** — All of the above is pure TypeScript in `backend/src/engines/insights.engine.ts`, mirrored at `frontend/src/lib/insights.engine.ts` so the UI works offline in demo mode; a test fails if the two copies drift.
+- **Workspaces for subscribing distributors (v1.3)** — A distributor signs up from the landing page (14-day free trial, Starter / Growth / Enterprise plans with limits on godowns, staff, shops and products) and gets their own isolated workspace (`frontend/src/workspace/`, `backend/src/engines/workspace.engine.ts`, `/api/ws/*`):
+  - **Owner console** — setup checklist, overview dashboard (sales, collections, cash still with staff, who owes what, profit this month, godown space, team today, alerts, activity), orders (approve with credit and overdue checks, assign delivery, cancel), products and godowns with **maximum capacity** enforced on every stock-in, retail shops with credit terms and bills, manufacturers and purchase orders, team and attendance, tasks, money and profit, day reports, settings and plan.
+  - **Staff logins (phone + 6-digit PIN)** by category: godown labour, delivery agent, salesperson, collection agent, banking, supervisor. Each gets a phone-first app: check in/out, today's tasks with notifications, their job screen (deliveries, collections, booking orders, bank deposits, stock in and goods arriving), and an **end-of-day report** that fills itself from the day's tasks, deliveries, collections and outstanding bills.
+  - **Retailer portal** — order from the catalogue, track delivery, see bills and payments. **Manufacturer portal** — accept and dispatch purchase orders, see stock of their products.
+  - **Money is owner-only** — staff views never contain selling prices, costs or profit (a test checks this); delivery and collection staff see only the amount a shop has to pay.
+  - Separate data per distributor: every query is scoped by the tenant in the signed-in token; workspace tokens are rejected by the older demo API and vice versa; turning off a login stops its existing session at once. Postgres holds logins in `ws_accounts` and the rest in `ws_records` (JSON per tenant and collection), with a per-workspace advisory lock around each change.
+  - A public **demo workspace** (code `DEMO-2026`) is created on start-up so visitors can log in as any role from the login screen. Set `WS_DEMO=false` to turn it off.
 - **Books: Tally-style accounting (v1.2)** — Ideas taken from Tally Prime and fitted to a distributor's workflow (`frontend/src/components/books/`, `backend/src/engines/accounts.engine.ts`, `/api/books/*`):
   - **Double-entry vouchers** — receipt, payment, journal, credit note, debit note and stock journal, each with balanced debit/credit lines. Sales and purchase vouchers are derived from invoices and verified goods receipts, so nothing is entered twice. A Postgres constraint trigger rejects any voucher whose lines do not balance.
   - **Day Book, ledgers and trial balance** grouped like Tally (Sundry Debtors, Duties & Taxes, Bank Accounts…), with drill-down from any figure to the voucher behind it. Dashboard tiles drill down too.
@@ -465,6 +472,12 @@ All `/api/*` routes below except `/api/health`, `/api/auth/login`, and `/api/aut
 | `GET` | `/api/finance/receivables` | (`distributor`) Receivables ageing, reminder previews and UPI links |
 | `POST` | `/api/finance/receivables/:invoiceId/remind` | (`distributor`) Log a simulated WhatsApp reminder |
 | `GET` | `/api/finance/reminders` | (`distributor`) Reminder log (kept in memory, resets on restart) |
+| `GET` | `/api/ws/info` | Public: plans, staff categories and demo workspace logins |
+| `POST` | `/api/ws/signup` | Create a distributor workspace (14-day trial) and its owner login |
+| `POST` | `/api/ws/login` | Owner login (email + password) |
+| `POST` | `/api/ws/pin-login` | Staff, retailer or manufacturer login (workspace code + phone + PIN) |
+| `GET` | `/api/ws/state` | Everything the signed-in person may see, shaped for their role |
+| `POST` | `/api/ws/actions/:name` | Workspace actions (orders, stock, payments, tasks, attendance, reports…); returns the result and a fresh view |
 | `GET` | `/api/books/reports/:name` | Books reports (money in paise): `overview`, `dayBook`, `voucher`, `trialBalance`, `ledger`, `billwise`, `creditControl`, `creditCheck`, `gst`, `stock`, `costCentres`, `masters`, `audit`, `tallyXml`, `dayBookCsv`. Distributor only, except `stock` and `masters` (also warehouse staff) |
 | `POST` | `/api/books/reports/bankMatch` | (`distributor`) Match a bank statement CSV (`{ csv }`) to parties and open bills |
 | `POST` | `/api/books/commands/:name` | Books commands: `receipt`, `adjustAdvance`, `payment`, `creditNote`, `debitNote`, `journal`, `stockTransfer`, `stockWriteOff`, `cancel`, `periodLock`, `company`, `party`, `item`, `godown`, `costCentre`, `tagOrder`, `importItems`, `importParties` (`dryRun` to preview), `bankConfirm`. Warehouse staff may run `stockTransfer` and `stockWriteOff` |
@@ -504,6 +517,9 @@ Planned work and partial integrations not yet wired end-to-end:
 - [x] **Auto-reorder, clearance discounts, receivables ageing, WhatsApp-style ordering and Holt forecasting** (v1.1).
 - [x] **Wire `ProfitLossView`, `ManufacturerView` and `DeliveriesView` to the API** (v1.1).
 - [x] **Tally-style books: vouchers, bill-wise, GST returns, credit control, godowns, cost centres, bank reconciliation, audit trail and period lock** (v1.2).
+- [x] **Subscriber workspaces: sign-up with free trial and plans, staff/retailer/manufacturer logins, attendance, tasks, day reports, owner-only money** (v1.3).
+- [ ] **Subscription billing:** connect a payment gateway to collect plan fees when a trial ends (plans are chosen in Settings; no payment is taken yet).
+- [ ] **Push and WhatsApp notifications** for staff tasks and shop updates (in-app notifications refresh every 25 seconds today).
 - [ ] **E-invoicing (IRN) and e-way bill generation** through the GST portal APIs; the books only flag invoices that need them today.
 - [ ] **Opening balances screen** for parties and stock (the demo uses an opening journal).
 - [ ] **Wire `StaffTasksView` and `WarehouseView` to the API:** staff tasks need a table; the warehouse view should read `/api/allocation-queue`.
