@@ -1,39 +1,10 @@
 import React, { useState } from 'react';
 import { LandingPage } from './components/LandingPage';
-import { DashboardView } from './components/DashboardView';
-import { OrdersView } from './components/OrdersView';
-import { DeliveriesView } from './components/DeliveriesView';
-import { WarehouseView } from './components/WarehouseView';
-import { StockLedgerView } from './components/StockLedgerView';
-import { GoodsReceiptView } from './components/GoodsReceiptView';
-import { ReturnsDamageView } from './components/ReturnsDamageView';
-import { StaffTasksView } from './components/StaffTasksView';
-import { BillingView } from './components/BillingView';
-import { ProfitLossView } from './components/ProfitLossView';
-import { ExceptionsView } from './components/ExceptionsView';
-import { RetailerCatalogView } from './components/RetailerCatalogView';
-import { RetailerOrdersView } from './components/RetailerOrdersView';
-import { ManufacturerView } from './components/ManufacturerView';
 import { RagAssistantDrawer } from './components/RagAssistantDrawer';
 import { ToastNotification } from './components/ToastNotification';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { ThemeToggle } from './components/ThemeToggle';
-import { ForecastView } from './components/ForecastView';
-import { ReorderView } from './components/ReorderView';
-import { ClearanceView } from './components/ClearanceView';
-import { ReceivablesView } from './components/ReceivablesView';
-import { WhatsAppOrderView } from './components/WhatsAppOrderView';
-import { BooksHomeView } from './components/books/BooksHomeView';
-import { DayBookView } from './components/books/DayBookView';
-import { VoucherEntryView } from './components/books/VoucherEntryView';
-import { LedgersView } from './components/books/LedgersView';
-import { BillwiseCreditView } from './components/books/BillwiseCreditView';
-import { GstView } from './components/books/GstView';
-import { GodownsView } from './components/books/GodownsView';
-import { CostCentresView } from './components/books/CostCentresView';
-import { BankReconView } from './components/books/BankReconView';
-import { MastersView } from './components/books/MastersView';
-import { AuditView } from './components/books/AuditView';
+import { LegacyScreen } from './components/LegacyScreen';
 import { DistributorProvider, useDistributor } from './context/DistributorContext';
 import { WorkspaceApp } from './workspace/WorkspaceApp';
 import { session } from './workspace/api';
@@ -361,39 +332,7 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
 
         {/* Main Content Area */}
         <main className="flex-1 p-3 sm:p-6 pb-28 md:pb-24 overflow-y-auto min-w-0">
-          {currentView === 'dashboard' && <DashboardView onNavigate={setCurrentView} />}
-          {currentView === 'orders' && <OrdersView />}
-          {currentView === 'deliveries' && <DeliveriesView />}
-          {currentView === 'warehouse' && <WarehouseView />}
-          {currentView === 'stock_ledger' && <StockLedgerView />}
-          {currentView === 'goods_receipt' && <GoodsReceiptView />}
-          {currentView === 'returns' && <ReturnsDamageView />}
-          {currentView === 'staff' && <StaffTasksView />}
-          {currentView === 'billing' && <BillingView />}
-          {currentView === 'pnl' && <ProfitLossView />}
-          {currentView === 'exceptions' && <ExceptionsView />}
-          {currentView === 'catalog' && <RetailerCatalogView onOrderPlaced={() => handleNavClick('retailer_orders')} />}
-          {currentView === 'retailer_orders' && <RetailerOrdersView />}
-          {currentView === 'manufacturer_portal' && <ManufacturerView />}
-          {currentView === 'forecast' && <ForecastView />}
-          {currentView === 'reorder' && <ReorderView canApprove={role === 'distributor'} />}
-          {currentView === 'clearance' && <ClearanceView mode="manage" />}
-          {currentView === 'clearance_shop' && <ClearanceView mode="shop" />}
-          {currentView === 'receivables' && <ReceivablesView />}
-          {currentView === 'whatsapp' && <WhatsAppOrderView asRetailer={false} />}
-          {currentView === 'whatsapp_retailer' && <WhatsAppOrderView asRetailer />}
-          {currentView === 'books_home' && <BooksHomeView onNavigate={handleNavClick} />}
-          {currentView === 'books_daybook' && <DayBookView />}
-          {currentView === 'books_entry' && <VoucherEntryView />}
-          {currentView === 'books_entry_stock' && <VoucherEntryView onlyStock={role !== 'distributor'} initialTab="stock" />}
-          {currentView === 'books_ledgers' && <LedgersView />}
-          {currentView === 'books_billwise' && <BillwiseCreditView />}
-          {currentView === 'books_gst' && <GstView />}
-          {currentView === 'books_godowns' && <GodownsView onNavigate={handleNavClick} canManage={role === 'distributor'} />}
-          {currentView === 'books_costcentres' && <CostCentresView />}
-          {currentView === 'books_bank' && <BankReconView />}
-          {currentView === 'books_masters' && <MastersView />}
-          {currentView === 'books_audit' && <AuditView />}
+          <LegacyScreen view={currentView} role={role} onNavigate={handleNavClick} />
         </main>
       </div>
 

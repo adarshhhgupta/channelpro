@@ -16,6 +16,14 @@ import { TasksPage } from './TasksPage';
 import { MoneyPage } from './MoneyPage';
 import { ReportsPage } from './ReportsPage';
 import { SettingsPage } from './SettingsPage';
+import { LegacyScreen, LEGACY_GROUPS, type LegacyItem } from '../../components/LegacyScreen';
+import { DistributorProvider } from '../../context/DistributorContext';
+import { ToastNotification } from '../../components/ToastNotification';
+import { RagAssistantDrawer } from '../../components/RagAssistantDrawer';
+
+const LEGACY_BY_ID: Record<string, LegacyItem> = Object.fromEntries(
+  LEGACY_GROUPS.flatMap((g) => g.items).map((i) => [i.id, i]),
+);
 
 export type OwnerPage = 'overview' | 'orders' | 'inventory' | 'shops' | 'purchases' | 'team' | 'tasks' | 'money' | 'reports' | 'settings';
 
@@ -38,7 +46,10 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
   const { view, logout } = useOwner();
   const [page, setPage] = useState<OwnerPage>('overview');
   const [menu, setMenu] = useState(false);
+  // A classic ChannelPro screen (forecast, books, returns…) open inside the demo workspace.
+  const [legacy, setLegacy] = useState<LegacyItem | null>(null);
   const d = view.dashboard;
+  const showClassic = view.tenant.isDemo;
 
   const nav: { group: string; items: { id: OwnerPage; label: string; icon: React.ReactNode; badge?: number }[] }[] = [
     { group: '', items: [{ id: 'overview', label: 'Overview', icon: <Home size={16} /> }] },
@@ -74,7 +85,14 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
   ];
 
   const go = (p: OwnerPage) => {
+    setLegacy(null);
     setPage(p);
+    setMenu(false);
+    window.scrollTo({ top: 0 });
+  };
+
+  const openLegacy = (id: string) => {
+    setLegacy(LEGACY_BY_ID[id] ?? { id, label: id, role: 'distributor' });
     setMenu(false);
     window.scrollTo({ top: 0 });
   };
@@ -103,7 +121,7 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
             {g.group && <div className="px-2.5 pb-1.5 text-[10.5px] uppercase tracking-wider ws-faint font-semibold">{g.group}</div>}
             <div className="space-y-0.5">
               {g.items.map((i) => (
-                <button key={i.id} onClick={() => go(i.id)} className={`ws-nav-item ${page === i.id ? 'is-active' : ''}`}>
+                <button key={i.id} onClick={() => go(i.id)} className={`ws-nav-item ${!legacy && page === i.id ? 'is-active' : ''}`}>
                   {i.icon}
                   <span className="flex-1 text-left">{i.label}</span>
                   {i.badge ? <span className={`text-[11px] px-1.5 rounded-full ${page === i.id ? 'bg-[var(--paper)] text-[var(--ink)]' : 'bg-[var(--amber-soft)] text-[var(--amber)]'}`}>{i.badge}</span> : null}
@@ -112,8 +130,26 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
             </div>
           </div>
         ))}
+        {showClassic && (
+          <div className="pt-2 border-t border-[var(--line)] space-y-4">
+            <div className="px-2.5 pt-2 text-[10.5px] uppercase tracking-wider font-semibold text-[var(--accent)]">All ChannelPro tools</div>
+            {LEGACY_GROUPS.map((g) => (
+              <div key={g.group}>
+                <div className="px-2.5 pb-1.5 text-[10.5px] uppercase tracking-wider ws-faint font-semibold">{g.group}</div>
+                <div className="space-y-0.5">
+                  {g.items.map((i) => (
+                    <button key={i.id} onClick={() => openLegacy(i.id)} className={`ws-nav-item ${legacy?.id === i.id ? 'is-active' : ''}`}>
+                      <span className="w-4 flex justify-center"><span className="w-1.5 h-1.5 rounded-full bg-current opacity-50" /></span>
+                      <span className="flex-1 text-left">{i.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
-      {onOpenFullApp && (
+      {onOpenFullApp && !showClassic && (
         <div className="px-3 pt-3">
           <button onClick={onOpenFullApp} className="w-full text-left rounded-md border border-[var(--line)] px-3 py-2.5 hover:bg-[var(--panel-2)] transition-colors">
             <div className="text-[12.5px] font-medium flex items-center gap-1.5"><LayoutGrid size={14} /> All ChannelPro tools</div>
@@ -149,7 +185,7 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
     settings: 'Settings & plan',
   };
 
-  return (
+  const consoleUi = (
     <div className="min-h-screen md:grid md:grid-cols-[248px_1fr]">
       <aside className="hidden md:block sticky top-0 h-screen bg-[var(--panel)] border-r border-[var(--line)]">{sidebar}</aside>
       {menu && (
@@ -169,7 +205,7 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
             <button onClick={() => setMenu(true)} className="md:hidden ws-btn ws-btn-ghost ws-btn-sm" aria-label="Open menu">
               <Menu size={18} />
             </button>
-            <span className="font-medium text-[14px] truncate">{titles[page]}</span>
+            <span className="font-medium text-[14px] truncate">{legacy ? legacy.label : titles[page]}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <button onClick={() => go('orders')} className="ws-btn ws-btn-sm hidden sm:inline-flex">
@@ -188,6 +224,11 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
             <button onClick={() => go('settings')} className="underline font-medium">See plans</button>
           </div>
         )}
+        {legacy ? (
+          <main className="flex-1 w-full max-w-[1240px] mx-auto px-3 sm:px-6 py-5 sm:py-7 pb-28 ws-fade-in" key={legacy.id}>
+            <LegacyScreen view={legacy.id} role={legacy.role} onNavigate={openLegacy} />
+          </main>
+        ) : (
         <main className="flex-1 w-full max-w-[1240px] mx-auto px-3 sm:px-6 py-5 sm:py-7 ws-fade-in" key={page}>
           {page === 'overview' && <OverviewPage go={go} />}
           {page === 'orders' && <OrdersPage />}
@@ -200,7 +241,21 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
           {page === 'reports' && <ReportsPage />}
           {page === 'settings' && <SettingsPage />}
         </main>
+        )}
       </div>
     </div>
+  );
+
+  if (!showClassic) return consoleUi;
+  return (
+    <DistributorProvider activeRole={legacy?.role ?? 'distributor'}>
+      {consoleUi}
+      {legacy && (
+        <>
+          <ToastNotification />
+          <RagAssistantDrawer role={legacy.role} />
+        </>
+      )}
+    </DistributorProvider>
   );
 };
