@@ -131,3 +131,75 @@ INSERT INTO users (id, name, email, password_hash, role, retailer_id, manufactur
 ('usr_wh_01', 'Central Depot Warehouse (DEMO)', 'warehouse@channelpro.demo', '$2b$10$5EN3LhtnqmR/nqOl/uXvjOjDXdOV/CyPZQ91Yt8.yjWV6eF7W92wW', 'warehouse_staff', NULL, NULL, TRUE),
 ('usr_mfg_01', 'Godrej Consumer Products (DEMO)', 'manufacturer@channelpro.demo', '$2b$10$ogTf27SSiZYE0yHa.x09nuUPububtTwbRSmbWSelUaftJXkP2Lhwa', 'manufacturer', NULL, 'mfg_01', TRUE)
 ON CONFLICT (id) DO NOTHING;
+
+-- 13. Books (Tally-style accounting): settings, masters and a few manual vouchers.
+-- Mirrors createSeedBooks() in backend/src/engines/accounts.engine.ts.
+-- GSTINs are fictional with valid check digits; HSN codes and rates are illustrative.
+INSERT INTO books_settings (id, locked_until, company_name, company_gstin, company_state, default_credit_days) VALUES
+(1, NULL, 'Shree Ganesh Distributors', '29AAKFS1234M1ZT', 'Karnataka', 15)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO party_profiles (retailer_id, gstin, state, credit_days, block_on_overdue) VALUES
+('ret_01', '29AAPFS4321K1ZQ', 'Karnataka', 21, FALSE),
+('ret_02', NULL, 'Karnataka', 0, FALSE),
+('ret_03', '29AAHFR5566P1Z8', 'Karnataka', 30, TRUE),
+('ret_04', '29AACFV7788Q1ZV', 'Karnataka', 30, FALSE),
+('ret_05', NULL, 'Karnataka', 0, FALSE)
+ON CONFLICT (retailer_id) DO NOTHING;
+
+INSERT INTO item_profiles (sku, hsn, gst_rate, alt_unit, alt_conversion) VALUES
+('GC-SOAP-75G', '3401', 18, 'Carton', 24),
+('GC-HIT-400ML', '3808', 18, 'Box', 12),
+('CH-ORSL-200ML', '3004', 12, 'Case', 27),
+('CH-NICO-4MG', '2404', 18, 'Box', 10),
+('DB-HONEY-500G', '0409', 5, 'Case', 12)
+ON CONFLICT (sku) DO NOTHING;
+
+INSERT INTO godowns (id, name, location) VALUES
+('gd_main', 'Main Godown', 'Peenya, Bengaluru'),
+('gd_hubli', 'Hubballi Depot', 'Hubballi')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO godown_stock (godown_id, sku, qty) VALUES
+('gd_hubli', 'CH-ORSL-200ML', 54)
+ON CONFLICT (godown_id, sku) DO NOTHING;
+
+INSERT INTO cost_centres (id, name, category) VALUES
+('cc_ravi', 'Ravi Kumar', 'Salesman'),
+('cc_imran', 'Imran Pasha', 'Salesman'),
+('cc_blr', 'Bengaluru City', 'Route'),
+('cc_nk', 'North Karnataka', 'Route')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO order_cost_centres (order_id, cost_centre_id) VALUES
+('PO-2214', 'cc_ravi'), ('PO-2214', 'cc_blr'),
+('PO-2217', 'cc_imran'), ('PO-2217', 'cc_nk'),
+('PO-2200', 'cc_ravi'), ('PO-2200', 'cc_blr'),
+('PO-2150', 'cc_imran'), ('PO-2150', 'cc_blr')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO vouchers (id, number, type, date, party_ledger, amount, narration, cost_centre_id, created_by, created_at, meta) VALUES
+('vch_seed_0', 'JRN/' || books_fy((CURRENT_DATE - 150)::date) || '/0001', 'journal', CURRENT_DATE - 150, NULL, 50000000,
+ 'Opening balances: capital brought in, held in bank and cash', NULL, 'Seed data', (CURRENT_DATE - 150) + TIME '10:00', '{}'),
+('vch_seed_1', 'RCT/' || books_fy((CURRENT_DATE - 20)::date) || '/0001', 'receipt', CURRENT_DATE - 20, 'party:ret_03', 500000,
+ 'Part payment by NEFT against INV-8750', NULL, 'Seed data', (CURRENT_DATE - 20) + TIME '10:00', '{"mode":"bank","bankRef":"NEFT-SEED-0001"}'),
+('vch_seed_2', 'JRN/' || books_fy((CURRENT_DATE - 10)::date) || CASE WHEN books_fy((CURRENT_DATE - 150)::date) = books_fy((CURRENT_DATE - 10)::date) THEN '/0002' ELSE '/0001' END, 'journal', CURRENT_DATE - 10, NULL, 240000,
+ 'Van fuel and loading charges, North Karnataka route', 'cc_nk', 'Seed data', (CURRENT_DATE - 10) + TIME '10:00', '{}'),
+('vch_seed_3', 'PMT/' || books_fy((CURRENT_DATE - 3)::date) || '/0001', 'payment', CURRENT_DATE - 3, NULL, 1500000,
+ 'Godown rent for the month', NULL, 'Seed data', (CURRENT_DATE - 3) + TIME '10:00', '{"mode":"bank"}')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO voucher_entries (voucher_id, line_no, ledger, debit, credit) VALUES
+('vch_seed_0', 1, 'Bank Account', 45000000, 0), ('vch_seed_0', 2, 'Cash', 5000000, 0), ('vch_seed_0', 3, 'Capital', 0, 50000000),
+('vch_seed_1', 1, 'Bank Account', 500000, 0), ('vch_seed_1', 2, 'party:ret_03', 0, 500000),
+('vch_seed_2', 1, 'Delivery Expenses', 240000, 0), ('vch_seed_2', 2, 'Cash', 0, 240000),
+('vch_seed_3', 1, 'Rent', 1500000, 0), ('vch_seed_3', 2, 'Bank Account', 0, 1500000)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO bill_allocations (voucher_id, invoice_id, amount) VALUES
+('vch_seed_1', 'INV-8750', 500000)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO books_audit_log (id, at, actor, action, entity_type, entity_id, summary) VALUES
+('aud_seed_1', CURRENT_DATE + TIME '03:30', 'Seed data', 'create', 'books', 'seed', 'Opened books with demo masters, opening balances, three vouchers and GST settings')
+ON CONFLICT (id) DO NOTHING;

@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { handleRouteError } from '../repositories/errors';
+import { prepareOrder } from '../services/books.service';
 import { activeStore } from '../repositories/store';
 
 export const getOrders = async (req: Request, res: Response) => {
@@ -27,16 +28,33 @@ export const getOrders = async (req: Request, res: Response) => {
 
 export const placeOrder = async (req: Request, res: Response) => {
   try {
-    const { retailerId, items, paymentMode, applyClearance } = req.body;
+    const { retailerId, items, paymentMode, applyClearance, overrideCredit } = req.body;
     const effectiveRetailerId =
       req.user?.role === 'retailer' && req.user.retailerId ? req.user.retailerId : retailerId;
+    // Tally-style credit control and alternate units ("2 Carton" -> 48 Packs).
+    const prepared = await prepareOrder(effectiveRetailerId, items);
+    // A credit block does not reject the order: it is held for an exception
+    // approval, the same path as a credit-limit breach. A distributor can skip
+    // the hold explicitly with overrideCredit: true.
+    const canOverride = req.user?.role === 'distributor' && overrideCredit === true;
+    const creditHoldReason =
+      prepared.credit?.status === 'block' && !canOverride
+        ? `Credit Hold: ${prepared.credit.reasons.join('; ')}`.slice(0, 250)
+        : undefined;
     const order = await activeStore.placeOrder({
       retailerId: effectiveRetailerId,
-      items,
+      items: prepared.items,
       paymentMode,
       applyClearance: applyClearance === true,
+      creditHoldReason,
     });
-    return res.status(201).json({ message: 'Order placed successfully', order });
+    return res.status(201).json({
+      message: 'Order placed successfully',
+      order,
+      ...(prepared.credit
+        ? { creditCheck: { status: prepared.credit.status, reasons: prepared.credit.reasons, overridden: prepared.credit.status === 'block' && canOverride } }
+        : {}),
+    });
   } catch (err) {
     return handleRouteError(res, err);
   }

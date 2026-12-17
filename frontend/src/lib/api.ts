@@ -150,6 +150,47 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
   return data as T;
 }
 
+async function requestText(path: string, init: RequestInit = {}): Promise<string> {
+  const headers: Record<string, string> = { ...((init.headers as Record<string, string>) || {}) };
+  if (authToken) headers.Authorization = `Bearer ${authToken}`;
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  const text = await res.text();
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    try {
+      message = JSON.parse(text).error || message;
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(message);
+  }
+  return text;
+}
+
+function queryString(params: Record<string, unknown> = {}): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '') q.set(k, String(v));
+  }
+  const s = q.toString();
+  return s ? `?${s}` : '';
+}
+
+/** Books (Tally-style accounting) endpoints. Money in these payloads is integer paise. */
+export const booksApi = {
+  report: <T>(name: string, params: Record<string, unknown> = {}) =>
+    requestJson<T>(`/api/books/reports/${encodeURIComponent(name)}${queryString(params)}`),
+  reportPost: <T>(name: string, body: Record<string, unknown>) =>
+    requestJson<T>(`/api/books/reports/${encodeURIComponent(name)}`, { method: 'POST', body: JSON.stringify(body) }),
+  text: (name: string, params: Record<string, unknown> = {}) =>
+    requestText(`/api/books/reports/${encodeURIComponent(name)}${queryString(params)}`),
+  command: <T>(name: string, body: unknown) =>
+    requestJson<{ result: T; effects: string[] }>(`/api/books/commands/${encodeURIComponent(name)}`, {
+      method: 'POST',
+      body: JSON.stringify(body ?? {}),
+    }),
+};
+
 /**
  * Probes /api/health with exponential backoff up to ~45-60s to handle Render free-tier cold starts.
  */

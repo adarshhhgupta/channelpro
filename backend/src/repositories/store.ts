@@ -112,6 +112,8 @@ export interface PlaceOrderInput {
   paymentMode?: string;
   /** Price lines from aging / near-expiry batches at their clearance discount. */
   applyClearance?: boolean;
+  /** Set by credit control: hold the order (instead of approving it) for an exception approval. */
+  creditHoldReason?: string;
 }
 
 export interface StockBatchRecord {
@@ -164,6 +166,67 @@ export interface ApproveExceptionResult {
 export interface PayInvoiceResult {
   invoice: InvoiceRecord;
   orderReleased: boolean;
+}
+
+/** Raw operational data the books read (money in rupees, like the rest of the store). */
+export interface AccountingSourceData {
+  retailers: { id: string; name: string; city: string; phone: string; paymentMode: string; creditLimit: number }[];
+  products: {
+    sku: string;
+    name: string;
+    category: string;
+    manufacturerId: string | null;
+    unitPrice: number;
+    costPrice: number;
+    unitOfMeasure: string;
+    currentStock: number;
+  }[];
+  manufacturers: { id: string; name: string }[];
+  orders: {
+    id: string;
+    retailerId: string;
+    createdAt: string;
+    status: string;
+    totalAmount: number;
+    items: { sku: string; qty: number; unitPrice: number }[];
+  }[];
+  invoices: {
+    id: string;
+    orderId: string;
+    retailerId: string;
+    amount: number;
+    status: string;
+    createdAt: string;
+    dueDate: string;
+  }[];
+  goodsReceipts: {
+    id: string;
+    poId: string;
+    sku: string;
+    manufacturerId: string | null;
+    receivedQty: number;
+    status: string;
+    receivedDate: string;
+  }[];
+}
+
+export interface ProductUpsertInput {
+  sku: string;
+  name: string;
+  category: string;
+  manufacturerId: string | null;
+  unitPrice: number;
+  costPrice: number;
+  unitOfMeasure: string;
+}
+
+export interface RetailerUpsertInput {
+  id: string;
+  name: string;
+  city: string;
+  phone: string;
+  paymentMode: 'prepaid-only' | 'credit-limit' | 'cash-on-delivery';
+  creditLimit: number;
 }
 
 export interface ChannelProStore {
@@ -225,6 +288,13 @@ export interface ChannelProStore {
 
   // Fulfilment
   updateOrderFulfilment(orderId: string, status: FulfilmentStatus): Promise<Order>;
+
+  // Books (accounting) hooks
+  getAccountingSource(): Promise<AccountingSourceData>;
+  /** Stock adjustment outside orders and receipts (write-offs). Negative delta takes stock out FEFO. */
+  adjustStock(input: { sku: string; delta: number; label: string; referenceId: string }): Promise<number>;
+  upsertProducts(products: ProductUpsertInput[]): Promise<void>;
+  upsertRetailers(retailers: RetailerUpsertInput[]): Promise<void>;
 }
 
 // Re-export concrete selector after both implementations exist

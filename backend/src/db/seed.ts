@@ -42,6 +42,17 @@ export async function runSeed(options: { reset?: boolean } = {}): Promise<void> 
       console.log('[seed] --reset enabled: truncating existing data...');
       await client.query(`
         TRUNCATE TABLE
+          books_audit_log,
+          bill_allocations,
+          voucher_entries,
+          vouchers,
+          order_cost_centres,
+          cost_centres,
+          godown_stock,
+          godowns,
+          item_profiles,
+          party_profiles,
+          books_settings,
           payments,
           invoices,
           exceptions,

@@ -13,8 +13,11 @@ import {
   priceLineWithClearance,
 } from '../engines/insights.engine';
 import { formatRupees, fromPaise, toPaise } from '../lib/money';
-import { ConflictError, NotFoundError, ValidationError } from './errors';
+import { ConflictError, InsufficientStockError, NotFoundError, ValidationError } from './errors';
 import type {
+  AccountingSourceData,
+  ProductUpsertInput,
+  RetailerUpsertInput,
   ApproveExceptionResult,
   BillingResponse,
   ChannelProStore,
@@ -168,7 +171,7 @@ export class InMemoryChannelProStore implements ChannelProStore {
       ordersList = ordersList.filter((o) => o.status === 'held');
     } else if (query.filter === 'blocked') {
       ordersList = ordersList.filter(
-        (o) => o.status === 'held' && o.holdReason?.includes('Credit Limit')
+        (o) => o.status === 'held' && (o.holdReason?.includes('Credit Limit') || o.holdReason?.startsWith('Credit Hold'))
       );
     }
 
@@ -229,10 +232,16 @@ export class InMemoryChannelProStore implements ChannelProStore {
       if (projectedPaise > limitPaise) {
         status = 'held';
         holdReason = `Credit Limit Exceeded (Limit: ₹${formatRupees(limitPaise)}, Projected: ₹${formatRupees(projectedPaise)})`;
+      } else if (input.creditHoldReason) {
+        status = 'held';
+        holdReason = input.creditHoldReason;
       } else {
         status = 'approved';
         retailer.outstandingBalance = fromPaise(projectedPaise);
       }
+    } else if (input.creditHoldReason) {
+      status = 'held';
+      holdReason = input.creditHoldReason;
     } else {
       status = 'approved';
     }
@@ -777,5 +786,129 @@ export class InMemoryChannelProStore implements ChannelProStore {
     }
     order.status = status;
     return order;
+  }
+  /* ---------------------------- Books hooks ----------------------------- */
+
+  async getAccountingSource(): Promise<AccountingSourceData> {
+    const orderDate = new Map(db.orders.map((o) => [o.id, o.createdAt]));
+    return {
+      retailers: db.retailers.map((r) => ({
+        id: r.id,
+        name: r.name,
+        city: r.city,
+        phone: r.phone,
+        paymentMode: r.paymentMode,
+        creditLimit: r.creditLimit,
+      })),
+      products: db.products.map((p) => ({
+        sku: p.sku,
+        name: p.name,
+        category: p.category,
+        manufacturerId: p.manufacturerId || null,
+        unitPrice: p.unitPrice,
+        costPrice: p.costPrice,
+        unitOfMeasure: p.unitOfMeasure,
+        currentStock: p.currentStock,
+      })),
+      manufacturers: this.manufacturers.map((m) => ({ id: m.id, name: m.name })),
+      orders: db.orders.map((o) => ({
+        id: o.id,
+        retailerId: o.retailerId,
+        createdAt: o.createdAt,
+        status: o.status,
+        totalAmount: o.totalAmount,
+        items: o.items.map((i) => ({ sku: i.sku, qty: i.requestedQty, unitPrice: i.unitPrice })),
+      })),
+      invoices: this.invoices.map((inv) => ({
+        id: inv.id,
+        orderId: inv.orderId,
+        retailerId: inv.retailerId || db.retailers.find((r) => r.name === inv.retailerName)?.id || '',
+        amount: inv.amount,
+        status: inv.status,
+        createdAt:
+          orderDate.get(inv.orderId) || new Date(new Date(`${inv.dueDate}T00:00:00Z`).getTime() - 15 * 86400000).toISOString(),
+        dueDate: inv.dueDate,
+      })),
+      goodsReceipts: db.goodsReceipts.map((gr) => ({
+        id: gr.id,
+        poId: gr.poId,
+        sku: gr.sku,
+        manufacturerId: this.manufacturerPOs.find((po) => po.id === gr.poId)?.manufacturerId || null,
+        receivedQty: gr.receivedQty,
+        status: gr.status,
+        receivedDate: gr.receivedDate,
+      })),
+    };
+  }
+
+  async adjustStock(input: { sku: string; delta: number; label: string; referenceId: string }): Promise<number> {
+    const product = db.products.find((p) => p.sku === input.sku);
+    if (!product) throw new NotFoundError(`Product SKU not found: ${input.sku}`);
+    if (!Number.isInteger(input.delta) || input.delta === 0) throw new ValidationError('delta must be a non-zero integer');
+    if (input.delta < 0) {
+      if (product.currentStock < -input.delta) throw new InsufficientStockError(input.sku, -input.delta, product.currentStock);
+      this.deductBatchesFefo(input.sku, -input.delta);
+    } else {
+      this.stockBatches.push({
+        id: `batch_adj_${Date.now()}`,
+        sku: input.sku,
+        quantity: input.delta,
+        receivedDate: isoDaysFromNow(0),
+        expiryDate: null,
+      });
+    }
+    product.currentStock += input.delta;
+    db.stockMovements.unshift({
+      id: `sm_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      sku: input.sku,
+      type: input.delta < 0 ? 'OUT' : 'IN',
+      delta: input.delta,
+      balanceAfter: product.currentStock,
+      referenceType: 'adjustment',
+      referenceId: input.referenceId,
+      referenceLabel: input.label,
+      createdAt: new Date().toISOString(),
+    });
+    return product.currentStock;
+  }
+
+  async upsertProducts(products: ProductUpsertInput[]): Promise<void> {
+    for (const p of products) {
+      const existing = db.products.find((x) => x.sku === p.sku);
+      if (existing) {
+        Object.assign(existing, {
+          name: p.name,
+          category: p.category,
+          manufacturerId: p.manufacturerId || existing.manufacturerId,
+          unitPrice: p.unitPrice,
+          costPrice: p.costPrice,
+          unitOfMeasure: p.unitOfMeasure,
+        });
+      } else {
+        db.products.push({
+          sku: p.sku,
+          name: p.name,
+          category: p.category,
+          manufacturerId: p.manufacturerId || '',
+          unitPrice: p.unitPrice,
+          costPrice: p.costPrice,
+          reorderPoint: 20,
+          safetyStock: 5,
+          unitOfMeasure: p.unitOfMeasure,
+          currentStock: 0,
+        });
+      }
+    }
+  }
+
+  async upsertRetailers(retailers: RetailerUpsertInput[]): Promise<void> {
+    for (const r of retailers) {
+      const existing = db.retailers.find((x) => x.id === r.id);
+      if (existing) {
+        Object.assign(existing, { name: r.name, city: r.city, phone: r.phone, paymentMode: r.paymentMode, creditLimit: r.creditLimit });
+      } else {
+        db.retailers.push({ ...r, contactName: '', outstandingBalance: 0, tier: 'silver' });
+      }
+    }
   }
 }

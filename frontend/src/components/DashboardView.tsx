@@ -1,6 +1,7 @@
 import React from 'react';
 import { useDistributor } from '../context/DistributorContext';
 import { TiltCard } from './TiltCard';
+import { BooksDashboardStrip } from './books/BooksDashboardStrip';
 import { ShoppingBag, Truck, Package, AlertTriangle, ArrowRight } from 'lucide-react';
 
 interface Props {
@@ -22,7 +23,7 @@ export const DashboardView: React.FC<Props> = ({ onNavigate }) => {
     <div className="space-y-6">
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <TiltCard className="panel-card p-4 space-y-1 h-full">
+        <TiltCard className="panel-card p-4 space-y-1 h-full cursor-pointer" role="button" tabIndex={0} title="Open the details" onClick={() => onNavigate('orders')} onKeyDown={(e) => e.key === 'Enter' && onNavigate('orders')}>
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span>Pending Orders</span>
             <ShoppingBag size={15} className="text-[var(--amber)]" />
@@ -31,7 +32,7 @@ export const DashboardView: React.FC<Props> = ({ onNavigate }) => {
           <div className="mono text-[11px] text-amber-700">Held or Blocked by Payment Gate</div>
         </TiltCard>
 
-        <TiltCard className="panel-card p-4 space-y-1 h-full">
+        <TiltCard className="panel-card p-4 space-y-1 h-full cursor-pointer" role="button" tabIndex={0} title="Open the details" onClick={() => onNavigate('deliveries')} onKeyDown={(e) => e.key === 'Enter' && onNavigate('deliveries')}>
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span>Awaiting Delivery</span>
             <Truck size={15} className="text-[var(--slate)]" />
@@ -40,7 +41,7 @@ export const DashboardView: React.FC<Props> = ({ onNavigate }) => {
           <div className="mono text-[11px] text-slate-600">Cleared & Ready to Assign</div>
         </TiltCard>
 
-        <TiltCard className="panel-card p-4 space-y-1 h-full">
+        <TiltCard className="panel-card p-4 space-y-1 h-full cursor-pointer" role="button" tabIndex={0} title="Open the details" onClick={() => onNavigate('stock_ledger')} onKeyDown={(e) => e.key === 'Enter' && onNavigate('stock_ledger')}>
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span>Stock Value on Hand</span>
             <Package size={15} className="text-[var(--green)]" />
@@ -49,7 +50,7 @@ export const DashboardView: React.FC<Props> = ({ onNavigate }) => {
           <div className="mono text-[11px] text-emerald-700">{products.length} Active SKUs</div>
         </TiltCard>
 
-        <TiltCard className="panel-card p-4 space-y-1 h-full">
+        <TiltCard className="panel-card p-4 space-y-1 h-full cursor-pointer" role="button" tabIndex={0} title="Open the details" onClick={() => onNavigate('returns')} onKeyDown={(e) => e.key === 'Enter' && onNavigate('returns')}>
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span>Open Damage Returns</span>
             <AlertTriangle size={15} className="text-[var(--red)]" />
@@ -58,6 +59,8 @@ export const DashboardView: React.FC<Props> = ({ onNavigate }) => {
           <div className="mono text-[11px] text-rose-700">RMA Items Awaiting Action</div>
         </TiltCard>
       </div>
+
+      <BooksDashboardStrip onNavigate={onNavigate} />
 
       {/* Main Grid: Recent Orders & Alerts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

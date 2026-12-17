@@ -23,11 +23,23 @@ import { ReorderView } from './components/ReorderView';
 import { ClearanceView } from './components/ClearanceView';
 import { ReceivablesView } from './components/ReceivablesView';
 import { WhatsAppOrderView } from './components/WhatsAppOrderView';
+import { BooksHomeView } from './components/books/BooksHomeView';
+import { DayBookView } from './components/books/DayBookView';
+import { VoucherEntryView } from './components/books/VoucherEntryView';
+import { LedgersView } from './components/books/LedgersView';
+import { BillwiseCreditView } from './components/books/BillwiseCreditView';
+import { GstView } from './components/books/GstView';
+import { GodownsView } from './components/books/GodownsView';
+import { CostCentresView } from './components/books/CostCentresView';
+import { BankReconView } from './components/books/BankReconView';
+import { MastersView } from './components/books/MastersView';
+import { AuditView } from './components/books/AuditView';
 import { DistributorProvider, useDistributor } from './context/DistributorContext';
 import {
   LayoutDashboard, ShoppingBag, Truck, Warehouse, BookOpen, ClipboardCheck,
   AlertOctagon, Users, CreditCard, TrendingUp, AlertTriangle, LogOut, Menu, X,
-  MessageSquare, LineChart, PackagePlus, Tag, BellRing
+  MessageSquare, LineChart, PackagePlus, Tag, BellRing,
+  Landmark, PenSquare, Scale, Receipt, FileSpreadsheet, Boxes, Target, Banknote, Database, ShieldCheck, ArrowRightLeft
 } from 'lucide-react';
 
 export type Role = 'landing' | 'distributor' | 'retailer' | 'warehouse_staff' | 'manufacturer';
@@ -242,6 +254,25 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
 
                 <div>
                   <div className="mono text-[10px] uppercase text-[#6E7A76] font-semibold px-2 py-1 tracking-wider">
+                    BOOKS · TALLY-STYLE
+                  </div>
+                  <nav className="space-y-0.5">
+                    <SidebarItem icon={<Landmark size={14} />} label="Accounts Home" active={currentView === 'books_home'} onClick={() => handleNavClick('books_home')} />
+                    <SidebarItem icon={<BookOpen size={14} />} label="Day Book" active={currentView === 'books_daybook'} onClick={() => handleNavClick('books_daybook')} />
+                    <SidebarItem icon={<PenSquare size={14} />} label="Voucher Entry" active={currentView === 'books_entry'} onClick={() => handleNavClick('books_entry')} />
+                    <SidebarItem icon={<Scale size={14} />} label="Ledgers & Trial Bal." active={currentView === 'books_ledgers'} onClick={() => handleNavClick('books_ledgers')} />
+                    <SidebarItem icon={<Receipt size={14} />} label="Bill-wise & Credit" active={currentView === 'books_billwise'} onClick={() => handleNavClick('books_billwise')} />
+                    <SidebarItem icon={<FileSpreadsheet size={14} />} label="GST Returns" active={currentView === 'books_gst'} onClick={() => handleNavClick('books_gst')} />
+                    <SidebarItem icon={<Boxes size={14} />} label="Godowns & Units" active={currentView === 'books_godowns'} onClick={() => handleNavClick('books_godowns')} />
+                    <SidebarItem icon={<Target size={14} />} label="Cost Centres" active={currentView === 'books_costcentres'} onClick={() => handleNavClick('books_costcentres')} />
+                    <SidebarItem icon={<Banknote size={14} />} label="Bank Reconciliation" active={currentView === 'books_bank'} onClick={() => handleNavClick('books_bank')} />
+                    <SidebarItem icon={<Database size={14} />} label="Masters & Import" active={currentView === 'books_masters'} onClick={() => handleNavClick('books_masters')} />
+                    <SidebarItem icon={<ShieldCheck size={14} />} label="Audit & Period Lock" active={currentView === 'books_audit'} onClick={() => handleNavClick('books_audit')} />
+                  </nav>
+                </div>
+
+                <div>
+                  <div className="mono text-[10px] uppercase text-[#6E7A76] font-semibold px-2 py-1 tracking-wider">
                     COORDINATION
                   </div>
                   <nav className="space-y-0.5">
@@ -291,6 +322,16 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
                     <SidebarItem icon={<Tag size={14} />} label="Clearance Stock" active={currentView === 'clearance'} onClick={() => handleNavClick('clearance')} />
                   </nav>
                 </div>
+
+                <div>
+                  <div className="mono text-[10px] uppercase text-[#6E7A76] font-semibold px-2 py-1 tracking-wider">
+                    STOCK BOOKS
+                  </div>
+                  <nav className="space-y-0.5">
+                    <SidebarItem icon={<Boxes size={14} />} label="Godowns & Units" active={currentView === 'books_godowns'} onClick={() => handleNavClick('books_godowns')} />
+                    <SidebarItem icon={<ArrowRightLeft size={14} />} label="Stock Journal" active={currentView === 'books_entry_stock'} onClick={() => handleNavClick('books_entry_stock')} />
+                  </nav>
+                </div>
               </>
             )}
 
@@ -310,13 +351,13 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
           </div>
 
           <div className="border-t border-[#2A362F] pt-3 mono text-[10px] text-[#6E7A76]">
-            ChannelPro v1.1.0<br />
+            ChannelPro v1.2.0<br />
             Live Operations Ledger
           </div>
         </aside>
 
         {/* Main Content Area */}
-        <main className="flex-1 p-3 sm:p-6 pb-16 md:pb-6 overflow-y-auto min-w-0">
+        <main className="flex-1 p-3 sm:p-6 pb-28 md:pb-24 overflow-y-auto min-w-0">
           {currentView === 'dashboard' && <DashboardView onNavigate={setCurrentView} />}
           {currentView === 'orders' && <OrdersView />}
           {currentView === 'deliveries' && <DeliveriesView />}
@@ -338,6 +379,18 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
           {currentView === 'receivables' && <ReceivablesView />}
           {currentView === 'whatsapp' && <WhatsAppOrderView asRetailer={false} />}
           {currentView === 'whatsapp_retailer' && <WhatsAppOrderView asRetailer />}
+          {currentView === 'books_home' && <BooksHomeView onNavigate={handleNavClick} />}
+          {currentView === 'books_daybook' && <DayBookView />}
+          {currentView === 'books_entry' && <VoucherEntryView />}
+          {currentView === 'books_entry_stock' && <VoucherEntryView onlyStock={role !== 'distributor'} initialTab="stock" />}
+          {currentView === 'books_ledgers' && <LedgersView />}
+          {currentView === 'books_billwise' && <BillwiseCreditView />}
+          {currentView === 'books_gst' && <GstView />}
+          {currentView === 'books_godowns' && <GodownsView onNavigate={handleNavClick} canManage={role === 'distributor'} />}
+          {currentView === 'books_costcentres' && <CostCentresView />}
+          {currentView === 'books_bank' && <BankReconView />}
+          {currentView === 'books_masters' && <MastersView />}
+          {currentView === 'books_audit' && <AuditView />}
         </main>
       </div>
 

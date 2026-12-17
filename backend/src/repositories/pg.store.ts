@@ -24,6 +24,9 @@ import {
   ValidationError,
 } from './errors';
 import type {
+  AccountingSourceData,
+  ProductUpsertInput,
+  RetailerUpsertInput,
   ApproveExceptionResult,
   BillingResponse,
   ChannelProStore,
@@ -235,7 +238,7 @@ export class PgChannelProStore implements ChannelProStore {
     } else if (queryInput.filter === 'held') {
       conditions.push(`o.status = 'held'`);
     } else if (queryInput.filter === 'blocked') {
-      conditions.push(`o.status = 'held' AND o.hold_reason ILIKE '%Credit Limit%'`);
+      conditions.push(`o.status = 'held' AND (o.hold_reason ILIKE '%Credit Limit%' OR o.hold_reason ILIKE 'Credit Hold%')`);
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -346,6 +349,14 @@ export class PgChannelProStore implements ChannelProStore {
           ? toPaise(ledgerRes.rows[0].outstanding_balance)
           : toPaise(retailer.outstanding_balance);
 
+      // Lock every product row up front, in a fixed order. Inserting order_items
+      // takes a key-share lock on products, so two concurrent orders for the same
+      // SKU could otherwise deadlock when both later upgrade to FOR UPDATE.
+      const skusToLock = [...new Set(input.items.map((i) => i?.sku).filter((s): s is string => typeof s === 'string'))].sort();
+      if (skusToLock.length > 0) {
+        await client.query(`SELECT sku FROM products WHERE sku = ANY($1::varchar[]) ORDER BY sku FOR UPDATE`, [skusToLock]);
+      }
+
       let totalPaise = 0;
       const resolvedItems: {
         sku: string;
@@ -416,10 +427,16 @@ export class PgChannelProStore implements ChannelProStore {
         if (projectedPaise > limitPaise) {
           status = 'held';
           holdReason = `Credit Limit Exceeded (Limit: ₹${formatRupees(limitPaise)}, Projected: ₹${formatRupees(projectedPaise)})`;
+        } else if (input.creditHoldReason) {
+          status = 'held';
+          holdReason = input.creditHoldReason;
         } else {
           status = 'approved';
           await this.syncCreditBalance(client, retailer.id, limitPaise, projectedPaise);
         }
+      } else if (input.creditHoldReason) {
+        status = 'held';
+        holdReason = input.creditHoldReason;
       } else {
         status = 'approved';
       }
@@ -1904,5 +1921,190 @@ export class PgChannelProStore implements ChannelProStore {
     const updated = orders.find((o) => o.id === orderId);
     if (!updated) throw new NotFoundError('Order not found');
     return updated;
+  }
+  /* ---------------------------- Books hooks ----------------------------- */
+
+  async getAccountingSource(): Promise<AccountingSourceData> {
+    const [ret, prod, mfg, ord, items, inv, gr] = await Promise.all([
+      query<{ id: string; name: string; city: string | null; phone: string | null; payment_mode: string; credit_limit: string }>(
+        `SELECT r.id, r.name, r.city, r.phone, r.payment_mode, COALESCE(cl.credit_limit, r.credit_limit) AS credit_limit
+         FROM retailers r LEFT JOIN credit_ledger cl ON cl.retailer_id = r.id ORDER BY r.id`
+      ),
+      query<{
+        sku: string;
+        name: string;
+        category: string;
+        manufacturer_id: string | null;
+        unit_price: string;
+        cost_price: string;
+        unit_of_measure: string | null;
+        current_stock: string;
+      }>(
+        `SELECT p.sku, p.name, p.category, p.manufacturer_id, p.unit_price, p.cost_price, p.unit_of_measure,
+                COALESCE(SUM(sb.quantity), 0) AS current_stock
+         FROM products p LEFT JOIN stock_batches sb ON sb.sku = p.sku
+         GROUP BY p.sku ORDER BY p.sku`
+      ),
+      query<{ id: string; name: string }>(`SELECT id, name FROM manufacturers ORDER BY id`),
+      query<{ id: string; retailer_id: string; created_at: Date; status: string; total_amount: string }>(
+        `SELECT id, retailer_id, created_at, status, total_amount FROM orders`
+      ),
+      query<{ order_id: string; sku: string; requested_qty: number; unit_price: string }>(
+        `SELECT order_id, sku, requested_qty, unit_price FROM order_items ORDER BY id`
+      ),
+      query<{ id: string; order_id: string; retailer_id: string; amount: string; status: string; created_at: Date; due_date: Date }>(
+        `SELECT id, order_id, retailer_id, amount, status, created_at, due_date FROM invoices`
+      ),
+      query<{
+        id: string;
+        po_id: string;
+        sku: string;
+        manufacturer_id: string | null;
+        received_qty: number;
+        status: string;
+        received_date: Date;
+      }>(
+        `SELECT gr.id, gr.po_id, gr.sku, po.manufacturer_id, gr.received_qty, gr.status, gr.received_date
+         FROM goods_receipts gr LEFT JOIN purchase_orders po ON po.id = gr.po_id`
+      ),
+    ]);
+    const itemsByOrder = new Map<string, { sku: string; qty: number; unitPrice: number }[]>();
+    for (const it of items.rows) {
+      const list = itemsByOrder.get(it.order_id) || [];
+      list.push({ sku: it.sku, qty: Number(it.requested_qty), unitPrice: fromPaise(toPaise(it.unit_price)) });
+      itemsByOrder.set(it.order_id, list);
+    }
+    const isoDate = (d: Date) => {
+      const x = new Date(d);
+      return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    };
+    return {
+      retailers: ret.rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        city: r.city || '',
+        phone: r.phone || '',
+        paymentMode: r.payment_mode,
+        creditLimit: fromPaise(toPaise(r.credit_limit)),
+      })),
+      products: prod.rows.map((p) => ({
+        sku: p.sku,
+        name: p.name,
+        category: p.category,
+        manufacturerId: p.manufacturer_id,
+        unitPrice: fromPaise(toPaise(p.unit_price)),
+        costPrice: fromPaise(toPaise(p.cost_price)),
+        unitOfMeasure: p.unit_of_measure || 'Units',
+        currentStock: Number(p.current_stock),
+      })),
+      manufacturers: mfg.rows,
+      orders: ord.rows.map((o) => ({
+        id: o.id,
+        retailerId: o.retailer_id,
+        createdAt: new Date(o.created_at).toISOString(),
+        status: o.status,
+        totalAmount: fromPaise(toPaise(o.total_amount)),
+        items: itemsByOrder.get(o.id) || [],
+      })),
+      invoices: inv.rows.map((i) => ({
+        id: i.id,
+        orderId: i.order_id,
+        retailerId: i.retailer_id,
+        amount: fromPaise(toPaise(i.amount)),
+        status: i.status,
+        createdAt: new Date(i.created_at).toISOString(),
+        dueDate: isoDate(i.due_date),
+      })),
+      goodsReceipts: gr.rows.map((g) => ({
+        id: g.id,
+        poId: g.po_id,
+        sku: g.sku,
+        manufacturerId: g.manufacturer_id,
+        receivedQty: Number(g.received_qty),
+        status: g.status,
+        receivedDate: new Date(g.received_date).toISOString(),
+      })),
+    };
+  }
+
+  async adjustStock(input: { sku: string; delta: number; label: string; referenceId: string }): Promise<number> {
+    if (!Number.isInteger(input.delta) || input.delta === 0) throw new ValidationError('delta must be a non-zero integer');
+    return withTransaction(async (client) => {
+      const prodRes = await client.query(`SELECT sku FROM products WHERE sku = $1 FOR UPDATE`, [input.sku]);
+      if (prodRes.rowCount === 0) throw new NotFoundError(`Product SKU not found: ${input.sku}`);
+      const batchRes = await client.query<{ id: string; quantity: number }>(
+        `SELECT id, quantity FROM stock_batches WHERE sku = $1 AND quantity > 0
+         ORDER BY expiry_date ASC NULLS LAST, received_date ASC, id ASC FOR UPDATE`,
+        [input.sku]
+      );
+      const available = batchRes.rows.reduce((sum, b) => sum + Number(b.quantity), 0);
+      if (input.delta < 0) {
+        const qty = -input.delta;
+        if (available < qty) throw new InsufficientStockError(input.sku, qty, available);
+        let remaining = qty;
+        for (const batch of batchRes.rows) {
+          if (remaining <= 0) break;
+          const take = Math.min(remaining, Number(batch.quantity));
+          await client.query(`UPDATE stock_batches SET quantity = quantity - $1 WHERE id = $2`, [take, batch.id]);
+          remaining -= take;
+        }
+      } else {
+        const batchSeq = await this.nextSeq(client, 'stock_batch_seq');
+        await client.query(
+          `INSERT INTO stock_batches (id, sku, quantity, received_date, expiry_date, source_goods_receipt_id)
+           VALUES ($1, $2, $3, CURRENT_DATE, NULL, NULL)`,
+          [`batch_${batchSeq}`, input.sku, input.delta]
+        );
+      }
+      const balance = available + input.delta;
+      const movSeq = await this.nextSeq(client, 'stock_movement_seq');
+      await client.query(
+        `INSERT INTO stock_movements (id, sku, type, delta, balance_after, reference_type, reference_id, reference_label)
+         VALUES ($1, $2, $3, $4, $5, 'adjustment', $6, $7)`,
+        [`sm_${movSeq}`, input.sku, input.delta < 0 ? 'OUT' : 'IN', input.delta, balance, input.referenceId, input.label]
+      );
+      return balance;
+    });
+  }
+
+  async upsertProducts(products: ProductUpsertInput[]): Promise<void> {
+    await withTransaction(async (client) => {
+      for (const p of products) {
+        await client.query(
+          `INSERT INTO products (sku, name, category, manufacturer_id, unit_price, cost_price, unit_of_measure)
+           VALUES ($1, $2, $3, $4, $5::numeric, $6::numeric, $7)
+           ON CONFLICT (sku) DO UPDATE SET
+             name = EXCLUDED.name,
+             category = EXCLUDED.category,
+             manufacturer_id = COALESCE(EXCLUDED.manufacturer_id, products.manufacturer_id),
+             unit_price = EXCLUDED.unit_price,
+             cost_price = EXCLUDED.cost_price,
+             unit_of_measure = EXCLUDED.unit_of_measure`,
+          [p.sku, p.name, p.category, p.manufacturerId, toPgNumeric(toPaise(p.unitPrice)), toPgNumeric(toPaise(p.costPrice)), p.unitOfMeasure]
+        );
+      }
+    });
+  }
+
+  async upsertRetailers(retailers: RetailerUpsertInput[]): Promise<void> {
+    await withTransaction(async (client) => {
+      for (const r of retailers) {
+        const limit = toPgNumeric(toPaise(r.creditLimit));
+        await client.query(
+          `INSERT INTO retailers (id, name, city, phone, payment_mode, credit_limit, outstanding_balance, tier)
+           VALUES ($1, $2, $3, $4, $5, $6::numeric, 0, 'silver')
+           ON CONFLICT (id) DO UPDATE SET
+             name = EXCLUDED.name, city = EXCLUDED.city, phone = EXCLUDED.phone,
+             payment_mode = EXCLUDED.payment_mode, credit_limit = EXCLUDED.credit_limit`,
+          [r.id, r.name, r.city, r.phone, r.paymentMode, limit]
+        );
+        await client.query(
+          `INSERT INTO credit_ledger (retailer_id, credit_limit, outstanding_balance)
+           VALUES ($1, $2::numeric, 0)
+           ON CONFLICT (retailer_id) DO UPDATE SET credit_limit = EXCLUDED.credit_limit, last_updated = CURRENT_TIMESTAMP`,
+          [r.id, limit]
+        );
+      }
+    });
   }
 }

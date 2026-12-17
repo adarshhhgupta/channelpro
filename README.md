@@ -91,6 +91,19 @@ When simulating orders in **Distributor -> Orders**, the 5 seeded retailers exer
 - **Receivables ageing & payment reminders** — Open invoices bucketed into not due / 1–30 / 31–60 / 61–90 / 90+ days, per-retailer exposure, reminder messages that escalate gentle → firm → final, and NPCI-format `upi://pay` links. Sends are simulated and logged; the UPI payee is a placeholder until `UPI_PAYEE_VPA` is set (`ReceivablesView`, `GET /api/finance/receivables`).
 - **WhatsApp-style order intake** — Paste a chat message in English, Hindi or Hinglish ("Bhai 20 cinthol soap, 2 dozen hit 400ml aur 50 ORS bhejo") and it becomes a draft order: number words, "dozen", `x15`, filler words and pack sizes (`400ml` is not a quantity) are handled, and typos are fuzzy-matched. Unknown items are flagged for review instead of guessed (`WhatsAppOrderView`, `POST /api/orders/parse-message`).
 - **Shared insights engine** — All of the above is pure TypeScript in `backend/src/engines/insights.engine.ts`, mirrored at `frontend/src/lib/insights.engine.ts` so the UI works offline in demo mode; a test fails if the two copies drift.
+- **Books: Tally-style accounting (v1.2)** — Ideas taken from Tally Prime and fitted to a distributor's workflow (`frontend/src/components/books/`, `backend/src/engines/accounts.engine.ts`, `/api/books/*`):
+  - **Double-entry vouchers** — receipt, payment, journal, credit note, debit note and stock journal, each with balanced debit/credit lines. Sales and purchase vouchers are derived from invoices and verified goods receipts, so nothing is entered twice. A Postgres constraint trigger rejects any voucher whose lines do not balance.
+  - **Day Book, ledgers and trial balance** grouped like Tally (Sundry Debtors, Duties & Taxes, Bank Accounts…), with drill-down from any figure to the voucher behind it. Dashboard tiles drill down too.
+  - **Bill-wise settlement** — receipts and credit notes are allocated to specific invoices (oldest first by default); the rest stays on account and can be adjusted later. A fully settled invoice is marked paid.
+  - **GST** — HSN and rate per item, CGST/SGST or IGST from the party's GSTIN or state, GSTR-1 (B2B, B2C small, credit notes, HSN summary), a GSTR-3B summary with input tax credit, e-way bill flags for invoices of ₹50,000 or more, CSV export, and GSTIN check-digit validation.
+  - **Credit control** — credit limit plus credit days per party. A party with bills past its credit days (or bad debts) is warned, or blocked if "block when overdue" is on; a blocked party's new orders are held for exception approval instead of being approved.
+  - **Units, godowns and stock journals** — alternate units (1 Carton = 24 Packs) on orders, notes and stock screens; stock by godown with transfers; damage write-offs that take stock out FEFO and post Loss by Damage.
+  - **Cost centres** — profit by salesman or route from tagged orders, minus expenses charged to each centre.
+  - **Bank reconciliation** — paste or upload a bank statement CSV; money-in lines are matched to parties and bills by invoice number, party name and amount, and confirmed lines become receipts with their bank reference (never posted twice).
+  - **Import and export** — import items and parties from CSV (Tally or Excel exports), export the day book as CSV and vouchers as Tally XML.
+  - **Audit trail and period lock** — every change is logged in an append-only audit table; vouchers are cancelled, never deleted; a locked period refuses new or cancelled entries dated inside it.
+  - **Keyboard-first entry** — F6 receipt, F5 payment, F7 journal, Ctrl+F8 credit note, Ctrl+F9 debit note, Alt+F7 stock journal, Ctrl+Enter to save.
+  - Works offline in demo mode: the engine is mirrored at `frontend/src/lib/accounts.engine.ts` and runs in the browser on sample data.
 - **Multi-role portals & Android wrapper** — Dedicated views for Distributor, Retailer (`RetailerCatalogView`, `RetailerOrdersView`), Warehouse Staff (`StaffTasksView`), and Manufacturer (`ManufacturerView`), packaged with Capacitor 8 (`frontend/android`).
 - **Python FastAPI ML microservice (`ml_service/`)** — Exposes endpoints for single exponential-smoothing (`alpha = 0.3`) demand forecasting with ROP/safety stock (`/forecast`), keyword-based complaint urgency and fault-origin classification (`/classify_complaint`), dispatch vs. order variance anomaly checks using a 15% threshold (`/detect_anomalies`), and grounded SOP Q&A over 4 in-memory SOP chunks (`/assistant/ask`, called by `RagAssistantDrawer` with a local fallback).
 
@@ -452,6 +465,9 @@ All `/api/*` routes below except `/api/health`, `/api/auth/login`, and `/api/aut
 | `GET` | `/api/finance/receivables` | (`distributor`) Receivables ageing, reminder previews and UPI links |
 | `POST` | `/api/finance/receivables/:invoiceId/remind` | (`distributor`) Log a simulated WhatsApp reminder |
 | `GET` | `/api/finance/reminders` | (`distributor`) Reminder log (kept in memory, resets on restart) |
+| `GET` | `/api/books/reports/:name` | Books reports (money in paise): `overview`, `dayBook`, `voucher`, `trialBalance`, `ledger`, `billwise`, `creditControl`, `creditCheck`, `gst`, `stock`, `costCentres`, `masters`, `audit`, `tallyXml`, `dayBookCsv`. Distributor only, except `stock` and `masters` (also warehouse staff) |
+| `POST` | `/api/books/reports/bankMatch` | (`distributor`) Match a bank statement CSV (`{ csv }`) to parties and open bills |
+| `POST` | `/api/books/commands/:name` | Books commands: `receipt`, `adjustAdvance`, `payment`, `creditNote`, `debitNote`, `journal`, `stockTransfer`, `stockWriteOff`, `cancel`, `periodLock`, `company`, `party`, `item`, `godown`, `costCentre`, `tagOrder`, `importItems`, `importParties` (`dryRun` to preview), `bankConfirm`. Warehouse staff may run `stockTransfer` and `stockWriteOff` |
 
 ### ML Microservice (`http://localhost:8000`)
 
@@ -487,6 +503,9 @@ Planned work and partial integrations not yet wired end-to-end:
 
 - [x] **Auto-reorder, clearance discounts, receivables ageing, WhatsApp-style ordering and Holt forecasting** (v1.1).
 - [x] **Wire `ProfitLossView`, `ManufacturerView` and `DeliveriesView` to the API** (v1.1).
+- [x] **Tally-style books: vouchers, bill-wise, GST returns, credit control, godowns, cost centres, bank reconciliation, audit trail and period lock** (v1.2).
+- [ ] **E-invoicing (IRN) and e-way bill generation** through the GST portal APIs; the books only flag invoices that need them today.
+- [ ] **Opening balances screen** for parties and stock (the demo uses an opening journal).
 - [ ] **Wire `StaffTasksView` and `WarehouseView` to the API:** staff tasks need a table; the warehouse view should read `/api/allocation-queue`.
 - [ ] **Real WhatsApp & UPI integrations:** swap the simulated reminder send for the WhatsApp Business Cloud API and confirm payments through a payment gateway webhook; persist the reminder log.
 - [ ] **Live `pgvector` RAG search:** Generate 384-dim embeddings into `document_chunks.embedding` and query Supabase `pgvector` from `ml_service/rag_assistant.py` (currently uses keyword matching over 4 in-memory SOP chunks).

@@ -39,6 +39,7 @@ import {
   parseOrderMessageHandler,
   sendReminderHandler,
 } from './controllers/insights.controller';
+import { booksCommand, booksReport } from './controllers/books.controller';
 import { ForbiddenError } from './repositories/errors';
 import { closePool } from './lib/pg';
 import { handleRouteError } from './repositories/errors';
@@ -48,7 +49,7 @@ export const app = express();
 const PORT = process.env.PORT || 5000;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 
 // Health Check
 app.get('/', (req, res) => {
@@ -130,6 +131,11 @@ app.get('/api/insights/clearance', requireAuth, getClearanceHandler);
 app.post('/api/orders/parse-message', requireAuth, requireRole('distributor', 'retailer'), parseOrderMessageHandler);
 app.post('/api/orders/:id/dispatch', requireAuth, requireRole('distributor', 'warehouse_staff'), dispatchOrderHandler);
 app.post('/api/orders/:id/deliver', requireAuth, requireRole('distributor', 'warehouse_staff'), deliverOrderHandler);
+
+// Books: Tally-style accounting (vouchers, bill-wise, GST, credit control, godowns, cost centres)
+app.get('/api/books/reports/:name', requireAuth, requireRole('distributor', 'warehouse_staff'), booksReport);
+app.post('/api/books/reports/:name', requireAuth, requireRole('distributor', 'warehouse_staff'), booksReport);
+app.post('/api/books/commands/:name', requireAuth, requireRole('distributor', 'warehouse_staff'), booksCommand);
 
 // Manufacturer Facing Routes
 app.get('/api/manufacturer/pos', requireAuth, requireRole('manufacturer', 'distributor'), async (req, res) => {
