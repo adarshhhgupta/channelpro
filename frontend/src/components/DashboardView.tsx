@@ -9,7 +9,7 @@ interface Props {
 }
 
 export const DashboardView: React.FC<Props> = ({ onNavigate }) => {
-  const { orders, products, returns, exceptions, findRetailer, findProduct } = useDistributor();
+  const { orders, products, returns, exceptions, findRetailer } = useDistributor();
 
   const pendingOrdersCount = orders.filter(o => o.status === 'held' || o.status === 'blocked').length;
   const unassignedCount = orders.filter(o => o.status === 'cleared').length;
