@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { PackageCheck, AlertCircle, Layers, Truck } from 'lucide-react';
+import { Layers, Truck } from 'lucide-react';
 
 export const WarehouseView: React.FC = () => {
   const [allocationStrategy, setAllocationStrategy] = useState<'priority-weighted' | 'pro-rata'>('priority-weighted');

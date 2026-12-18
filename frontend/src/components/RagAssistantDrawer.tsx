@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bot, X, Send, BookOpen, AlertCircle } from 'lucide-react';
+import { Bot, X, Send, BookOpen } from 'lucide-react';
 
 interface Props {
   role: string;

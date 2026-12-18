@@ -1,6 +1,6 @@
 import React from 'react';
 import { useDistributor } from '../context/DistributorContext';
-import { ClipboardCheck, CheckCircle2, Truck } from 'lucide-react';
+import { ClipboardCheck, CheckCircle2 } from 'lucide-react';
 
 export const GoodsReceiptView: React.FC = () => {
   const { pos, findProduct, receivePO } = useDistributor();

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useDistributor } from '../context/DistributorContext';
-import { BookOpen, PlusCircle, ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import { BookOpen, PlusCircle } from 'lucide-react';
 
 export const StockLedgerView: React.FC = () => {
   const { products, movements, selectedLedgerSku, setSelectedLedgerSku, addStockManually } = useDistributor();

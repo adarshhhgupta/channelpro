@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useDistributor } from '../context/DistributorContext';
-import { AlertCircle, PackageCheck, Truck } from 'lucide-react';
+import { AlertCircle, Truck } from 'lucide-react';
 
 export const ReturnsDamageView: React.FC = () => {
   const { retailers, products, returns, returnBatches, findRetailer, findProduct, logReturn, verifyReturn, batchReturns, shipBatch } = useDistributor();
