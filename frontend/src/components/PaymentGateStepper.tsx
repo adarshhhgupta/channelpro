@@ -6,7 +6,7 @@ interface Props {
   holdReason?: string;
 }
 
-export const PaymentGateStepper: React.FC<Props> = ({ status, paymentMode, holdReason }) => {
+export const PaymentGateStepper: React.FC<Props> = ({ status, holdReason }) => {
   // Determine state of node 1 (Placed), node 2 (Payment Check), node 3 (Approved)
   let n1: 'done' | 'current' | 'blocked' | 'default' = 'done';
   let n2: 'done' | 'current' | 'blocked' | 'default' = 'default';
