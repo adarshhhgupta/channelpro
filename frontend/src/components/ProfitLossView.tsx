@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { TrendingUp, DollarSign, ShieldAlert } from 'lucide-react';
 import { useDistributor } from '../context/DistributorContext';
 import { api, ApiProfitLoss } from '../lib/api';
 
