@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type { billwiseReport, creditControlReport } from '../../lib/accounts.engine';
 import { useBooks, useBooksReport } from '../../lib/books';
-import { btnCls, DemoBanner, ErrorNote, fmtDate, inputBase, inputCls, inr, Loading, PageHeader, Panel, Stat, VoucherDrawer } from './BooksUi';
+import { btnCls, DemoBanner, ErrorNote, fmtDate, inputBase, inr, Loading, PageHeader, Panel, Stat, VoucherDrawer } from './BooksUi';
 
 type Billwise = ReturnType<typeof billwiseReport>;
 type Credit = ReturnType<typeof creditControlReport>;
