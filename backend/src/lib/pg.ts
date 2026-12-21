@@ -8,7 +8,7 @@ let pool: Pool | null = null;
  * the Supabase pooler certificate chain), whereas local Docker/localhost Postgres
  * typically runs without TLS.
  */
-function resolveSslConfig(databaseUrl: string): boolean | { rejectUnauthorized: false } {
+export function resolveSslConfig(databaseUrl: string): boolean | { rejectUnauthorized: false } {
   if (process.env.DB_SSL === 'false') return false;
   if (process.env.DB_SSL === 'true') return { rejectUnauthorized: false };
 

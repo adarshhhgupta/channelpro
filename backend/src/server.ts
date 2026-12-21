@@ -2,8 +2,9 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { demoLogin, login } from './controllers/auth.controller';
-import { loginRateLimiter, requireAuth, requireRole } from './middleware/auth';
+import { askDataRateLimiter, loginRateLimiter, requireAuth, requireRole } from './middleware/auth';
 import { askAssistant } from './controllers/assistant.controller';
+import { askData } from './controllers/textsql.controller';
 import { mcpHttpHandler } from './mcp/server';
 import {
   approveException,
@@ -149,6 +150,7 @@ app.post('/api/ws/pin-login', loginRateLimiter, wsPinLogin);
 app.get('/api/ws/state', requireWorkspace, wsState);
 app.post('/api/ws/actions/:name', requireWorkspace, wsAction);
 app.post('/api/ws/assistant/ask', requireWorkspace, askAssistant);
+app.post('/api/ws/ask-data', requireWorkspace, askDataRateLimiter, askData);
 
 // MCP endpoint (read-only live-data tools for the assistant). Workspace-token auth, owner only.
 app.post('/mcp', requireWorkspace, mcpHttpHandler);
