@@ -1,10 +1,11 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, List
 from forecasting import DemandForecaster
 from nlp_classifier import ComplaintClassifier
 from rag_assistant import GroundedRagAssistant
+from text_to_sql import TextToSql
 
 app = FastAPI(
     title="ChannelPro ML Microservice",
@@ -23,6 +24,7 @@ app.add_middleware(
 forecaster = DemandForecaster()
 classifier = ComplaintClassifier()
 rag_assistant = GroundedRagAssistant()
+text_to_sql = TextToSql()
 
 class ForecastRequest(BaseModel):
     sku: str
@@ -37,6 +39,10 @@ class RagRequest(BaseModel):
     question: str
     role: Optional[str] = "distributor"
     mcp_token: Optional[str] = None  # short-lived per-user token minted by the backend; enables live-data tools
+
+class TextToSqlRequest(BaseModel):
+    question: str
+    schema_doc: str = Field(alias="schema")
 
 class AnomalyRequest(BaseModel):
     staff_id: str
@@ -58,6 +64,14 @@ def classify_complaint(req: ComplaintRequest):
 @app.post("/assistant/ask")
 def ask_assistant(req: RagRequest):
     return rag_assistant.answer_question(req.question, req.role, req.mcp_token)
+
+@app.post("/text_to_sql")
+def generate_sql(req: TextToSqlRequest):
+    # Generation only. The backend validates and executes under a restricted, tenant-scoped DB role.
+    try:
+        return {"sql": text_to_sql.generate(req.question, req.schema_doc)}
+    except Exception:
+        raise HTTPException(status_code=503, detail="SQL generator unavailable")
 
 @app.post("/detect_anomalies")
 def detect_anomalies(req: AnomalyRequest):
