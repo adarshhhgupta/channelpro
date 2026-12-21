@@ -67,3 +67,57 @@ jobs:
       - name: Run integration tests
         working-directory: backend
         run: npm test
+
+  deploy:
+    # Runs only after every step of `verify` succeeded, and only for pushes to main
+    # (never for pull requests). Render auto-deploy must be OFF so this is the sole trigger.
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: render-deploy
+      cancel-in-progress: false
+
+    steps:
+      - name: Trigger Render backend deploy
+        env:
+          RENDER_BACKEND_DEPLOY_HOOK: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_BACKEND_DEPLOY_HOOK" ]; then
+            echo "::error::Secret RENDER_BACKEND_DEPLOY_HOOK is not set"; exit 1
+          fi
+          curl --fail --silent --show-error -X POST "$RENDER_BACKEND_DEPLOY_HOOK" > /dev/null
+          echo "Backend deploy triggered"
+
+      - name: Trigger Render frontend deploy
+        env:
+          RENDER_FRONTEND_DEPLOY_HOOK: ${{ secrets.RENDER_FRONTEND_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_FRONTEND_DEPLOY_HOOK" ]; then
+            echo "::error::Secret RENDER_FRONTEND_DEPLOY_HOOK is not set"; exit 1
+          fi
+          curl --fail --silent --show-error -X POST "$RENDER_FRONTEND_DEPLOY_HOOK" > /dev/null
+          echo "Frontend deploy triggered"
+
+      - name: Post-deploy smoke test (backend /api/health)
+        env:
+          BACKEND_URL: ${{ secrets.RENDER_BACKEND_URL }}
+        run: |
+          if [ -z "$BACKEND_URL" ]; then
+            echo "::error::Secret RENDER_BACKEND_URL is not set (e.g. https://channelpro-backend.onrender.com)"; exit 1
+          fi
+          URL="${BACKEND_URL%/}/api/health"
+          # Render builds take a few minutes and free-tier services cold-start,
+          # so retry for up to ~10 minutes (20 attempts x 30s).
+          sleep 60
+          for i in $(seq 1 20); do
+            code=$(curl --silent --output /tmp/health.json --write-out '%{http_code}' --max-time 20 "$URL" || true)
+            echo "Attempt $i/20: HTTP $code"
+            if [ "$code" = "200" ] && grep -q '"healthy"' /tmp/health.json; then
+              echo "Smoke test passed:"; cat /tmp/health.json; exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::Smoke test FAILED: $URL did not report healthy"
+          cat /tmp/health.json 2>/dev/null || true
+          exit 1
