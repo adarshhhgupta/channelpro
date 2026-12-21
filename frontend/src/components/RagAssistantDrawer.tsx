@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Bot, X, Send, BookOpen } from 'lucide-react';
+import { session } from '../workspace/api';
 
+const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
 const ML_BASE = (import.meta.env.VITE_ML_SERVICE_URL || 'http://localhost:8000').replace(/\/+$/, '');
 
 interface Props {
@@ -39,9 +41,13 @@ export const RagAssistantDrawer: React.FC<Props> = ({ role }) => {
     setLoading(true);
 
     try {
-      const res = await fetch(`${ML_BASE}/assistant/ask`, {
+      // Workspace owners go through the backend, which authenticates them and lets the assistant read
+      // their own live data (stock, dues, staff). Everyone else gets the policy-only assistant.
+      const wsToken = session.get();
+      const url = wsToken ? `${API_BASE}/api/ws/assistant/ask` : `${ML_BASE}/assistant/ask`;
+      const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(wsToken ? { Authorization: `Bearer ${wsToken}` } : {}) },
         body: JSON.stringify({ question: userMsgText, role })
       }).then(r => {
         if (!r.ok) throw new Error(`Assistant error ${r.status}`);

@@ -27,6 +27,7 @@ services:
       - DATABASE_URL=postgresql://postgres:postgrespassword@postgres:5432/channelpro
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - RAG_MODEL=${RAG_MODEL:-claude-haiku-5-5}
+      - BACKEND_MCP_URL=http://backend:5000/mcp
     depends_on:
       postgres:
         condition: service_healthy

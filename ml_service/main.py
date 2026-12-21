@@ -36,6 +36,7 @@ class ComplaintRequest(BaseModel):
 class RagRequest(BaseModel):
     question: str
     role: Optional[str] = "distributor"
+    mcp_token: Optional[str] = None  # short-lived per-user token minted by the backend; enables live-data tools
 
 class AnomalyRequest(BaseModel):
     staff_id: str
@@ -56,7 +57,7 @@ def classify_complaint(req: ComplaintRequest):
 
 @app.post("/assistant/ask")
 def ask_assistant(req: RagRequest):
-    return rag_assistant.answer_question(req.question, req.role)
+    return rag_assistant.answer_question(req.question, req.role, req.mcp_token)
 
 @app.post("/detect_anomalies")
 def detect_anomalies(req: AnomalyRequest):
