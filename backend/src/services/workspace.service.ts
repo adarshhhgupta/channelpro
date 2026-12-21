@@ -53,9 +53,9 @@ const hashSecret = (secret: string) => bcrypt.hashSync(secret, 10);
 const newPin = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 14)}`;
 
-export function signWsToken(a: Account): string {
+export function signWsToken(a: Account, expiresIn?: string): string {
   const claims: WsClaims = { ws: 1, tid: a.tenantId, aid: a.id, role: a.role };
-  return jwt.sign(claims, getJwtSecret(), { audience: WS_AUDIENCE, subject: a.id, expiresIn: a.role === 'owner' ? '7d' : '30d' });
+  return jwt.sign(claims, getJwtSecret(), { audience: WS_AUDIENCE, subject: a.id, expiresIn: (expiresIn ?? (a.role === 'owner' ? '7d' : '30d')) as jwt.SignOptions['expiresIn'] });
 }
 
 export function verifyWsToken(token: string): WsClaims {

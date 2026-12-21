@@ -3,6 +3,8 @@ import express from 'express';
 import cors from 'cors';
 import { demoLogin, login } from './controllers/auth.controller';
 import { loginRateLimiter, requireAuth, requireRole } from './middleware/auth';
+import { askAssistant } from './controllers/assistant.controller';
+import { mcpHttpHandler } from './mcp/server';
 import {
   approveException,
   declineException,
@@ -146,6 +148,11 @@ app.post('/api/ws/login', loginRateLimiter, wsLogin);
 app.post('/api/ws/pin-login', loginRateLimiter, wsPinLogin);
 app.get('/api/ws/state', requireWorkspace, wsState);
 app.post('/api/ws/actions/:name', requireWorkspace, wsAction);
+app.post('/api/ws/assistant/ask', requireWorkspace, askAssistant);
+
+// MCP endpoint (read-only live-data tools for the assistant). Workspace-token auth, owner only.
+app.post('/mcp', requireWorkspace, mcpHttpHandler);
+app.all('/mcp', (_req, res) => res.status(405).json({ error: 'Use POST' }));
 
 // Manufacturer Facing Routes
 app.get('/api/manufacturer/pos', requireAuth, requireRole('manufacturer', 'distributor'), async (req, res) => {
