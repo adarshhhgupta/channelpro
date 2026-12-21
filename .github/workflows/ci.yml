@@ -90,8 +90,9 @@ jobs:
           if [ -z "$RENDER_BACKEND_DEPLOY_HOOK" ]; then
             echo "::error::Secret RENDER_BACKEND_DEPLOY_HOOK is not set"; exit 1
           fi
-          curl --fail --silent --show-error -X POST "$RENDER_BACKEND_DEPLOY_HOOK" > /dev/null
-          echo "Backend deploy triggered"
+          # ref= makes Render build exactly the commit CI verified
+          curl --fail --silent --show-error -X POST "${RENDER_BACKEND_DEPLOY_HOOK}&ref=${GITHUB_SHA}" > /dev/null
+          echo "Backend deploy triggered for $GITHUB_SHA"
 
       - name: Trigger Render frontend deploy
         env:
@@ -100,8 +101,18 @@ jobs:
           if [ -z "$RENDER_FRONTEND_DEPLOY_HOOK" ]; then
             echo "::error::Secret RENDER_FRONTEND_DEPLOY_HOOK is not set"; exit 1
           fi
-          curl --fail --silent --show-error -X POST "$RENDER_FRONTEND_DEPLOY_HOOK" > /dev/null
-          echo "Frontend deploy triggered"
+          curl --fail --silent --show-error -X POST "${RENDER_FRONTEND_DEPLOY_HOOK}&ref=${GITHUB_SHA}" > /dev/null
+          echo "Frontend deploy triggered for $GITHUB_SHA"
+
+      - name: Trigger Render ML service deploy (optional)
+        env:
+          RENDER_ML_DEPLOY_HOOK: ${{ secrets.RENDER_ML_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_ML_DEPLOY_HOOK" ]; then
+            echo "RENDER_ML_DEPLOY_HOOK not set; skipping ML service deploy"; exit 0
+          fi
+          curl --fail --silent --show-error -X POST "${RENDER_ML_DEPLOY_HOOK}&ref=${GITHUB_SHA}" > /dev/null
+          echo "ML service deploy triggered for $GITHUB_SHA"
 
       - name: Post-deploy smoke test (backend /api/health)
         env:
@@ -118,7 +129,11 @@ jobs:
             code=$(curl --silent --output /tmp/health.json --write-out '%{http_code}' --max-time 20 "$URL" || true)
             echo "Attempt $i/20: HTTP $code"
             if [ "$code" = "200" ] && grep -q '"healthy"' /tmp/health.json; then
-              echo "Smoke test passed:"; cat /tmp/health.json; exit 0
+              # Must be the NEW build: Render reports the commit it runs; an old build would pass otherwise.
+              if grep -q "\"commit\":\"$GITHUB_SHA\"" /tmp/health.json; then
+                echo "Smoke test passed on $GITHUB_SHA:"; cat /tmp/health.json; exit 0
+              fi
+              echo "Healthy, but not yet running $GITHUB_SHA (still the previous build)"
             fi
             sleep 30
           done
