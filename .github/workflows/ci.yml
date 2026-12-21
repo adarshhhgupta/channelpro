@@ -60,6 +60,10 @@ jobs:
       - name: Syntax-check ML service
         run: python -m py_compile ml_service/*.py
 
+      - name: Test ML service
+        working-directory: ml_service
+        run: pip install pytest && python -m pytest -q
+
       - name: Run database migrations and seed
         working-directory: backend
         run: npm run db:migrate && npm run db:seed

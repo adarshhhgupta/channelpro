@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Bot, X, Send, BookOpen } from 'lucide-react';
 
+const ML_BASE = (import.meta.env.VITE_ML_SERVICE_URL || 'http://localhost:8000').replace(/\/+$/, '');
+
 interface Props {
   role: string;
 }
@@ -37,21 +39,18 @@ export const RagAssistantDrawer: React.FC<Props> = ({ role }) => {
     setLoading(true);
 
     try {
-      const res = await fetch('http://localhost:8000/assistant/ask', {
+      const res = await fetch(`${ML_BASE}/assistant/ask`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: userMsgText, role })
-      }).then(r => r.json()).catch(() => {
-        let text = "Based on ingested ChannelPro SOP documentation: Retailers must report damaged units within 72 hours. Damaged items are batched and shipped back every Friday for manufacturer credit reconciliation.";
-        if (userMsgText.toLowerCase().includes("payment") || userMsgText.toLowerCase().includes("limit")) {
-          text = "According to ChannelPro Operational Guidelines: Prepaid retailer orders remain in Held status until payment proof is confirmed. Credit limit overrides require a logged Exception Approval by a Distributor Manager.";
-        }
-        return {
-          answer: text,
-          grounded: true,
-          citations: [{ source: 'ChannelPro Operational Guidelines.pdf', section: 'Policy & Protocol' }]
-        };
-      });
+      }).then(r => {
+        if (!r.ok) throw new Error(`Assistant error ${r.status}`);
+        return r.json();
+      }).catch(() => ({
+        answer: 'The assistant service is unreachable right now. Please try again shortly.',
+        grounded: false,
+        citations: []
+      }));
 
       const botMsg: Message = {
         id: `b_${Date.now()}`,

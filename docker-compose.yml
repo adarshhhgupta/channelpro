@@ -25,6 +25,8 @@ services:
       - "8000:8000"
     environment:
       - DATABASE_URL=postgresql://postgres:postgrespassword@postgres:5432/channelpro
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - RAG_MODEL=${RAG_MODEL:-claude-haiku-5-5}
     depends_on:
       postgres:
         condition: service_healthy
