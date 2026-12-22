@@ -1,6 +1,6 @@
 import type { PlanInfo, StaffCategory, WsCommand, WsView } from './engine';
 
-const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
+import { API_BASE } from '../lib/config';
 const TOKEN_KEY = 'channelpro-ws-token';
 
 export type OwnerView = Extract<WsView, { role: 'owner' }>;

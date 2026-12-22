@@ -97,6 +97,16 @@ jobs:
       cancel-in-progress: false
 
     steps:
+      - name: Check the deploy links
+        env:
+          BACKEND: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK }}
+          FRONTEND: ${{ secrets.RENDER_FRONTEND_DEPLOY_HOOK }}
+        run: |
+          # Compares only the service part of each link; never prints either.
+          if [ "${BACKEND%%\?*}" = "${FRONTEND%%\?*}" ]; then
+            echo "::error::RENDER_FRONTEND_DEPLOY_HOOK holds the BACKEND's deploy link. Copy the link from channelpro-frontend -> Settings -> Deploy Hook."; exit 1
+          fi
+
       - name: Trigger Render backend deploy
         env:
           RENDER_BACKEND_DEPLOY_HOOK: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK }}
@@ -154,3 +164,18 @@ jobs:
           echo "::error::Smoke test FAILED: $URL did not report healthy"
           cat /tmp/health.json 2>/dev/null || true
           exit 1
+
+      - name: Post-deploy smoke test (frontend)
+        env:
+          FRONTEND_URL: https://channelpro-frontend.onrender.com
+        run: |
+          for i in $(seq 1 20); do
+            if curl -sf --max-time 20 "$FRONTEND_URL/version.json?$i" | grep -q "$GITHUB_SHA"; then
+              page=$(curl -sf "$FRONTEND_URL/?$i" | grep -o '/assets/index-[^"]*\.js' | head -1)
+              # A build that calls localhost looks fine but works for nobody else.
+              if curl -sf "$FRONTEND_URL$page" | grep -q 'channelpro-backend.onrender.com'; then echo "Frontend is live on $GITHUB_SHA"; exit 0; fi
+              echo "::error::The live site is not pointed at the live backend"; exit 1
+            fi
+            echo "Attempt $i/20: not live yet"; sleep 20
+          done
+          echo "::error::The new frontend never went live"; exit 1

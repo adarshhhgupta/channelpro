@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { Bot, X, Send, BookOpen } from 'lucide-react';
 import { session } from '../workspace/api';
 
-const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
-const ML_BASE = (import.meta.env.VITE_ML_SERVICE_URL || 'http://localhost:8000').replace(/\/+$/, '');
+import { API_BASE, ML_BASE } from '../lib/config';
 
 interface Props {
   role: string;
