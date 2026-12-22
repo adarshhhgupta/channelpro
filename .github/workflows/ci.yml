@@ -97,6 +97,10 @@ jobs:
       cancel-in-progress: false
 
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Check the deploy links
         env:
           BACKEND: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK }}
@@ -138,44 +142,41 @@ jobs:
           curl --fail --silent --show-error -X POST "${RENDER_ML_DEPLOY_HOOK}&ref=${GITHUB_SHA}" > /dev/null
           echo "ML service deploy triggered for $GITHUB_SHA"
 
-      - name: Post-deploy smoke test (backend /api/health)
+      # Render reuses the last build when a push does not touch a service's folder, and that build keeps
+      # its old commit id. So the live version is right when its FOLDER matches this commit.
+      - name: Post-deploy smoke test (backend)
         env:
           BACKEND_URL: ${{ secrets.RENDER_BACKEND_URL }}
         run: |
           if [ -z "$BACKEND_URL" ]; then
             echo "::error::Secret RENDER_BACKEND_URL is not set (e.g. https://channelpro-backend.onrender.com)"; exit 1
           fi
-          URL="${BACKEND_URL%/}/api/health"
-          # Render builds take a few minutes and free-tier services cold-start,
-          # so retry for up to ~10 minutes (20 attempts x 30s).
           sleep 60
           for i in $(seq 1 20); do
-            code=$(curl --silent --output /tmp/health.json --write-out '%{http_code}' --max-time 20 "$URL" || true)
-            echo "Attempt $i/20: HTTP $code"
-            if [ "$code" = "200" ] && grep -q '"healthy"' /tmp/health.json; then
-              # Must be the NEW build: Render reports the commit it runs; an old build would pass otherwise.
-              if grep -q "\"commit\":\"$GITHUB_SHA\"" /tmp/health.json; then
-                echo "Smoke test passed on $GITHUB_SHA:"; cat /tmp/health.json; exit 0
-              fi
-              echo "Healthy, but not yet running $GITHUB_SHA (still the previous build)"
+            body=$(curl --silent --max-time 20 "${BACKEND_URL%/}/api/health" || true)
+            live=$(jq -r '.commit // empty' <<<"$body" 2>/dev/null || true)
+            state=$(jq -r '.status // empty' <<<"$body" 2>/dev/null || true)
+            echo "Attempt $i/20: ${state:-no answer}, version ${live:0:7}"
+            if [ "$state" = healthy ] && git diff --quiet "$live" "$GITHUB_SHA" -- backend 2>/dev/null; then
+              echo "Backend is live and healthy: $body"; exit 0
             fi
             sleep 30
           done
-          echo "::error::Smoke test FAILED: $URL did not report healthy"
-          cat /tmp/health.json 2>/dev/null || true
-          exit 1
+          echo "::error::The new backend did not go live healthy. Last answer: $body"; exit 1
 
       - name: Post-deploy smoke test (frontend)
         env:
           FRONTEND_URL: https://channelpro-frontend.onrender.com
         run: |
           for i in $(seq 1 20); do
-            if curl -sf --max-time 20 "$FRONTEND_URL/version.json?$i" | grep -q "$GITHUB_SHA"; then
+            live=$(curl -sf --max-time 20 "$FRONTEND_URL/version.json?$i" | jq -r '.commit // empty' 2>/dev/null || true)
+            echo "Attempt $i/20: version ${live:0:7}"
+            if [ -n "$live" ] && git diff --quiet "$live" "$GITHUB_SHA" -- frontend 2>/dev/null; then
               page=$(curl -sf "$FRONTEND_URL/?$i" | grep -o '/assets/index-[^"]*\.js' | head -1)
               # A build that calls localhost looks fine but works for nobody else.
-              if curl -sf "$FRONTEND_URL$page" | grep -q 'channelpro-backend.onrender.com'; then echo "Frontend is live on $GITHUB_SHA"; exit 0; fi
+              if curl -sf "$FRONTEND_URL$page" | grep -q 'channelpro-backend.onrender.com'; then echo "Frontend is live"; exit 0; fi
               echo "::error::The live site is not pointed at the live backend"; exit 1
             fi
-            echo "Attempt $i/20: not live yet"; sleep 20
+            sleep 20
           done
           echo "::error::The new frontend never went live"; exit 1
