@@ -19,6 +19,8 @@ describe('text-to-SQL endpoint (generator and database mocked)', () => {
   const run = vi.mocked(runTenantQuery);
 
   beforeAll(async () => {
+    process.env.ASSISTANT_KEY = 'test'; // paid AI is off by default
+    process.env.LLM_DAILY_MAX = '1000';
     app = (await import('../server')).app;
     const { ensureDemoWorkspace, DEMO } = await import('../services/workspace.demo');
     await ensureDemoWorkspace();

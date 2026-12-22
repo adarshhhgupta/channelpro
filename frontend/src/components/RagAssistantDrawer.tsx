@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Bot, X, Send, BookOpen } from 'lucide-react';
 import { session } from '../workspace/api';
 
-import { API_BASE, ML_BASE } from '../lib/config';
+import { API_BASE } from '../lib/config';
 
 interface Props {
   role: string;
@@ -24,9 +24,9 @@ export const RagAssistantDrawer: React.FC<Props> = ({ role }) => {
     {
       id: 'm1',
       sender: 'bot',
-      text: `Hello! I am your grounded Policy & Product Assistant for ${role}. Ask me about return policies, storage temperature SOPs, or payment-gate rules.`,
-      grounded: true,
-      citations: [{ source: 'Distributor Policy Manual 2026', section: 'Overview' }]
+      text: `Hello! Ask me about returns and damaged goods, storing medicines, credit limits and held orders, or short deliveries.`,
+      grounded: false,
+      citations: []
     }
   ]);
 
@@ -40,22 +40,23 @@ export const RagAssistantDrawer: React.FC<Props> = ({ role }) => {
     setLoading(true);
 
     try {
-      // Workspace owners go through the backend, which authenticates them and lets the assistant read
-      // their own live data (stock, dues, staff). Everyone else gets the policy-only assistant.
-      const wsToken = session.get();
-      const url = wsToken ? `${API_BASE}/api/ws/assistant/ask` : `${ML_BASE}/assistant/ask`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(wsToken ? { Authorization: `Bearer ${wsToken}` } : {}) },
-        body: JSON.stringify({ question: userMsgText, role })
-      }).then(r => {
-        if (!r.ok) throw new Error(`Assistant error ${r.status}`);
-        return r.json();
-      }).catch(() => ({
-        answer: 'The assistant service is unreachable right now. Please try again shortly.',
-        grounded: false,
-        citations: []
-      }));
+      // Signed-in owners also get answers from their own stock, dues and staff. Everyone else, and
+      // anyone whose login has ended, gets the policy assistant.
+      const ask = (path: string, token?: string | null) =>
+        fetch(`${API_BASE}${path}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify({ question: userMsgText, role }),
+        });
+      const token = session.get();
+      let r = token ? await ask('/api/ws/ask', token) : await ask('/api/assistant/ask');
+      if (token && (r.status === 401 || r.status === 403)) r = await ask('/api/assistant/ask');
+      const body = await r.json().catch(() => ({}));
+      const res = {
+        answer: r.ok ? [body.answer, ...(body.rows || []).slice(0, 6).map((x: (string | number)[]) => `• ${x.slice(0, 3).join(' · ')}`)].join('\n') : body.error || 'Something went wrong. Please try again.',
+        grounded: Boolean(body.grounded),
+        citations: body.citations || [],
+      };
 
       const botMsg: Message = {
         id: `b_${Date.now()}`,
@@ -66,7 +67,7 @@ export const RagAssistantDrawer: React.FC<Props> = ({ role }) => {
       };
       setMessages(prev => [...prev, botMsg]);
     } catch {
-      // Ignore
+      setMessages(prev => [...prev, { id: `b_${Date.now()}`, sender: 'bot', text: 'Could not reach ChannelPro. Check your internet connection and try again; the server can take up to a minute to wake up.' }]);
     } finally {
       setLoading(false);
     }
@@ -81,7 +82,7 @@ export const RagAssistantDrawer: React.FC<Props> = ({ role }) => {
           className="fixed bottom-[70px] right-3 md:bottom-6 md:right-6 z-50 flex items-center gap-2 px-3 py-2 sm:px-4 sm:py-2.5 bg-[#1C2624] text-white border border-emerald-500/40 rounded-full shadow-2xl hover:scale-105 transition-all mono text-[11px] sm:text-xs"
         >
           <Bot size={16} className="text-emerald-400 shrink-0" />
-          <span className="font-semibold tracking-wide">RAG_ASSISTANT</span>
+          <span className="font-semibold tracking-wide">Assistant</span>
         </button>
       )}
 
@@ -93,11 +94,11 @@ export const RagAssistantDrawer: React.FC<Props> = ({ role }) => {
             <div className="flex items-center gap-2">
               <Bot size={18} className="text-emerald-400" />
               <div>
-                <div className="display font-semibold text-xs text-white">Grounded Policy & SOP Assistant</div>
-                <div className="mono text-[10px] text-slate-400 uppercase">Strict Citation Engine</div>
+                <div className="display font-semibold text-xs text-white">ChannelPro Assistant</div>
+                <div className="mono text-[10px] text-slate-400 uppercase">Answers from your documents</div>
               </div>
             </div>
-            <button onClick={() => setIsOpen(false)} className="text-slate-400 hover:text-white p-1">
+            <button onClick={() => setIsOpen(false)} aria-label="Close assistant" className="text-slate-400 hover:text-white p-1">
               <X size={18} />
             </button>
           </div>
@@ -113,7 +114,7 @@ export const RagAssistantDrawer: React.FC<Props> = ({ role }) => {
                     : 'mr-auto bg-white border border-[var(--line)] text-[var(--ink)]'
                 }`}
               >
-                <div className="leading-relaxed">{m.text}</div>
+                <div className="leading-relaxed whitespace-pre-line">{m.text}</div>
                 {m.sender === 'bot' && m.citations && m.citations.length > 0 && (
                   <div className="mt-2 pt-2 border-t border-[var(--line)] flex items-center gap-1 mono text-[10px] text-[var(--slate)]">
                     <BookOpen size={12} />
@@ -124,7 +125,7 @@ export const RagAssistantDrawer: React.FC<Props> = ({ role }) => {
             ))}
             {loading && (
               <div className="mr-auto bg-white border border-[var(--line)] p-2 rounded-sm text-xs mono text-slate-500 animate-pulse">
-                Searching vector docs...
+                Looking…
               </div>
             )}
           </div>
@@ -133,7 +134,7 @@ export const RagAssistantDrawer: React.FC<Props> = ({ role }) => {
           <div className="p-2.5 bg-white border-t border-[var(--line)] flex items-center gap-2">
             <input
               type="text"
-              placeholder="Ask RAG assistant..."
+              placeholder="Ask a question…"
               value={input}
               onChange={e => setInput(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && handleSend()}
@@ -141,6 +142,7 @@ export const RagAssistantDrawer: React.FC<Props> = ({ role }) => {
             />
             <button
               onClick={handleSend}
+              aria-label="Send"
               disabled={loading}
               className="p-1.5 bg-[var(--ink)] text-white rounded-sm hover:bg-slate-800 disabled:opacity-50"
             >

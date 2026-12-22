@@ -20,6 +20,9 @@ services:
       # Public URL of the ml_service below, e.g. https://channelpro-ml.onrender.com
       - key: ML_SERVICE_URL
         sync: false
+      # Turns on paid AI answers. Same long random value here and on the other service.
+      - key: ASSISTANT_KEY
+        sync: false
       # Encrypts the Razorpay and WhatsApp keys distributors connect. Never change it once in use.
       - key: CREDENTIALS_KEY
         sync: false
@@ -42,6 +45,9 @@ services:
         value: 8000
       - key: ANTHROPIC_API_KEY
         sync: false
+      # Turns on paid AI answers. Same long random value here and on the other service.
+      - key: ASSISTANT_KEY
+        sync: false
       - key: RAG_MODEL
         value: claude-haiku-5-5
       # Public URL of the backend MCP endpoint, e.g. https://channelpro-backend.onrender.com/mcp
@@ -58,9 +64,6 @@ services:
     autoDeployTrigger: "off"
     envVars:
       - key: VITE_API_URL
-        sync: false
-      # Public URL of channelpro-ml (used by the policy-only assistant outside workspace sessions)
-      - key: VITE_ML_SERVICE_URL
         sync: false
     routes:
       - type: rewrite

@@ -1,9 +1,10 @@
 import { Request, Response } from 'express';
 import type { Account } from '../engines/workspace.engine';
-import { callMl, UpstreamStatus } from '../lib/mlService';
+import { callMl, llmEnabled } from '../lib/mlService';
 import { routeQuestion } from '../ml/router';
 import { handleRouteError } from '../repositories/errors';
 import { activeWsStore } from '../repositories/workspace.store';
+import { answerFromPolicy, smallTalk } from '../services/policy';
 import { answerDirectly } from '../services/smart.service';
 import { signWsToken } from '../services/workspace.service';
 import { textSqlConfigured } from '../textsql/runner';
@@ -28,20 +29,31 @@ function readQuestion(req: Request): string | Reply {
  * never leaves the backend.
  */
 async function assistantReply(acc: Account, question: string): Promise<Reply> {
-  try {
-    const upstream = await callMl('/assistant/ask', { question, role: 'owner', mcp_token: signWsToken(acc, '2m') });
-    if (!upstream.ok) return { status: 502, body: { error: 'The assistant service returned an error' } };
-    return { status: 200, body: (await upstream.json()) as Record<string, unknown> };
-  } catch (err) {
-    if (err instanceof UpstreamStatus) return { status: 502, body: { error: 'The assistant service returned an error' } };
-    return { status: 503, body: { error: 'The assistant service is unreachable right now' } };
+  if (llmEnabled()) {
+    try {
+      const upstream = await callMl('/assistant/ask', { question, role: 'owner', mcp_token: signWsToken(acc, '2m') });
+      const body = upstream.ok ? ((await upstream.json()) as Record<string, unknown>) : null;
+      if (body && !body.error && body.answer) return { status: 200, body: { ...body, via: 'assistant' } };
+    } catch {
+      /* off, over its limit or down: the documents can still answer */
+    }
   }
+  return { status: 200, body: { question, ...answerFromPolicy(question), via: 'policy' } };
 }
+
+/** POST /api/assistant/ask: the classic demo's assistant. Open to visitors, so it never uses paid AI. */
+export const askPolicy = (req: Request, res: Response) => {
+  const q = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+  if (!q) return res.status(400).json({ error: 'Please type a question' });
+  if (q.length > MAX_QUESTION_LENGTH) return res.status(400).json({ error: 'That question is too long' });
+  return res.json({ question: q, ...(smallTalk(q) || answerFromPolicy(q)), via: 'policy' });
+};
 
 /** POST /api/ws/assistant/ask (behind requireWorkspace, owner only). */
 export const askAssistant = async (req: Request, res: Response) => {
   const q = readQuestion(req);
-  const r = typeof q === 'string' ? await assistantReply(req.wsAccount as Account, q) : q;
+  const chat = typeof q === 'string' ? smallTalk(q) : null;
+  const r = chat ? { status: 200, body: { via: 'policy', ...chat } } : typeof q === 'string' ? await assistantReply(req.wsAccount as Account, q) : q;
   return res.status(r.status).json(r.body);
 };
 
@@ -53,12 +65,14 @@ export const ask = async (req: Request, res: Response) => {
   const q = readQuestion(req);
   if (typeof q !== 'string') return res.status(q.status).json(q.body);
   const acc = req.wsAccount as Account;
+  const chat = smallTalk(q);
+  if (chat) return res.json({ via: 'policy', ...chat });
   try {
     const { route, confidence } = routeQuestion(q);
     if (route !== 'data' && route !== 'policy' && confidence >= 0.6) {
       return res.json({ via: 'live', topic: route, confidence, ...(await answerDirectly(route, await activeWsStore.load(acc.tenantId), new Date().toISOString())) });
     }
-    if (route === 'data' && confidence >= 0.5 && textSqlConfigured()) {
+    if (route === 'data' && confidence >= 0.5 && textSqlConfigured() && llmEnabled()) {
       const r = await runDataQuestion(acc, q.slice(0, 500));
       if (r.status === 200) {
         const rows = r.body.rows as Record<string, unknown>[];
@@ -67,8 +81,7 @@ export const ask = async (req: Request, res: Response) => {
       }
     }
     const r = await assistantReply(acc, q);
-    if (r.status === 200) return res.json({ via: 'assistant', topic: route, confidence, answer: String(r.body.answer || ''), citations: r.body.citations || [] });
-    return res.status(503).json({ error: 'The AI assistant is not available right now. You can still ask about low stock, dues, staff or what to reorder.' });
+    return res.json({ topic: route, confidence, via: r.body.via, answer: String(r.body.answer || ''), citations: r.body.citations || [] });
   } catch (err) {
     return handleRouteError(res, err);
   }

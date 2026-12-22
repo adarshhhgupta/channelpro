@@ -33,6 +33,17 @@ use generated data; they are not results from real distributors.
 - **Late payment**: logistic regression (Newton's method, L2) using only facts known on the bill's date, tested on later bills. Used only when it beats the shop's plain average; otherwise the average is used and the screen says so.
 - **Question router**: naive Bayes picks live data (free), text-to-SQL or the language model. 18 of 19 unseen test questions routed correctly.
 
+## Assistant and its cost
+
+Everyday questions are answered from live data and policy questions from the documents (BM25 with
+English and Hinglish synonyms, quoting the passage). Neither uses paid AI, so the default cost is zero.
+The bundled policies are samples: replace them in `backend/src/services/policy.ts`.
+
+To add a language model, set the same long random `ASSISTANT_KEY` on both Render services and
+`ANTHROPIC_API_KEY` on `channelpro-ml`. The AI service refuses anyone without that key, visitors to the
+classic demo never reach it, and `LLM_DAILY_MAX` (default 100) caps paid calls per day. The count
+restarts with the server, so set a monthly spend limit in the Anthropic console too.
+
 ## Delivery routes (`backend/src/optim/vrp.ts`)
 
 Capacitated vehicle routing: Clarke-Wright savings, then 2-opt, relocate and swap, then iterated local

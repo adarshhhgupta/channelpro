@@ -31,7 +31,7 @@ export interface RoutePlan {
   routes: { staffId: string; staffName: string; km: number; units: number; stops: RouteStop[] }[];
   totalKm: number; unplannedKm: number; unassigned: string[]; missingLocation: { retailerId: string; shopName: string }[];
 }
-export interface AskReply { via: 'live' | 'sql' | 'assistant'; answer: string; columns?: string[]; rows?: (string | number)[][]; sql?: string; citations?: { source: string; section: string }[] }
+export interface AskReply { via: 'live' | 'sql' | 'assistant' | 'policy'; answer: string; columns?: string[]; rows?: (string | number)[][]; sql?: string; citations?: { source: string; section: string }[] }
 export interface AuditEntry { seq: number; at: string; actorName: string; actorRole: string; action: string; detail: { override?: boolean; changes?: { what: string; deleted?: boolean; fields?: Record<string, unknown> }[] } }
 export type Provider = 'razorpay' | 'whatsapp';
 export interface Integration { provider: Provider; connected: boolean; info: Record<string, string>; webhookUrl: string; updatedAt: string | null }

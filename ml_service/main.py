@@ -1,5 +1,7 @@
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
+import hmac
+import os
+
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from typing import Optional, List
 from forecasting import DemandForecaster
@@ -13,13 +15,15 @@ app = FastAPI(
     version="1.0.0"
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+def require_backend(x_service_key: str = Header(default="")):
+    """Only our own backend may use this service: it spends money on a language model. With no
+    ASSISTANT_KEY configured it refuses everybody, so forgetting the setting cannot leave it open."""
+    want = os.environ.get("ASSISTANT_KEY", "").strip()
+    if not want or not hmac.compare_digest(x_service_key.encode(), want.encode()):
+        raise HTTPException(status_code=401, detail="Not allowed")
+
+
+locked = [Depends(require_backend)]
 
 forecaster = DemandForecaster()
 classifier = ComplaintClassifier()
@@ -53,19 +57,19 @@ class AnomalyRequest(BaseModel):
 def health_check():
     return {"status": "healthy", "service": "ChannelPro ML Microservice", "version": "1.0.0"}
 
-@app.post("/forecast")
+@app.post("/forecast", dependencies=locked)
 def get_forecast(req: ForecastRequest):
     return forecaster.predict_demand(req.sku, req.retailer_id, req.historical_sales)
 
-@app.post("/classify_complaint")
+@app.post("/classify_complaint", dependencies=locked)
 def classify_complaint(req: ComplaintRequest):
     return classifier.classify(req.text)
 
-@app.post("/assistant/ask")
+@app.post("/assistant/ask", dependencies=locked)
 def ask_assistant(req: RagRequest):
     return rag_assistant.answer_question(req.question, req.role, req.mcp_token)
 
-@app.post("/text_to_sql")
+@app.post("/text_to_sql", dependencies=locked)
 def generate_sql(req: TextToSqlRequest):
     # Generation only. The backend validates and executes under a restricted, tenant-scoped DB role.
     try:
@@ -73,7 +77,7 @@ def generate_sql(req: TextToSqlRequest):
     except Exception:
         raise HTTPException(status_code=503, detail="SQL generator unavailable")
 
-@app.post("/detect_anomalies")
+@app.post("/detect_anomalies", dependencies=locked)
 def detect_anomalies(req: AnomalyRequest):
     variance = abs(req.dispatched_qty - req.order_qty)
     threshold = int(req.order_qty * 0.15) # 15% variance threshold

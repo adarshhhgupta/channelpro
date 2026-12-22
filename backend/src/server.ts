@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import { demoLogin, login } from './controllers/auth.controller';
 import { askDataRateLimiter, clientErrorLimiter, loginRateLimiter, requireAuth, requireRole } from './middleware/auth';
-import { ask, askAssistant } from './controllers/assistant.controller';
+import { ask, askAssistant, askPolicy } from './controllers/assistant.controller';
 import * as ops from './controllers/ops.controller';
 import { askData } from './controllers/textsql.controller';
 import { mcpHttpHandler } from './mcp/server';
@@ -160,6 +160,7 @@ app.post('/api/ws/pin-login', loginRateLimiter, wsPinLogin);
 app.get('/api/ws/state', requireWorkspace, wsState);
 app.post('/api/ws/actions/:name', requireWorkspace, wsAction);
 app.post('/api/ws/assistant/ask', requireWorkspace, askDataRateLimiter, safe(askAssistant));
+app.post('/api/assistant/ask', askPolicy);
 app.post('/api/ws/ask', requireWorkspace, askDataRateLimiter, safe(ask));
 
 // Smart tools for the owner (heavy work runs on a worker thread)

@@ -5,7 +5,7 @@ import { Card, PageHeader } from '../ui';
 import { Loading } from './useReport';
 
 const EXAMPLES = ['What is low on stock?', 'Which shops owe money?', 'Who checked in today?', 'What should I reorder?', 'Top 5 shops by sales this month'];
-const SOURCE = { live: 'From your live data', sql: 'From a query on your data', assistant: 'Written by the AI assistant. Check important facts.' };
+const SOURCE = { live: 'From your live data', sql: 'From a query on your data', policy: 'From the policy documents', assistant: 'Written by the AI assistant. Check important facts.' };
 
 export const AskPage: React.FC = () => {
   const [q, setQ] = useState('');
@@ -46,7 +46,7 @@ export const AskPage: React.FC = () => {
               </table>
             </div>
           )}
-          {it.reply && <div className="px-4 py-2.5 text-[11.5px] ws-muted border-t border-[var(--line)]">{SOURCE[it.reply.via]}</div>}
+          {it.reply && <div className="px-4 py-2.5 text-[11.5px] ws-muted border-t border-[var(--line)]">{it.reply.citations?.length ? `From ${it.reply.citations.map((c) => `${c.source}, ${c.section}`).join('; ')}` : it.reply.via === 'policy' ? 'Answered without paid AI' : SOURCE[it.reply.via]}</div>}
         </Card>
       ))}
     </div>
