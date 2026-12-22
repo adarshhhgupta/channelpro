@@ -207,10 +207,10 @@ interface PastTrade {
   shops: [id: string, size: number, lateness: number][];
 }
 
-/** Six months of finished, fully paid orders, so forecasts and payment risk have something to learn from. */
+/** Six months of finished, fully paid weekly orders, so forecasts and payment risk have something to learn from. */
 function withPastTrade(data: WsData, t: PastTrade): WsData {
   const rand = rng(2026);
-  const WEEKS = 23;
+  const WEEKS = 27;
   const orders = [...data.orders];
   const invoices = [...data.invoices];
   const payments = [...data.payments];
@@ -218,7 +218,7 @@ function withPastTrade(data: WsData, t: PastTrade): WsData {
   for (let w = 0; w < WEEKS; w++) {
     t.shops.forEach(([retailerId, size, lateness], si) => {
       const shop = data.retailers.find((r) => r.id === retailerId)!;
-      const ago = 32 + (WEEKS - 1 - w) * 7 + si;
+      const ago = 2 + (WEEKS - 1 - w) * 7 + si;
       const items = t.products.flatMap(([productId, weekly, growth], pi) => {
         // Small, slow items are bought only some weeks.
         if (rand() > (weekly < 12 ? 0.35 : 0.8)) return [];
@@ -235,7 +235,7 @@ function withPastTrade(data: WsData, t: PastTrade): WsData {
       const date = addDays(t.today, -ago);
       const dueDate = addDays(date, shop.creditDays);
       const late = rand() < lateness;
-      const paidOn = [addDays(dueDate, late ? 5 + Math.floor(rand() * 15) : -Math.floor(rand() * Math.min(3, shop.creditDays + 1))), addDays(t.today, -13)].sort()[0];
+      const paidOn = [addDays(dueDate, late ? 5 + Math.floor(rand() * 15) : -Math.floor(rand() * Math.min(3, shop.creditDays + 1))), addDays(t.today, -1)].sort()[0];
       const paidAt = `${paidOn}T10:30:00.000Z`;
       orders.push({ id: oid, number: no('ORD', n), retailerId, items, total, status: 'delivered', createdBy: t.seller, createdByName: 'Priya Hegde', createdAt: t.at(ago), approvedAt: t.at(ago, 12), warehouseId: t.warehouse, deliveryStaffId: t.driver, deliveredAt: t.at(ago - 1), invoiceId: iid, note: '' });
       invoices.push({ id: iid, number: no('INV', n), orderId: oid, retailerId, amount: total, date, dueDate });

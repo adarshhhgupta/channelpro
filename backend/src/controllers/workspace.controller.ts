@@ -2,7 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import { Account, isWsCommand, PLANS, STAFF_CATEGORIES } from '../engines/workspace.engine';
 import { handleRouteError, NotFoundError } from '../repositories/errors';
 import { DEMO } from '../services/workspace.demo';
-import { currentAccount, ownerLogin, pinLogin, runAction, signup, stateFor, verifyWsToken } from '../services/workspace.service';
+import { currentAccount, ownerLogin, pinLogin, runAction, signup, stateFor, verifyWsToken, WsClaims } from '../services/workspace.service';
 
 declare global {
   namespace Express {
@@ -17,13 +17,19 @@ export async function requireWorkspace(req: Request, res: Response, next: NextFu
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   if (!token) return res.status(401).json({ error: 'Please log in' });
+  let claims: WsClaims;
   try {
-    req.wsAccount = await currentAccount(verifyWsToken(token));
-    return next();
-  } catch (err) {
-    if (err instanceof Error && 'statusCode' in err) return handleRouteError(res, err);
+    claims = verifyWsToken(token);
+  } catch {
     return res.status(401).json({ error: 'Your session has expired. Please log in again.' });
   }
+  try {
+    req.wsAccount = await currentAccount(claims);
+  } catch (err) {
+    // A database problem is not a bad login: answering 401 here would sign everybody out.
+    return handleRouteError(res, err);
+  }
+  return next();
 }
 
 export const wsPublicInfo = (_req: Request, res: Response) =>
