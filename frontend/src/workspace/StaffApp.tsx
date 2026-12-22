@@ -5,6 +5,7 @@ import type { StaffView } from './api';
 import { NotificationList } from './Notifications';
 import { Line, OrderBuilder } from './OrderBuilder';
 import { Avatar, Badge, Card, CATEGORY_LABEL, Empty, Field, fmtDate, fmtTime, greeting, Modal, rupees, StatusBadge, toPaise, useWs } from './ui';
+import { currentPosition } from './LocationField';
 
 const useStaff = () => {
   const ws = useWs();
@@ -259,6 +260,28 @@ const PaymentModal: React.FC<{ retailerId: string; suggested?: number; onClose: 
   );
 };
 
+/** Saves where the shop really is, while the delivery agent is standing in front of it. */
+const PinShop: React.FC<{ id: string }> = ({ id }) => {
+  const { run, toast } = useStaff();
+  const [busy, setBusy] = useState(false);
+  const pin = async () => {
+    setBusy(true);
+    try {
+      const at = await currentPosition();
+      await run('setShopLocation', { id, ...at }, 'Shop pinned on the map. Thank you!');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not read your location', true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button className="ws-btn w-full mt-2" disabled={busy} onClick={() => void pin()}>
+      <MapPin size={14} /> {busy ? 'Finding you…' : "I'm at the shop: save its location"}
+    </button>
+  );
+};
+
 const Deliveries: React.FC = () => {
   const { view, run } = useStaff();
   const [collect, setCollect] = useState<{ retailerId: string; amount: number } | null>(null);
@@ -275,7 +298,7 @@ const Deliveries: React.FC = () => {
           <Card key={d.id} pad>
             <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="font-semibold text-[15px]">{shop?.shopName}</div>
+                <div className="font-semibold text-[15px]">{d.routeSeq ? <span className="ws-badge ws-badge-ink mr-2">Stop {d.routeSeq}</span> : null}{shop?.shopName}</div>
                 <div className="text-[12.5px] ws-muted">{shop?.address || shop?.area}</div>
               </div>
               <span className="mono text-[12px] ws-muted">{d.number}</span>
@@ -291,9 +314,10 @@ const Deliveries: React.FC = () => {
             {d.amountDue > 0 && <div className="mt-3 text-[13px]">Bill to collect: <b>{rupees(d.amountDue)}</b></div>}
             <div className="mt-3 grid grid-cols-3 gap-2">
               <a href={`tel:${shop?.phone}`} className="ws-btn"><Phone size={14} /> Call</a>
-              <a href={`https://maps.google.com/?q=${encodeURIComponent(`${shop?.address || ''} ${shop?.area || ''}`)}`} target="_blank" rel="noreferrer" className="ws-btn"><MapPin size={14} /> Map</a>
+              <a href={shop?.lat != null ? `https://www.google.com/maps/dir/?api=1&destination=${shop.lat},${shop.lng}` : `https://maps.google.com/?q=${encodeURIComponent(`${shop?.address || ''} ${shop?.area || ''}`)}`} target="_blank" rel="noreferrer" className="ws-btn"><MapPin size={14} /> Map</a>
               <button className="ws-btn" onClick={() => setCollect({ retailerId: d.retailerId, amount: d.amountDue })}>₹ Collect</button>
             </div>
+            {shop && shop.lat == null && <PinShop id={shop.id} />}
             <button className="ws-btn ws-btn-primary ws-btn-lg w-full mt-2" onClick={() => void run('markDelivered', { id: d.id }, `${d.number} delivered`)}>
               <CheckCircle2 size={16} /> Mark delivered
             </button>

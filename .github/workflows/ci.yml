@@ -57,6 +57,10 @@ jobs:
         working-directory: frontend
         run: npx tsc --noEmit && npm run build
 
+      - name: Test frontend
+        working-directory: frontend
+        run: npm test
+
       - name: Syntax-check ML service
         run: python -m py_compile ml_service/*.py
 
@@ -71,6 +75,16 @@ jobs:
       - name: Run integration tests
         working-directory: backend
         run: npm test
+
+      # Cuts the database, floods the server and feeds it bad input. It must survive all of it.
+      - name: Crash test the compiled server
+        working-directory: backend
+        run: npm run test:crash
+
+      - name: Test backup and restore
+        run: |
+          psql "$DATABASE_URL" -qc "CREATE DATABASE restore_test"
+          SOURCE_URL="$DATABASE_URL" RESTORE_URL="${DATABASE_URL%/*}/restore_test" PASSPHRASE=ci-only OUT=/tmp/b.gpg scripts/backup.sh
 
   deploy:
     # Runs only after every step of `verify` succeeded, and only for pushes to main

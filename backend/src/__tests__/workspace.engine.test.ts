@@ -171,7 +171,7 @@ describe('workspace engine', () => {
     expect(d.orders.length).toBeGreaterThanOrEqual(5);
     const owner = viewFor(d, d.accounts[0], NOW) as any;
     expect(owner.dashboard.outstanding).toBeGreaterThan(0);
-    expect(owner.dashboard.ordersToApprove).toBe(2);
+    expect(owner.dashboard.ordersToApprove).toBe(3);
   });
 });
 
@@ -182,5 +182,24 @@ describe('workspace engine mirror', () => {
     const backend = fs.readFileSync(path.resolve(__dirname, '../engines/workspace.engine.ts'), 'utf8');
     const frontend = fs.readFileSync(path.resolve(__dirname, '../../../frontend/src/workspace/engine.ts'), 'utf8');
     expect(frontend).toBe(backend);
+  });
+});
+
+describe('sign-up', () => {
+  it('picks another workspace code when the first ones are taken', async () => {
+    const { MemoryWsStore, CodeTakenError } = await import('../repositories/workspace.store');
+    const { signup } = await import('../services/workspace.service');
+    const store = new MemoryWsStore();
+    const real = store.createWorkspace.bind(store);
+    const codes: string[] = [];
+    store.createWorkspace = async (d) => {
+      codes.push(d.tenant.code);
+      if (codes.length <= 5) throw new CodeTakenError();
+      return real(d);
+    };
+    const s = await signup({ companyName: 'Shree Traders', ownerName: 'A', email: 'a@b.in', password: 'Secret123', phone: '9876500099', city: 'Mysuru' }, store);
+    expect(codes).toHaveLength(6);
+    expect(s.view.tenant.code).toBe(codes[5]);
+    expect(codes[5]).toMatch(/^SHREE-\d{6}$/);
   });
 });

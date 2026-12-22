@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Edit3, KeyRound, Phone, Plus, Store } from 'lucide-react';
 import { Badge, Card, Empty, Field, fmtDate, Modal, PageHeader, PinReveal, rupees, StatusBadge, toPaise } from '../ui';
 import { useOwner } from './OwnerConsole';
+import { LocationField } from '../LocationField';
 
 type Shop = ReturnType<typeof useOwner>['view']['retailers'][number];
 
@@ -99,9 +100,10 @@ const ShopModal: React.FC<{ shop: Shop | null; onClose: () => void }> = ({ shop,
     salesStaffId: shop?.salesStaffId || '',
     collectorId: shop?.collectorId || '',
   });
+  const [at, setAt] = useState({ lat: shop?.lat ?? null, lng: shop?.lng ?? null });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const save = async () => {
-    const ok = await run('saveRetailer', { ...f, id: shop?.id, creditLimit: toPaise(f.creditLimit || '0') }, `${f.shopName} saved`);
+    const ok = await run('saveRetailer', { ...f, ...at, id: shop?.id, creditLimit: toPaise(f.creditLimit || '0') }, `${f.shopName} saved`);
     if (ok) onClose();
   };
   return (
@@ -125,6 +127,9 @@ const ShopModal: React.FC<{ shop: Shop | null; onClose: () => void }> = ({ shop,
         <Field label="Address" className="col-span-2">
           <input className="ws-input" value={f.address} onChange={set('address')} />
         </Field>
+        <div className="col-span-2">
+          <LocationField value={at} onChange={setAt} hint="Needed to plan delivery routes. Your team can also pin it from the shop." />
+        </div>
         <Field label="Credit limit (₹)" hint="0 means cash only">
           <input className="ws-input" inputMode="decimal" value={f.creditLimit} onChange={set('creditLimit')} />
         </Field>

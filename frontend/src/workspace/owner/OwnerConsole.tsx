@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import {
-  BarChart3, Boxes, ClipboardList, FileText, Home, LayoutGrid, LogOut, Menu, Settings, ShoppingCart, Store, Truck, Users, Wallet, X,
+  BarChart3, Boxes, ClipboardList, FileText, HelpCircle, History, Home, LayoutGrid, LogOut, Map as MapIcon, Menu, MessageCircle, Settings, ShieldAlert, ShoppingCart, Store, TrendingUp, Truck, Users, Wallet, X,
 } from 'lucide-react';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import type { OwnerView } from '../api';
@@ -17,15 +17,25 @@ import { MoneyPage } from './MoneyPage';
 import { ReportsPage } from './ReportsPage';
 import { SettingsPage } from './SettingsPage';
 import { LegacyScreen, LEGACY_GROUPS, type LegacyItem } from '../../components/LegacyScreen';
+import { ErrorBoundary } from '../../components/ErrorBoundary';
+import { Loading } from './useReport';
 import { DistributorProvider } from '../../context/DistributorContext';
 import { ToastNotification } from '../../components/ToastNotification';
 import { RagAssistantDrawer } from '../../components/RagAssistantDrawer';
+
+// Loaded only when opened, so the console starts as quickly as before.
+const ForecastPage = lazy(() => import('./ForecastPage').then((m) => ({ default: m.ForecastPage })));
+const RoutesPage = lazy(() => import('./RoutesPage').then((m) => ({ default: m.RoutesPage })));
+const RiskPage = lazy(() => import('./RiskPage').then((m) => ({ default: m.RiskPage })));
+const AskPage = lazy(() => import('./AskPage').then((m) => ({ default: m.AskPage })));
+const WhatsAppPage = lazy(() => import('./WhatsAppPage').then((m) => ({ default: m.WhatsAppPage })));
+const HistoryPage = lazy(() => import('./HistoryPage').then((m) => ({ default: m.HistoryPage })));
 
 const LEGACY_BY_ID: Record<string, LegacyItem> = Object.fromEntries(
   LEGACY_GROUPS.flatMap((g) => g.items).map((i) => [i.id, i]),
 );
 
-export type OwnerPage = 'overview' | 'orders' | 'inventory' | 'shops' | 'purchases' | 'team' | 'tasks' | 'money' | 'reports' | 'settings';
+export type OwnerPage = 'overview' | 'orders' | 'inventory' | 'shops' | 'purchases' | 'team' | 'tasks' | 'money' | 'reports' | 'settings' | 'forecast' | 'routes' | 'risk' | 'ask' | 'whatsapp' | 'history';
 
 export const useOwner = () => {
   const ws = useWs();
@@ -40,6 +50,7 @@ const LINK_TO_PAGE: Record<string, OwnerPage> = {
   money: 'money',
   tasks: 'tasks',
   reports: 'reports',
+  whatsapp: 'whatsapp',
 };
 
 export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => void }> = ({ onExit, onOpenFullApp }) => {
@@ -57,6 +68,8 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
       group: 'Sell',
       items: [
         { id: 'orders', label: 'Orders', icon: <ShoppingCart size={16} />, badge: d.ordersToApprove },
+        { id: 'whatsapp', label: 'WhatsApp orders', icon: <MessageCircle size={16} />, badge: view.messages.filter((m) => m.status === 'needs_review' || m.status === 'unknown_sender').length },
+        { id: 'routes', label: 'Delivery routes', icon: <MapIcon size={16} /> },
         { id: 'shops', label: 'Retail shops', icon: <Store size={16} /> },
       ],
     },
@@ -64,6 +77,7 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
       group: 'Stock',
       items: [
         { id: 'inventory', label: 'Products & godowns', icon: <Boxes size={16} />, badge: d.lowStock.length },
+        { id: 'forecast', label: 'Forecast & reorder', icon: <TrendingUp size={16} /> },
         { id: 'purchases', label: 'Manufacturers', icon: <Truck size={16} /> },
       ],
     },
@@ -79,6 +93,9 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
       group: 'Owner only',
       items: [
         { id: 'money', label: 'Money & profit', icon: <Wallet size={16} /> },
+        { id: 'risk', label: 'Risk alerts', icon: <ShieldAlert size={16} /> },
+        { id: 'ask', label: 'Ask a question', icon: <HelpCircle size={16} /> },
+        { id: 'history', label: 'Change history', icon: <History size={16} /> },
         { id: 'settings', label: 'Settings & plan', icon: <Settings size={16} /> },
       ],
     },
@@ -183,6 +200,12 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
     money: 'Money & profit',
     reports: 'Day reports',
     settings: 'Settings & plan',
+    forecast: 'Forecast & reorder',
+    routes: 'Delivery routes',
+    risk: 'Risk alerts',
+    ask: 'Ask a question',
+    whatsapp: 'WhatsApp orders',
+    history: 'Change history',
   };
 
   const consoleUi = (
@@ -240,6 +263,16 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
           {page === 'money' && <MoneyPage />}
           {page === 'reports' && <ReportsPage />}
           {page === 'settings' && <SettingsPage />}
+          <ErrorBoundary compact>
+            <Suspense fallback={<Loading />}>
+              {page === 'forecast' && <ForecastPage />}
+              {page === 'routes' && <RoutesPage />}
+              {page === 'risk' && <RiskPage />}
+              {page === 'ask' && <AskPage />}
+              {page === 'whatsapp' && <WhatsAppPage goSettings={() => go('settings')} />}
+              {page === 'history' && <HistoryPage />}
+            </Suspense>
+          </ErrorBoundary>
         </main>
         )}
       </div>

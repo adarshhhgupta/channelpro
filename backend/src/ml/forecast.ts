@@ -339,7 +339,7 @@ export function forecastDemand(input: ForecastInput): ForecastReport {
       suggestedQty,
       reason:
         suggestedQty > 0
-          ? `${p.stock} in stock${p.onOrder ? ` and ${p.onOrder} on order` : ''}, selling about ${Math.round(daily * 7)} a week. Supplier takes ${p.leadDays} days, so reorder at ${reorderPoint}.`
+          ? `${p.stock} free to sell${p.onOrder ? ` and ${p.onOrder} on order` : ''}, selling about ${Math.round(daily * 7)} a week. Supplier takes ${p.leadDays} days, so reorder at ${reorderPoint}.`
           : daily > 0
           ? `Enough stock for now. Reorder when it falls to ${reorderPoint}.`
           : 'No recent sales to forecast from.',

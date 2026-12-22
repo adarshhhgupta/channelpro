@@ -352,7 +352,10 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
 export const App: React.FC = () => {
   const [role, setRole] = useState<Role>('landing');
   // A subscriber's own workspace (sign-up / log-in), separate from the live demo below.
-  const [workspace, setWorkspace] = useState<{ start: 'signup' | 'login'; plan?: PlanId } | null>(null);
+  const [workspace, setWorkspace] = useState<{ start: 'signup' | 'login'; plan?: PlanId } | null>(() =>
+    // Coming back from the payment page: go straight to the shop's bills.
+    new URLSearchParams(window.location.search).has('paid') && session.get() ? { start: 'login' } : null
+  );
 
   if (workspace) {
     return (

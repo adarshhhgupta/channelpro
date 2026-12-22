@@ -1,4 +1,4 @@
-const CACHE_NAME = 'channelpro-v1';
+const CACHE_NAME = 'channelpro-v2';
 const ASSETS = [
   '/',
   '/index.html',
@@ -27,8 +27,9 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
+  // Only our own files: API calls must fail honestly when offline, not be answered from a cache.
+  if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(event.request).catch(() => caches.match(event.request).then((hit) => hit || (event.request.mode === 'navigate' ? caches.match('/index.html') : undefined)).then((hit) => hit || Response.error()))
   );
 });

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowLeftRight, Boxes, Edit3, PackagePlus, Plus, Warehouse as WarehouseIcon } from 'lucide-react';
 import { Badge, Bar, Card, Empty, Field, fmtDateTime, Modal, PageHeader, rupees, Tabs, toPaise } from '../ui';
 import { useOwner } from './OwnerConsole';
+import { LocationField } from '../LocationField';
 
 type ProductRow = ReturnType<typeof useOwner>['view']['products'][number];
 type WarehouseRow = ReturnType<typeof useOwner>['view']['warehouses'][number];
@@ -256,8 +257,9 @@ const ProductModal: React.FC<{ product: ProductRow | null; onClose: () => void }
 const WarehouseModal: React.FC<{ warehouse: WarehouseRow | null; onClose: () => void }> = ({ warehouse, onClose }) => {
   const { run } = useOwner();
   const [f, setF] = useState({ name: warehouse?.name || '', location: warehouse?.location || '', capacity: warehouse ? String(warehouse.capacity) : '' });
+  const [at, setAt] = useState({ lat: warehouse?.lat ?? null, lng: warehouse?.lng ?? null });
   const save = async () => {
-    if (await run('saveWarehouse', { ...f, id: warehouse?.id, capacity: Number(f.capacity) }, `${f.name} saved`)) onClose();
+    if (await run('saveWarehouse', { ...f, ...at, id: warehouse?.id, capacity: Number(f.capacity) }, `${f.name} saved`)) onClose();
   };
   return (
     <Modal title={warehouse ? `Edit ${warehouse.name}` : 'Add godown'} onClose={onClose} footer={<button className="ws-btn ws-btn-primary" onClick={() => void save()}>Save godown</button>}>
@@ -270,6 +272,7 @@ const WarehouseModal: React.FC<{ warehouse: WarehouseRow | null; onClose: () => 
       <Field label="Maximum capacity (units)" hint="The most items it can hold. ChannelPro blocks stock-in that would overflow it.">
         <input className="ws-input" inputMode="numeric" value={f.capacity} onChange={(e) => setF({ ...f, capacity: e.target.value })} />
       </Field>
+      <LocationField value={at} onChange={setAt} hint="Delivery routes start from here." />
     </Modal>
   );
 };

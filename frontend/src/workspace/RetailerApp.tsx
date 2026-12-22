@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Bell, Package, Phone, Receipt, ShoppingBag, LogOut } from 'lucide-react';
 import { ThemeToggle } from '../components/ThemeToggle';
-import type { RetailerView } from './api';
+import { RetailerView, smartApi } from './api';
 import { NotificationList } from './Notifications';
 import { Line, OrderBuilder } from './OrderBuilder';
 import { Badge, Card, Empty, Field, fmtDate, fmtDateTime, Kpi, rupees, StatusBadge, useConfirm, useWs } from './ui';
@@ -15,8 +15,18 @@ type Tab = 'shop' | 'orders' | 'bills' | 'alerts';
 
 /** Portal for a retail shop: order from the distributor, track orders, see bills and payments. */
 export const RetailerApp: React.FC = () => {
-  const { view, logout } = useRetailer();
-  const [tab, setTab] = useState<Tab>('shop');
+  const { view, logout, toast, refresh } = useRetailer();
+  const back = new URLSearchParams(window.location.search).get('paid');
+  const [tab, setTab] = useState<Tab>(back ? 'bills' : 'shop');
+  useEffect(() => {
+    if (!back) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    // The bank's confirmation usually reaches us a few seconds after the shop returns.
+    toast('Checking your payment. This bill will show as paid in a moment.');
+    const timers = [3000, 8000, 20000].map((ms) => window.setTimeout(() => void refresh(), ms));
+    return () => timers.forEach(window.clearTimeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const unread = view.notifications.filter((n) => !n.read).length;
   const tabs: { id: Tab; label: string; icon: React.ReactNode; dot?: number }[] = [
     { id: 'shop', label: 'Order', icon: <ShoppingBag size={19} /> },
@@ -158,7 +168,17 @@ const Steps: React.FC<{ status: string }> = ({ status }) => {
 };
 
 const BillsTab: React.FC = () => {
-  const { view } = useRetailer();
+  const { view, toast } = useRetailer();
+  const [paying, setPaying] = useState<string | null>(null);
+  const pay = async (invoiceId: string) => {
+    setPaying(invoiceId);
+    try {
+      window.location.assign((await smartApi.payLink(invoiceId)).url);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not open the payment page', true);
+      setPaying(null);
+    }
+  };
   return (
     <>
       <Card title="Bills">
@@ -178,6 +198,11 @@ const BillsTab: React.FC = () => {
                   <div className="tabular-nums text-[13px]">{rupees(i.amount)}</div>
                   {i.outstanding ? <div className="text-[12px] font-semibold">{rupees(i.outstanding)} due</div> : <Badge tone="good">Paid</Badge>}
                 </div>
+                {view.onlinePay && i.outstanding > 0 && (
+                  <button className="ws-btn ws-btn-primary ws-btn-sm" disabled={paying !== null} onClick={() => void pay(i.id)} aria-label={`Pay ${i.number}`}>
+                    {paying === i.id ? 'Opening…' : 'Pay now'}
+                  </button>
+                )}
               </li>
             ))}
           </ul>

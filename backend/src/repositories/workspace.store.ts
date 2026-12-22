@@ -15,6 +15,13 @@ import type { AuditInput } from '../ops/audit';
 import { memoryOps, OutboxInput, pgTx } from '../ops/ops.store';
 import { ConflictError, NotFoundError } from './errors';
 
+/** The random workspace code is in use; signing up again with another one will work. */
+export class CodeTakenError extends ConflictError {
+  constructor() {
+    super('Could not reserve a workspace code. Please try again.');
+  }
+}
+
 /** What a transaction writes. Everything here commits together or not at all. */
 export interface TxOut<T> {
   changes: WsChange[];
@@ -60,7 +67,7 @@ export class MemoryWsStore implements WsStore {
   async createWorkspace(data: WsData): Promise<void> {
     const owner = data.accounts.find((a) => a.role === 'owner');
     if (owner?.email && (await this.findOwnerByEmail(owner.email))) throw new ConflictError('An account with this email already exists. Log in instead.');
-    if ([...this.tenants.values()].some((t) => t.tenant.code === data.tenant.code)) throw new ConflictError('Workspace code clash, please retry');
+    if ([...this.tenants.values()].some((t) => t.tenant.code === data.tenant.code)) throw new CodeTakenError();
     this.tenants.set(data.tenant.id, data);
   }
 
@@ -237,8 +244,11 @@ export class PgWsStore implements WsStore {
   async createWorkspace(data: WsData): Promise<void> {
     await withTransaction(async (c) => {
       const clash = await c.query(`SELECT 1 FROM ws_tenants WHERE code = $1`, [data.tenant.code]);
-      if (clash.rowCount) throw new ConflictError('Workspace code clash, please retry');
-      await writeTenant(c, data.tenant);
+      if (clash.rowCount) throw new CodeTakenError();
+      await writeTenant(c, data.tenant).catch((err) => {
+        // Two sign-ups picked the same code in the same instant.
+        throw (err as { constraint?: string }).constraint === 'ws_tenants_code_key' ? new CodeTakenError() : err;
+      });
       for (const a of data.accounts) await writeAccount(c, a);
       for (const col of COLLECTIONS) {
         const recs = data[col] as { id: string }[];

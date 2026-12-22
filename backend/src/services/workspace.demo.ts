@@ -123,7 +123,7 @@ export function buildDemoWorkspace(nowIso: string): WsData {
   data = withPastTrade(data, {
     today, at, owner: O, seller: priya, driver: ravi, collector: imran, warehouse: wh1,
     // weekly units, growth over the period, and how late each shop usually pays
-    products: [[soap, 95, 0.35], [hit, 34, 0.1], [ors, 130, -0.2], [nico, 9, 0], [honey, 38, 0.25], [chyawan, 7, 0.6]],
+    products: [[soap, 330, 0.35], [hit, 170, 0.1], [ors, 480, -0.2], [nico, 24, 0], [honey, 150, 0.25], [chyawan, 18, 0.6]],
     shops: [[krishna, 1.3, 0.1], [milan, 0.8, 0.45], [raghav, 0.9, 0.75], [venkatesh, 1.5, 0.15], [annapurna, 0.6, 0.05]],
   });
 
@@ -170,6 +170,9 @@ export function buildDemoWorkspace(nowIso: string): WsData {
   run(priya, 'createOrder', { retailerId: milan, items: [{ productId: ors, qty: 120 }, { productId: nico, qty: 20 }] }, at(0, 10));
   run(data.accounts.find((a) => a.role === 'retailer')!.id, 'createOrder', { retailerId: krishna, items: [{ productId: chyawan, qty: 6 }], note: 'Please send with the soap order' }, at(0, 10));
   run(imran, 'recordPayment', { retailerId: annapurna, amount: 150000, mode: 'cash', note: 'Advance for next order' }, at(0, 10));
+
+  // One order with an extra zero, for the risk alerts to catch.
+  run(priya, 'createOrder', { retailerId: annapurna, items: [{ productId: honey, qty: 400 }], note: 'Booked on the phone' }, at(0, 10));
 
   run(O, 'createPurchaseOrder', { manufacturerId: godrej, warehouseId: wh1, items: [{ productId: hit, qty: 120 }] }, at(3));
   run(O, 'createPurchaseOrder', { manufacturerId: cipla, warehouseId: wh1, items: [{ productId: nico, qty: 100 }] }, at(2));
@@ -221,9 +224,9 @@ function withPastTrade(data: WsData, t: PastTrade): WsData {
       const ago = 2 + (WEEKS - 1 - w) * 7 + si;
       const items = t.products.flatMap(([productId, weekly, growth], pi) => {
         // Small, slow items are bought only some weeks.
-        if (rand() > (weekly < 12 ? 0.35 : 0.92)) return [];
+        if (rand() > (weekly < 30 ? 0.35 : 0.92)) return [];
         const season = 1 + 0.18 * Math.sin((2 * Math.PI * (w + pi * 3)) / 13);
-        const qty = Math.max(1, Math.round((weekly / 4) * size * (1 + (growth * w) / WEEKS) * season * (0.85 + rand() * 0.3) * (ago < 30 ? 0.55 : 1)));
+        const qty = Math.max(1, Math.round((weekly / 4) * size * (1 + (growth * w) / WEEKS) * season * (0.85 + rand() * 0.3) * (ago < 30 ? 0.7 : 1)));
         const p = data.products.find((x) => x.id === productId)!;
         return [{ productId, qty, price: p.sellingPrice, cost: p.costPrice }];
       });

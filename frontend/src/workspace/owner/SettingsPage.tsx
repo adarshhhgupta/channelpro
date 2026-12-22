@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { Badge, Card, CATEGORY_LABEL, Field, fmtDate, PageHeader, PinReveal, rupees, useConfirm } from '../ui';
 import { useOwner } from './OwnerConsole';
+import { Integrations } from './Integrations';
 
 export const SettingsPage: React.FC = () => {
   const { view, run, toast } = useOwner();
@@ -109,6 +110,8 @@ export const SettingsPage: React.FC = () => {
         </div>
         <p className="px-5 pb-4 text-[12px] ws-muted">Online payment is not connected yet. When your trial ends, our team will contact you to start billing for the plan you choose.</p>
       </Card>
+
+      <Integrations />
 
       <Card title={`All logins · ${logins.filter((l) => l.active).length} active`}>
         <div className="overflow-x-auto">

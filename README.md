@@ -25,6 +25,9 @@ Payment-gated dispatch · Canonical stock ledger · Scarce stock allocation · R
 
 ---
 
+
+> **How it is built:** crash safety, exactly-once payments, the forecasting and routing algorithms, and their measured results are in [docs/engineering.md](docs/engineering.md).
+
 ## The problem
 
 In regional B2B distribution (`Manufacturer -> Distributor -> Retailer`), the distributor is squeezed from both sides: retailers send fragmented orders over calls and chats while expecting credit, and manufacturers require clean purchase orders, discrepancy proof, and batched returns before issuing credit notes. Without a single operational ledger, stock leaves the warehouse before payment terms are checked and damaged returns sit unreconciled.

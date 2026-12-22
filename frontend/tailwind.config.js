@@ -2,6 +2,8 @@ import defaultColors from 'tailwindcss/colors';
 
 /** @type {import('tailwindcss').Config} */
 export default {
+  // These names are put together at run time (`ws-badge-${tone}`), so the scanner cannot see them.
+  safelist: ['ws-badge-good', 'ws-badge-warn', 'ws-badge-bad', 'ws-badge-ink'],
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",

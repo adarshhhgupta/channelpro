@@ -1,0 +1,57 @@
+# Engineering notes
+
+What each hard part does, why, and how it is checked. Figures come from the automated tests, which
+use generated data; they are not results from real distributors.
+
+## Staying up
+
+| Risk | What happens |
+|---|---|
+| A route throws or a promise is forgotten | Caught, reported with a request id, answered with 500. The process stays up. |
+| Database unreachable | `/api/health` stays 200 ("degraded") so Render does not restart a working server; users get 503 "try again" and stay logged in; it reconnects by itself. |
+| A broken version is deployed | Health is 503 until migrations succeed, so Render keeps the previous version live. |
+| Heavy calculation | Runs on a worker thread with a memory limit and a 45 s timeout. If it dies, only that request fails. |
+| Traffic spike | Per-IP rate limits, plus load shedding when the event loop falls behind. |
+| Slow or dead outside service | Deadline + circuit breaker (Razorpay, WhatsApp, assistant). |
+
+`npm run test:crash` attacks the compiled server in all these ways, on every push.
+
+## Data that cannot go wrong twice
+
+- **One writer per workspace** (`pg_advisory_xact_lock`): 12 simultaneous approvals for stock that covers 4 give exactly 4.
+- **Idempotency keys**: a repeated tap or network retry returns the first result.
+- **Transactional outbox**: outgoing messages commit with the change that caused them, then retry with exponential backoff and jitter (`FOR UPDATE SKIP LOCKED`, leases, dead-letter after 8 tries).
+- **Payments**: HMAC-verified webhooks, inbox de-duplication, a payment id derived from the gateway's id, and a reconciler every 10 minutes for lost webhooks. Ten simultaneous copies of one webhook book one payment.
+- **Audit trail**: per-workspace SHA-256 hash chain; a trigger refuses edits, and `/api/ws/audit/verify` finds tampering.
+- **Hash indexes** in the workspace engine replaced O(bills × payments) scans: 1,657 ms to 46 ms for 6,000 bills.
+
+## Machine learning (`backend/src/ml`, no ML libraries)
+
+- **Demand forecast**: moving average, exponential smoothing, damped trend, TSB (intermittent demand), a naive baseline and a histogram gradient-boosted-tree model trained across products compete per product in a rolling-origin backtest. The model is picked on older test weeks and its error reported on newer ones, so the figure shown is not flattering. Ranges and safety stock use split conformal prediction.
+  On generated demand, 4 unseen weeks: 28.9% error against 38.1% for "same as last week"; the 80% range held 79% of the time.
+- **Unusual orders**: Isolation Forest, then a robust z-score test so every alert can be explained.
+- **Late payment**: logistic regression (Newton's method, L2) using only facts known on the bill's date, tested on later bills. Used only when it beats the shop's plain average; otherwise the average is used and the screen says so.
+- **Question router**: naive Bayes picks live data (free), text-to-SQL or the language model. 18 of 19 unseen test questions routed correctly.
+
+## Delivery routes (`backend/src/optim/vrp.ts`)
+
+Capacitated vehicle routing: Clarke-Wright savings, then 2-opt, relocate and swap, then iterated local
+search under a time limit, then Held-Karp for the exact order of routes up to 11 stops. Tests compare
+it with brute force on small cases. Distances are straight lines × 1.35, not live traffic.
+
+## Backups
+
+`.github/workflows/backup.yml` runs nightly: dump, AES-256 encrypt, restore into a throwaway database,
+keep 30 days. Add two repository secrets to switch it on:
+
+- `BACKUP_DATABASE_URL`: Supabase → Connect → **Session pooler** address (port 5432)
+- `BACKUP_PASSPHRASE`: a long random phrase. **Store it somewhere else too**; without it backups cannot be opened.
+
+Open one: `gpg --decrypt file.dump.gpg > db.dump`, then `pg_restore --no-owner -d <database> db.dump`.
+
+## Known limits
+
+- A workspace is loaded whole for each request. Fine for thousands of bills; past roughly 50,000 records it needs per-collection loading or paging.
+- Refunds made in Razorpay are not booked automatically.
+- WhatsApp sends replies only. Messages we start (reminders) need templates approved by Meta.
+- Plan subscriptions for ChannelPro itself are not billed online.

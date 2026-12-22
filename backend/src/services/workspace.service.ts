@@ -24,7 +24,7 @@ import { getJwtSecret } from '../middleware/auth';
 import { auditOf, describeChanges } from '../ops/audit';
 import type { OutboxInput } from '../ops/ops.store';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../repositories/errors';
-import { activeWsStore, WsStore } from '../repositories/workspace.store';
+import { activeWsStore, CodeTakenError, WsStore } from '../repositories/workspace.store';
 
 export const WS_AUDIENCE = 'channelpro-workspace';
 
@@ -109,8 +109,18 @@ export async function signup(input: unknown, store: WsStore = activeWsStore): Pr
       active: true,
       createdAt: now,
     };
-    const data = emptyWsData(tenant, owner);
-    await store.createWorkspace(data);
+    let data = emptyWsData(tenant, owner);
+    for (let tries = 0; ; tries++) {
+      try {
+        await store.createWorkspace(data);
+        break;
+      } catch (err) {
+        if (!(err instanceof CodeTakenError) || tries >= 12) throw err;
+        // Common first letters (SHREE, SRI…) fill up, so later tries use longer numbers.
+        const code = workspaceCode(s.companyName, String(tries < 4 ? randomInt(1000, 10000) : randomInt(100_000, 1_000_000)));
+        data = { ...data, tenant: { ...tenant, code } };
+      }
+    }
     return { token: signWsToken(owner), view: viewFor(data, owner, now) };
   } catch (err) {
     throw toAppError(err);

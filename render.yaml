@@ -8,6 +8,8 @@ services:
     buildCommand: npm install && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
+    # GitHub Actions deploys after the tests pass (.github/workflows/ci.yml).
+    autoDeployTrigger: "off"
     envVars:
       - key: PORT
         value: 5000
@@ -17,6 +19,12 @@ services:
         generateValue: true
       # Public URL of the ml_service below, e.g. https://channelpro-ml.onrender.com
       - key: ML_SERVICE_URL
+        sync: false
+      # Encrypts the Razorpay and WhatsApp keys distributors connect. Never change it once in use.
+      - key: CREDENTIALS_KEY
+        sync: false
+      # Optional: where crash reports go (Sentry project address).
+      - key: SENTRY_DSN
         sync: false
       # Optional: restricted read-only role for text-to-SQL. Leave unset to keep it off (docs/text-to-sql.md).
       - key: TEXT_TO_SQL_DATABASE_URL
@@ -47,6 +55,7 @@ services:
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist
+    autoDeployTrigger: "off"
     envVars:
       - key: VITE_API_URL
         sync: false
