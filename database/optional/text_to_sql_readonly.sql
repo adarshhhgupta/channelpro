@@ -1,6 +1,6 @@
 -- OPTIONAL: read-only, tenant-scoped views + restricted role for the text-to-SQL feature.
 --
--- This is deliberately NOT in database/migrations/: nothing applies it automatically, so it cannot
+-- This is deliberately NOT in backend/migrations/: nothing applies it automatically, so it cannot
 -- ride along with other pending production migrations. Apply it by hand when you want the feature:
 --     psql "$DATABASE_URL" -f database/optional/text_to_sql_readonly.sql
 -- then give the role a password and point TEXT_TO_SQL_DATABASE_URL at it (see docs/text-to-sql.md).

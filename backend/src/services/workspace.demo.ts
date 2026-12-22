@@ -10,6 +10,7 @@ import {
   WsCommand,
   WsData,
 } from '../engines/workspace.engine';
+import { rng } from '../ml/math';
 import { activeWsStore, WsStore } from '../repositories/workspace.store';
 
 /**
@@ -55,7 +56,7 @@ export function buildDemoWorkspace(nowIso: string): WsData {
     status: 'trial',
     trialEndsAt: addDays(today, 3650),
     isDemo: false, // switched on after seeding; seeding itself uses commands the demo locks
-    createdAt: at(40),
+    createdAt: at(200),
   };
   const owner: Account = {
     id: 'acc_demo_owner',
@@ -68,7 +69,7 @@ export function buildDemoWorkspace(nowIso: string): WsData {
     staffCategory: null,
     refId: null,
     active: true,
-    createdAt: at(40),
+    createdAt: at(200),
   };
   let data = emptyWsData(tenant, owner);
 
@@ -80,8 +81,8 @@ export function buildDemoWorkspace(nowIso: string): WsData {
   };
   const O = owner.id;
 
-  const wh1 = run(O, 'saveWarehouse', { name: 'Main Godown', location: 'Peenya Industrial Area, Bengaluru', capacity: 6000 }, at(39)).id;
-  const wh2 = run(O, 'saveWarehouse', { name: 'Hubballi Depot', location: 'Gokul Road, Hubballi', capacity: 1500 }, at(39)).id;
+  const wh1 = run(O, 'saveWarehouse', { name: 'Main Godown', location: 'Peenya Industrial Area, Bengaluru', capacity: 6000, lat: 13.0285, lng: 77.5195 }, at(39)).id;
+  const wh2 = run(O, 'saveWarehouse', { name: 'Hubballi Depot', location: 'Gokul Road, Hubballi', capacity: 1500, lat: 15.3528, lng: 75.0955 }, at(39)).id;
   const godrej = run(O, 'saveManufacturer', { name: 'Godrej Consumer Products', contactName: 'Anil Shetty', phone: '9876500021', email: 'supply@godrej.example', leadDays: 5 }, at(39)).id;
   const cipla = run(O, 'saveManufacturer', { name: 'Cipla Health', contactName: 'Meera Nair', phone: '9876500022', leadDays: 4 }, at(39)).id;
   const dabur = run(O, 'saveManufacturer', { name: 'Dabur India', contactName: 'Rohit Jain', phone: '9876500023', leadDays: 6 }, at(39)).id;
@@ -108,16 +109,23 @@ export function buildDemoWorkspace(nowIso: string): WsData {
   const suresh = staff('Suresh Babu', 'banking', '9876500004');
   const manju = staff('Manjunath', 'labour', '9876500005');
 
-  const shop = (shopName: string, ownerName: string, phone: string, area: string, address: string, limit: number, days: number) =>
-    run(O, 'saveRetailer', { shopName, ownerName, phone, area, address, creditLimit: limit * 100, creditDays: days, salesStaffId: priya, collectorId: imran }, at(36)).id;
-  const krishna = shop('Sri Krishna Stores', 'Krishna Kumar', '9876500011', 'Chickpet', '12 Avenue Road, Chickpet', 80000, 15);
-  const milan = shop('New Milan Traders', 'Sunil Milan', '9876500012', 'Commercial Street', '45 Commercial Street', 30000, 7);
-  const raghav = shop('Raghav Agencies', 'Raghavendra Rao', '9876500013', 'KR Market', '7 KR Market Road', 50000, 15);
-  const venkatesh = shop('Venkatesh Enterprises', 'Venkatesh Babu', '9876500014', 'Malleshwaram', '22 Sampige Road, Malleshwaram', 120000, 21);
-  const annapurna = shop('Annapurna Bazaar', 'Annapurna Devi', '9876500015', 'Jayanagar', '3 Jayanagar 4th Block', 0, 0);
+  const shop = (shopName: string, ownerName: string, phone: string, area: string, address: string, limit: number, days: number, lat: number, lng: number) =>
+    run(O, 'saveRetailer', { shopName, ownerName, phone, area, address, creditLimit: limit * 100, creditDays: days, salesStaffId: priya, collectorId: imran, lat, lng }, at(36)).id;
+  const krishna = shop('Sri Krishna Stores', 'Krishna Kumar', '9876500011', 'Chickpet', '12 Avenue Road, Chickpet', 80000, 15, 12.9698, 77.5762);
+  const milan = shop('New Milan Traders', 'Sunil Milan', '9876500012', 'Commercial Street', '45 Commercial Street', 30000, 7, 12.9822, 77.6083);
+  const raghav = shop('Raghav Agencies', 'Raghavendra Rao', '9876500013', 'KR Market', '7 KR Market Road', 50000, 15, 12.9625, 77.5775);
+  const venkatesh = shop('Venkatesh Enterprises', 'Venkatesh Babu', '9876500014', 'Malleshwaram', '22 Sampige Road, Malleshwaram', 120000, 21, 13.0031, 77.5702);
+  const annapurna = shop('Annapurna Bazaar', 'Annapurna Devi', '9876500015', 'Jayanagar', '3 Jayanagar 4th Block', 0, 0, 12.9293, 77.5838);
 
   run(O, 'grantLogin', { role: 'retailer', refId: krishna }, at(36));
   run(O, 'grantLogin', { role: 'manufacturer', refId: godrej }, at(36));
+
+  data = withPastTrade(data, {
+    today, at, owner: O, seller: priya, driver: ravi, collector: imran, warehouse: wh1,
+    // weekly units, growth over the period, and how late each shop usually pays
+    products: [[soap, 95, 0.35], [hit, 34, 0.1], [ors, 130, -0.2], [nico, 9, 0], [honey, 38, 0.25], [chyawan, 7, 0.6]],
+    shops: [[krishna, 1.3, 0.1], [milan, 0.8, 0.45], [raghav, 0.9, 0.75], [venkatesh, 1.5, 0.15], [annapurna, 0.6, 0.05]],
+  });
 
   // History: an old overdue bill, a part payment, a delivered order.
   const old = run(priya, 'createOrder', { retailerId: raghav, items: [{ productId: honey, qty: 60 }, { productId: soap, qty: 40 }] }, at(28)).id;
@@ -125,7 +133,7 @@ export function buildDemoWorkspace(nowIso: string): WsData {
   run(O, 'assignDelivery', { id: old, staffId: ravi }, at(28));
   run(ravi, 'markDelivered', { id: old }, at(27, 15));
   run(imran, 'recordPayment', { retailerId: raghav, amount: 800000, mode: 'cash' }, at(12));
-  run(suresh, 'depositPayments', { paymentIds: data.payments.map((p) => p.id), reference: 'SBI slip 44871' }, at(11));
+  run(suresh, 'depositPayments', { paymentIds: data.payments.filter((p) => p.status === 'with_staff').map((p) => p.id), reference: 'SBI slip 44871' }, at(11));
 
   // A steady month of trade: delivered orders, most of them paid.
   const shops = [krishna, venkatesh, milan, annapurna, krishna, venkatesh];
@@ -185,6 +193,56 @@ export function buildDemoWorkspace(nowIso: string): WsData {
   void annapurna;
   void dabur;
   return { ...data, tenant: { ...data.tenant, isDemo: true } };
+}
+
+interface PastTrade {
+  today: string;
+  at: (daysAgo: number, hour?: number) => string;
+  owner: string;
+  seller: string;
+  driver: string;
+  collector: string;
+  warehouse: string;
+  products: [id: string, weekly: number, growth: number][];
+  shops: [id: string, size: number, lateness: number][];
+}
+
+/** Six months of finished, fully paid orders, so forecasts and payment risk have something to learn from. */
+function withPastTrade(data: WsData, t: PastTrade): WsData {
+  const rand = rng(2026);
+  const WEEKS = 23;
+  const orders = [...data.orders];
+  const invoices = [...data.invoices];
+  const payments = [...data.payments];
+  const no = (prefix: string, n: number) => `${prefix}-${String(n).padStart(4, '0')}`;
+  for (let w = 0; w < WEEKS; w++) {
+    t.shops.forEach(([retailerId, size, lateness], si) => {
+      const shop = data.retailers.find((r) => r.id === retailerId)!;
+      const ago = 32 + (WEEKS - 1 - w) * 7 + si;
+      const items = t.products.flatMap(([productId, weekly, growth], pi) => {
+        // Small, slow items are bought only some weeks.
+        if (rand() > (weekly < 12 ? 0.35 : 0.8)) return [];
+        const season = 1 + 0.18 * Math.sin((2 * Math.PI * (w + pi * 3)) / 13);
+        const qty = Math.max(1, Math.round((weekly / 4) * size * (1 + (growth * w) / WEEKS) * season * (0.8 + rand() * 0.4)));
+        const p = data.products.find((x) => x.id === productId)!;
+        return [{ productId, qty, price: p.sellingPrice, cost: p.costPrice }];
+      });
+      if (!items.length) return;
+      const n = orders.length + 1;
+      const oid = id('ord');
+      const iid = id('inv');
+      const total = items.reduce((x, i) => x + i.qty * i.price, 0);
+      const date = addDays(t.today, -ago);
+      const dueDate = addDays(date, shop.creditDays);
+      const late = rand() < lateness;
+      const paidOn = [addDays(dueDate, late ? 5 + Math.floor(rand() * 15) : -Math.floor(rand() * Math.min(3, shop.creditDays + 1))), addDays(t.today, -13)].sort()[0];
+      const paidAt = `${paidOn}T10:30:00.000Z`;
+      orders.push({ id: oid, number: no('ORD', n), retailerId, items, total, status: 'delivered', createdBy: t.seller, createdByName: 'Priya Hegde', createdAt: t.at(ago), approvedAt: t.at(ago, 12), warehouseId: t.warehouse, deliveryStaffId: t.driver, deliveredAt: t.at(ago - 1), invoiceId: iid, note: '' });
+      invoices.push({ id: iid, number: no('INV', n), orderId: oid, retailerId, amount: total, date, dueDate });
+      payments.push({ id: id('pay'), number: no('RCP', n), retailerId, amount: total, mode: n % 3 ? 'upi' : 'cash', allocations: [{ invoiceId: iid, amount: total }], collectedBy: t.collector, collectedByName: 'Imran Pasha', at: paidAt, date: paidOn, status: 'deposited', depositedAt: paidAt, depositRef: 'SBI', depositedBy: t.owner, note: '' });
+    });
+  }
+  return { ...data, orders, invoices, payments };
 }
 
 export async function ensureDemoWorkspace(store: WsStore = activeWsStore): Promise<void> {

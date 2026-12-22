@@ -105,10 +105,12 @@ export const loginRateLimiter = rateLimit({
 /** Each data question costs an LLM call and a DB query: cap them per signed-in account. */
 export const askDataRateLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: Number(process.env.ASK_DATA_RATE_LIMIT_MAX || 10),
+  max: Number(process.env.ASK_DATA_RATE_LIMIT_MAX || 15),
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => req.wsAccount?.id || 'anonymous',
   validate: { keyGeneratorIpFallback: false },
   message: { error: 'Too many data questions, please wait a minute.' },
 });
+
+export const clientErrorLimiter = rateLimit({ windowMs: 60 * 1000, max: 10, standardHeaders: false, legacyHeaders: false });

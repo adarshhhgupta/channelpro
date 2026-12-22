@@ -1,4 +1,5 @@
 import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
+import { logger } from './logger';
 
 let pool: Pool | null = null;
 
@@ -50,10 +51,11 @@ export function getPool(): Pool {
     max: 5, // Keep pool small for Supabase free-tier / Render limits
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
+    keepAlive: true,
   });
 
   pool.on('error', (err) => {
-    console.error('[pg] Unexpected idle client error:', err.message);
+    logger.warn({ err }, 'idle database connection dropped');
   });
 
   return pool;
@@ -66,10 +68,17 @@ export async function query<T extends QueryResultRow = QueryResultRow>(
   return getPool().query<T>(text, params);
 }
 
-export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+/**
+ * SET LOCAL limits apply to this transaction only, so they are safe behind a transaction pooler.
+ * They stop one stuck query or lock from holding a pooled connection for ever.
+ */
+export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>, opts: { statementTimeoutMs?: number; lockTimeoutMs?: number } = {}): Promise<T> {
   const client = await getPool().connect();
+  let broken: Error | undefined;
   try {
     await client.query('BEGIN');
+    await client.query(`SET LOCAL statement_timeout = ${Math.floor(opts.statementTimeoutMs ?? 20_000)}`);
+    await client.query(`SET LOCAL lock_timeout = ${Math.floor(opts.lockTimeoutMs ?? 10_000)}`);
     const result = await fn(client);
     await client.query('COMMIT');
     return result;
@@ -77,11 +86,13 @@ export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>)
     try {
       await client.query('ROLLBACK');
     } catch (rollbackErr) {
-      console.error('[pg] Rollback error:', rollbackErr);
+      // The connection itself is gone: drop it from the pool instead of handing it to the next request.
+      broken = rollbackErr as Error;
+      logger.warn({ err: rollbackErr }, 'rollback failed');
     }
     throw err;
   } finally {
-    client.release();
+    client.release(broken);
   }
 }
 

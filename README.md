@@ -380,7 +380,7 @@ Configure environment variables from the `.env.example` templates first:
 ```bash
 cd backend
 npm install
-npm run db:migrate   # applies database/migrations/0001..0003 when DATABASE_URL is set
+npm run db:migrate   # applies backend/migrations/ when DATABASE_URL is set
 npm run db:seed      # seeds demo data (pass -- --reset to truncate and reseed)
 npm run dev
 ```

@@ -1,5 +1,5 @@
 -- Reference snapshot of the ChannelPro PostgreSQL + pgvector schema.
--- Canonical schema changes live in database/migrations/NNNN_*.sql.
+-- Canonical schema changes live in backend/migrations/NNNN_*.sql.
 -- Enable pgvector extension for RAG embeddings
 CREATE EXTENSION IF NOT EXISTS vector;
 

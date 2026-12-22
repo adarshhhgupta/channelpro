@@ -123,6 +123,8 @@ export interface Warehouse {
   name: string;
   location: string;
   capacity: number;
+  lat?: number | null;
+  lng?: number | null;
 }
 export interface Manufacturer {
   id: string;
@@ -172,6 +174,8 @@ export interface Retailer {
   creditDays: number;
   salesStaffId: string | null;
   collectorId: string | null;
+  lat?: number | null;
+  lng?: number | null;
 }
 export interface OrderItem {
   productId: string;
@@ -196,6 +200,8 @@ export interface Order {
   deliveredAt: string | null;
   invoiceId: string | null;
   note: string;
+  /** Stop number on the delivery route, when one was planned. */
+  routeSeq?: number | null;
 }
 export interface Invoice {
   id: string;
@@ -206,7 +212,7 @@ export interface Invoice {
   date: string;
   dueDate: string;
 }
-export type PayMode = 'cash' | 'upi' | 'cheque' | 'bank';
+export type PayMode = 'cash' | 'upi' | 'cheque' | 'bank' | 'online';
 export interface Payment {
   id: string;
   number: string;
@@ -303,6 +309,33 @@ export interface Activity {
   text: string;
 }
 
+/** A hosted payment page for one bill. */
+export interface PaymentLink {
+  id: string;
+  invoiceId: string;
+  retailerId: string;
+  amount: number;
+  url: string;
+  status: 'open' | 'paid' | 'closed';
+  paymentId: string | null;
+  createdAt: string;
+}
+/** A WhatsApp message from a shop and what became of it. */
+export interface InboundMessage {
+  id: string;
+  from: string;
+  retailerId: string | null;
+  text: string;
+  at: string;
+  status: 'ordered' | 'needs_review' | 'unknown_sender' | 'handled';
+  orderId: string | null;
+  note: string;
+}
+export interface Setting {
+  id: 'online_pay' | 'whatsapp';
+  enabled: boolean;
+}
+
 export const COLLECTIONS = [
   'warehouses',
   'manufacturers',
@@ -320,6 +353,9 @@ export const COLLECTIONS = [
   'notifications',
   'expenses',
   'activity',
+  'paymentLinks',
+  'messages',
+  'settings',
 ] as const;
 export type Collection = (typeof COLLECTIONS)[number];
 
@@ -342,6 +378,9 @@ export interface WsData {
   notifications: Notification[];
   expenses: Expense[];
   activity: Activity[];
+  paymentLinks: PaymentLink[];
+  messages: InboundMessage[];
+  settings: Setting[];
 }
 
 export type WsChange =
@@ -403,6 +442,17 @@ const wholeNumber = (v: unknown, what: string, opts: { min?: number; max?: numbe
 
 /** Money arrives in paise (integers). */
 const money = (v: unknown, what: string, opts: { min?: number } = {}): number => wholeNumber(v, what, { min: opts.min ?? 0, max: 100_000_000_00 });
+
+/** Latitude and longitude, both or neither. undefined keeps what was stored; null or '' clears it. */
+const latLng = (input: Record<string, unknown>, old?: { lat?: number | null; lng?: number | null }): { lat: number | null; lng: number | null } => {
+  if (input.lat === undefined && input.lng === undefined) return { lat: old?.lat ?? null, lng: old?.lng ?? null };
+  const blank = (v: unknown) => v === null || v === undefined || v === '';
+  if (blank(input.lat) && blank(input.lng)) return { lat: null, lng: null };
+  const lat = Number(input.lat);
+  const lng = Number(input.lng);
+  if (blank(input.lat) || blank(input.lng) || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) fail('validation', 'Enter a valid latitude and longitude, like 12.9716, 77.5946');
+  return { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 };
+};
 
 const isoDate = (v: unknown, what: string): string => {
   const s = text(v, what, { required: true });
@@ -473,16 +523,69 @@ class Draft {
 
 /* ============================ Derived figures ============================ */
 
+/**
+ * Lookup indexes, built once per version of a list. Lists are never edited in place (every change
+ * makes a new array), so the array itself is a safe cache key and old indexes are garbage-collected.
+ * This turns the O(bills x payments) and O(products x stock) scans into O(n).
+ */
+function indexed<T extends object, V>(build: (list: T) => V): (list: T) => V {
+  const cache = new WeakMap<T, V>();
+  return (list) => {
+    let v = cache.get(list);
+    if (v === undefined) {
+      v = build(list);
+      cache.set(list, v);
+    }
+    return v;
+  };
+}
+const bump = (m: Map<string, number>, k: string, by: number) => void m.set(k, (m.get(k) || 0) + by);
+
+const stockIndex = indexed((list: StockLine[]) => {
+  const byProduct = new Map<string, number>();
+  const byWarehouse = new Map<string, number>();
+  const byBoth = new Map<string, number>();
+  for (const s of list) {
+    bump(byProduct, s.productId, s.qty);
+    bump(byWarehouse, s.warehouseId, s.qty);
+    bump(byBoth, `${s.warehouseId}:${s.productId}`, s.qty);
+  }
+  return { byProduct, byWarehouse, byBoth };
+});
+const paymentIndex = indexed((list: Payment[]) => {
+  const paidByInvoice = new Map<string, number>();
+  const advanceByRetailer = new Map<string, number>();
+  for (const p of list) {
+    let used = 0;
+    for (const a of p.allocations) {
+      bump(paidByInvoice, a.invoiceId, a.amount);
+      used += a.amount;
+    }
+    bump(advanceByRetailer, p.retailerId, p.amount - used);
+  }
+  return { paidByInvoice, advanceByRetailer };
+});
+const invoicesByRetailer = indexed((list: Invoice[]) => {
+  const m = new Map<string, Invoice[]>();
+  for (const i of list) {
+    const l = m.get(i.retailerId);
+    if (l) l.push(i);
+    else m.set(i.retailerId, [i]);
+  }
+  return m;
+});
+
 export function stockOf(data: WsData, productId: string, warehouseId?: string): number {
-  return data.stock.filter((s) => s.productId === productId && (!warehouseId || s.warehouseId === warehouseId)).reduce((t, s) => t + s.qty, 0);
+  const ix = stockIndex(data.stock);
+  return (warehouseId ? ix.byBoth.get(`${warehouseId}:${productId}`) : ix.byProduct.get(productId)) || 0;
 }
 
 export function warehouseUsage(data: WsData, warehouseId: string): number {
-  return data.stock.filter((s) => s.warehouseId === warehouseId).reduce((t, s) => t + s.qty, 0);
+  return stockIndex(data.stock).byWarehouse.get(warehouseId) || 0;
 }
 
 export function invoicePaid(data: WsData, invoiceId: string): number {
-  return data.payments.reduce((t, p) => t + p.allocations.filter((a) => a.invoiceId === invoiceId).reduce((x, a) => x + a.amount, 0), 0);
+  return paymentIndex(data.payments).paidByInvoice.get(invoiceId) || 0;
 }
 
 export interface InvoiceView extends Invoice {
@@ -492,22 +595,17 @@ export interface InvoiceView extends Invoice {
 }
 
 export function invoiceViews(data: WsData, today: string, retailerId?: string): InvoiceView[] {
-  return data.invoices
-    .filter((i) => !retailerId || i.retailerId === retailerId)
-    .map((i) => {
+  return (retailerId ? invoicesByRetailer(data.invoices).get(retailerId) || [] : data.invoices).map((i) => {
       const paid = invoicePaid(data, i.id);
       return { ...i, paid, outstanding: Math.max(0, i.amount - paid), daysOverdue: Math.max(0, daysBetween(i.dueDate, today)) };
-    });
+  });
 }
 
 export function retailerOutstanding(data: WsData, retailerId: string, today: string): { outstanding: number; overdue: number; advance: number } {
   const inv = invoiceViews(data, today, retailerId);
   const outstanding = inv.reduce((t, i) => t + i.outstanding, 0);
   const overdue = inv.filter((i) => i.daysOverdue > 0).reduce((t, i) => t + i.outstanding, 0);
-  const unallocated = data.payments
-    .filter((p) => p.retailerId === retailerId)
-    .reduce((t, p) => t + p.amount - p.allocations.reduce((x, a) => x + a.amount, 0), 0);
-  return { outstanding, overdue, advance: unallocated };
+  return { outstanding, overdue, advance: paymentIndex(data.payments).advanceByRetailer.get(retailerId) || 0 };
 }
 
 /* ============================== Permissions ============================== */
@@ -618,6 +716,7 @@ function saveWarehouse(d: Draft, ctx: WsCtx, input: Input) {
     name: text(input.name, 'Warehouse name', { required: true, max: 80 }),
     location: text(input.location, 'Location', { max: 160 }),
     capacity,
+    ...latLng(input, existing ?? undefined),
   };
   if (d.data.warehouses.some((w) => w.id !== rec.id && w.name.toLowerCase() === rec.name.toLowerCase())) fail('conflict', 'A warehouse with that name exists');
   d.put('warehouses', rec);
@@ -692,11 +791,23 @@ function saveRetailer(d: Draft, ctx: WsCtx, input: Input) {
     creditDays: isOwner && input.creditDays !== undefined && input.creditDays !== '' ? wholeNumber(input.creditDays, 'Credit days', { min: 0, max: 180 }) : existing?.creditDays ?? 7,
     salesStaffId: sales ?? existing?.salesStaffId ?? null,
     collectorId: collector ?? (isOwner ? null : existing?.collectorId ?? null),
+    ...latLng(input, existing ?? undefined),
   };
   d.put('retailers', rec);
   d.log(`${existing ? 'Updated' : 'Added'} shop ${rec.shopName}`);
   if (!isOwner) d.notify(d.ownerIds(), `${ctx.actor.name} added a new shop: ${rec.shopName} (${rec.area || 'no area'})`, 'retailers');
   return rec;
+}
+
+/** Field staff standing at a shop can pin it on the map, which is what makes route planning work. */
+function setShopLocation(d: Draft, ctx: WsCtx, input: Input) {
+  requireRole(ctx, 'owner', 'sales', 'delivery', 'collection');
+  const r = find(d.data, 'retailers', input.id, 'Shop');
+  const at = latLng(input);
+  if (at.lat === null) fail('validation', 'No location was received');
+  d.put('retailers', { ...r, ...at });
+  d.log(`${ctx.actor.name} pinned ${r.shopName} on the map`);
+  return { id: r.id, ...at };
 }
 
 /* ---- Logins ---- */
@@ -938,12 +1049,13 @@ function assignDelivery(d: Draft, ctx: WsCtx, input: Input) {
   const staff = staffAccount(d.data, input.staffId, ['delivery']);
   const r = find(d.data, 'retailers', o.retailerId, 'Shop');
   for (const t of d.data.tasks.filter((t) => t.orderId === o.id && t.status !== 'done')) d.del('tasks', t.id);
-  const next: Order = { ...o, status: 'out_for_delivery', deliveryStaffId: staff.id };
+  const seq = input.seq === undefined ? null : wholeNumber(input.seq, 'Stop number', { min: 1 });
+  const next: Order = { ...o, status: 'out_for_delivery', deliveryStaffId: staff.id, routeSeq: seq };
   d.put('orders', next);
   d.put('tasks', {
     id: ctx.newId('tsk'),
     staffId: staff.id,
-    title: `Deliver ${o.number} to ${r.shopName}`,
+    title: `${seq ? `Stop ${seq}: ` : ''}Deliver ${o.number} to ${r.shopName}`,
     details: `${r.address || r.area}${r.phone ? ` · ${r.phone}` : ''}`,
     retailerId: r.id,
     orderId: o.id,
@@ -957,6 +1069,25 @@ function assignDelivery(d: Draft, ctx: WsCtx, input: Input) {
   d.notify(staff.id, `New delivery: ${o.number} to ${r.shopName}`, 'today');
   d.notify(accountsFor(d.data, 'retailer', r.id), `Your order ${o.number} is out for delivery with ${staff.name}`, 'orders');
   return next;
+}
+
+/** Sends out a whole route plan at once: either every stop is assigned or none is. */
+function dispatchRoutes(d: Draft, ctx: WsCtx, input: Input) {
+  requireRole(ctx, 'owner');
+  if (!Array.isArray(input.routes) || input.routes.length === 0) fail('validation', 'There is no route to send');
+  const seen = new Set<string>();
+  let stops = 0;
+  for (const route of input.routes as Input[]) {
+    const ids = Array.isArray(route?.orderIds) ? (route.orderIds as unknown[]).map(String) : [];
+    ids.forEach((id, i) => {
+      if (seen.has(id)) fail('validation', 'An order appears twice in this plan');
+      seen.add(id);
+      assignDelivery(d, ctx, { id, staffId: route.staffId, date: input.date, seq: i + 1 });
+      stops += 1;
+    });
+  }
+  if (!stops) fail('validation', 'There is no stop in this plan');
+  return { stops };
 }
 
 function markDelivered(d: Draft, ctx: WsCtx, input: Input) {
@@ -999,7 +1130,7 @@ function autoAllocateAdvance(d: Draft, retailerId: string, today: string): void 
     if (free <= 0) continue;
     const extra = allocateOldestFirst(d.data, retailerId, free, today);
     if (extra.length === 0) continue;
-    const merged = [...p.allocations];
+    const merged = p.allocations.map((a) => ({ ...a }));
     for (const a of extra) {
       const cur = merged.find((m) => m.invoiceId === a.invoiceId);
       if (cur) cur.amount += a.amount;
@@ -1015,12 +1146,16 @@ function recordPayment(d: Draft, ctx: WsCtx, input: Input) {
   const amount = money(input.amount, 'Amount', { min: 100 });
   const mode = (['cash', 'upi', 'cheque', 'bank'] as PayMode[]).find((m) => m === input.mode);
   if (!mode) return fail('validation', 'Mode must be cash, UPI, cheque or bank transfer');
+  return savePayment(d, ctx, r, amount, mode, input);
+}
+
+function savePayment(d: Draft, ctx: WsCtx, r: Retailer, amount: number, mode: PayMode, input: Input, id = ctx.newId('pay')): Payment {
   const today = istDate(ctx.now);
   const allocations = allocateOldestFirst(d.data, r.id, amount, today, input.invoiceId ? String(input.invoiceId) : undefined);
-  // UPI and bank transfers land in the bank directly; cash and cheques stay with the collector until deposited.
-  const direct = mode === 'upi' || mode === 'bank';
+  // UPI, bank and online payments land in the bank directly; cash and cheques stay with the collector until deposited.
+  const direct = mode !== 'cash' && mode !== 'cheque';
   const pay: Payment = {
-    id: ctx.newId('pay'),
+    id,
     number: nextNumber(d.data.payments, 'RCP'),
     retailerId: r.id,
     amount,
@@ -1041,6 +1176,78 @@ function recordPayment(d: Draft, ctx: WsCtx, input: Input) {
   d.notify(d.ownerIds(), `${ctx.actor.name} collected ${formatInr(amount)} by ${mode} from ${r.shopName}`, 'money');
   d.notify(accountsFor(d.data, 'retailer', r.id), `Payment of ${formatInr(amount)} received (${pay.number}). Thank you!`, 'bills');
   return pay;
+}
+
+/* ---- Changes made by connected services, never by a login ---- */
+
+function openPaymentLink(d: Draft, _ctx: WsCtx, input: Input) {
+  const link = input.link as PaymentLink;
+  for (const l of d.data.paymentLinks.filter((l) => l.invoiceId === link.invoiceId && l.status === 'open')) d.put('paymentLinks', { ...l, status: 'closed' });
+  d.put('paymentLinks', link);
+  return link;
+}
+
+function closePaymentLink(d: Draft, _ctx: WsCtx, input: Input) {
+  const l = d.data.paymentLinks.find((x) => x.id === input.id);
+  if (l && l.status === 'open') d.put('paymentLinks', { ...l, status: 'closed' });
+  return { ok: true };
+}
+
+/**
+ * Books money the gateway says arrived. The payment id comes from the gateway's own id, so the same
+ * payment reported by a webhook, its retry and the reconciler is booked exactly once.
+ */
+function settlePaymentLink(d: Draft, ctx: WsCtx, input: Input) {
+  const l = find(d.data, 'paymentLinks', input.id, 'Payment link');
+  const id = `pay_${text(input.gatewayPaymentId, 'Payment id', { required: true, max: 60 })}`;
+  const already = d.data.payments.find((p) => p.id === id);
+  if (already) return { payment: already, duplicate: true };
+  const r = find(d.data, 'retailers', l.retailerId, 'Shop');
+  const payment = savePayment(d, ctx, r, money(input.amount, 'Amount', { min: 1 }), 'online', { invoiceId: l.invoiceId, reference: input.gatewayPaymentId }, id);
+  d.put('paymentLinks', { ...l, status: 'paid', paymentId: id });
+  return { payment, duplicate: false };
+}
+
+/**
+ * Files a shop's WhatsApp message and, when products were recognised, books the order in the same step.
+ * A message is filed once by its id, so a repeated webhook cannot book a second order.
+ */
+function ingestMessage(d: Draft, ctx: WsCtx, input: Input) {
+  const m = input.message as InboundMessage;
+  if (d.data.messages.some((x) => x.id === m.id)) return { duplicate: true, order: null };
+  const shop = d.data.retailers.find((r) => r.id === m.retailerId);
+  let order: Order | null = null;
+  let status = m.status;
+  let note = m.note;
+  if (shop && Array.isArray(input.items) && input.items.length) {
+    try {
+      requireWritable(d.data, istDate(ctx.now));
+      const as: Account = { ...ctx.actor, role: 'retailer', refId: shop.id, name: `${shop.shopName} (WhatsApp)` };
+      order = createOrder(d, { ...ctx, actor: as }, { items: input.items, note: `WhatsApp: ${m.text}`.slice(0, 240) });
+    } catch (err) {
+      if (!(err instanceof WsError)) throw err;
+      status = 'needs_review';
+      note = err.message;
+    }
+  }
+  d.put('messages', { ...m, status, note, orderId: order?.id ?? null });
+  if (status !== 'ordered') d.notify(d.ownerIds(), `WhatsApp message to check from ${shop?.shopName || `+${m.from}`}`, 'whatsapp');
+  return { duplicate: false, order };
+}
+
+function saveSetting(d: Draft, ctx: WsCtx, input: Input) {
+  d.put('settings', { id: input.id as Setting['id'], enabled: Boolean(input.enabled) });
+  d.log(`${input.enabled ? 'Connected' : 'Disconnected'} ${input.id === 'whatsapp' ? 'WhatsApp' : 'online payments'}`);
+  void ctx;
+  return { ok: true };
+}
+
+function resolveMessage(d: Draft, ctx: WsCtx, input: Input) {
+  requireRole(ctx, 'owner');
+  const m = find(d.data, 'messages', input.id, 'Message');
+  const next: InboundMessage = { ...m, status: 'handled', orderId: input.orderId ? find(d.data, 'orders', input.orderId, 'Order').id : m.orderId };
+  d.put('messages', next);
+  return next;
 }
 
 function depositPayments(d: Draft, ctx: WsCtx, input: Input) {
@@ -1307,7 +1514,10 @@ export type WsCommand =
   | 'checkOut'
   | 'submitReport'
   | 'addExpense'
-  | 'readNotifications';
+  | 'readNotifications'
+  | 'setShopLocation'
+  | 'dispatchRoutes'
+  | 'resolveMessage';
 
 const HANDLERS: Record<WsCommand, (d: Draft, ctx: WsCtx, input: Input) => unknown> = {
   updateCompany,
@@ -1340,7 +1550,20 @@ const HANDLERS: Record<WsCommand, (d: Draft, ctx: WsCtx, input: Input) => unknow
   submitReport,
   addExpense,
   readNotifications,
+  setShopLocation,
+  dispatchRoutes,
+  resolveMessage,
 };
+
+/** Only server code can run these; they are not reachable from a login (see isWsCommand). */
+const SYSTEM_HANDLERS = { openPaymentLink, closePaymentLink, settlePaymentLink, ingestMessage, saveSetting };
+export type WsSystemCommand = keyof typeof SYSTEM_HANDLERS;
+
+export function runSystemCommand(name: WsSystemCommand, data: WsData, ctx: WsCtx, input: Record<string, unknown>): WsResult {
+  const d = new Draft(data, ctx);
+  const result = SYSTEM_HANDLERS[name](d, ctx, input);
+  return { result, changes: d.changes };
+}
 
 /** Commands still allowed after a trial ends (so the owner can pick a plan and people can read). */
 const ALWAYS_ALLOWED: WsCommand[] = ['choosePlan', 'readNotifications', 'checkIn', 'checkOut', 'submitReport', 'updateCompany'];
@@ -1390,6 +1613,7 @@ export const publicAccount = ({ secretHash: _s, ...rest }: Account): PublicAccou
 export function ownerDashboard(data: WsData, today: string) {
   const monthStart = `${today.slice(0, 7)}-01`;
   const invoices = invoiceViews(data, today);
+  const costById = new Map(data.products.map((p) => [p.id, p.costPrice]));
   const orderById = new Map(data.orders.map((o) => [o.id, o]));
   const cogsOf = (inv: Invoice) => (orderById.get(inv.orderId)?.items || []).reduce((t, i) => t + i.qty * i.cost, 0);
   const monthInv = invoices.filter((i) => i.date >= monthStart);
@@ -1409,7 +1633,7 @@ export function ownerDashboard(data: WsData, today: string) {
     cashWithStaff: data.payments.filter((p) => p.status === 'with_staff').reduce((t, p) => t + p.amount, 0),
     outstanding: invoices.reduce((t, i) => t + i.outstanding, 0),
     overdue: invoices.filter((i) => i.daysOverdue > 0).reduce((t, i) => t + i.outstanding, 0),
-    stockValue: data.stock.reduce((t, s) => t + s.qty * (data.products.find((p) => p.id === s.productId)?.costPrice || 0), 0),
+    stockValue: data.stock.reduce((t, s) => t + s.qty * (costById.get(s.productId) || 0), 0),
     ordersToApprove: data.orders.filter((o) => o.status === 'placed').length,
     deliveriesOpen: data.orders.filter((o) => o.status === 'approved' || o.status === 'out_for_delivery').length,
     lowStock: data.products
@@ -1513,6 +1737,9 @@ export function viewFor(data: WsData, actor: Account, nowIso: string) {
   const productStock = (p: Product) => ({ id: p.id, sku: p.sku, name: p.name, unit: p.unit, stock: stockOf(data, p.id), reorderLevel: p.reorderLevel, active: p.active });
 
   if (actor.role === 'owner') {
+    const stockLines = new Map<string, StockLine[]>();
+    for (const s of data.stock) stockLines.set(s.productId, [...(stockLines.get(s.productId) || []), s]);
+    const shopLogins = new Set(data.accounts.filter((a) => a.role === 'retailer' && a.active).map((a) => a.refId));
     return {
       ...base,
       role: 'owner' as const,
@@ -1520,9 +1747,9 @@ export function viewFor(data: WsData, actor: Account, nowIso: string) {
       accounts: data.accounts.map(publicAccount),
       warehouses: data.warehouses.map((w) => ({ ...w, used: warehouseUsage(data, w.id) })),
       manufacturers: data.manufacturers,
-      products: data.products.map((p) => ({ ...p, stock: stockOf(data, p.id), byWarehouse: data.stock.filter((s) => s.productId === p.id) })),
+      products: data.products.map((p) => ({ ...p, stock: stockOf(data, p.id), byWarehouse: stockLines.get(p.id) || [] })),
       stockMoves: [...data.stockMoves].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 200),
-      retailers: data.retailers.map((r) => ({ ...r, ...retailerOutstanding(data, r.id, today), hasLogin: data.accounts.some((a) => a.role === 'retailer' && a.refId === r.id && a.active) })),
+      retailers: data.retailers.map((r) => ({ ...r, ...retailerOutstanding(data, r.id, today), hasLogin: shopLogins.has(r.id) })),
       orders: [...data.orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       invoices: invoiceViews(data, today).sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number)),
       payments: [...data.payments].sort((a, b) => b.at.localeCompare(a.at)),
@@ -1533,12 +1760,16 @@ export function viewFor(data: WsData, actor: Account, nowIso: string) {
       expenses: [...data.expenses].sort((a, b) => b.date.localeCompare(a.date)),
       dashboard: ownerDashboard(data, today),
       pnl: profitAndLoss(data, `${today.slice(0, 7)}-01`, today),
+      paymentLinks: data.paymentLinks,
+      messages: [...data.messages].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100),
+      settings: data.settings,
     };
   }
 
   if (actor.role === 'staff') {
     const cat = actor.staffCategory;
     const handlesMoney = cat === 'delivery' || cat === 'collection' || cat === 'sales' || cat === 'banking';
+    const invoiceById = new Map(data.invoices.map((i) => [i.id, i]));
     const myOrders = data.orders.filter((o) => o.deliveryStaffId === actor.id || o.createdBy === actor.id);
     return {
       ...base,
@@ -1558,6 +1789,8 @@ export function viewFor(data: WsData, actor: Account, nowIso: string) {
         phone: r.phone,
         area: r.area,
         address: r.address,
+        lat: r.lat ?? null,
+        lng: r.lng ?? null,
         mine: r.collectorId === actor.id || r.salesStaffId === actor.id,
         // Amounts due are shown only to people who collect them.
         ...(handlesMoney && cat !== 'banking' ? { outstanding: retailerOutstanding(data, r.id, today).outstanding } : {}),
@@ -1570,10 +1803,11 @@ export function viewFor(data: WsData, actor: Account, nowIso: string) {
           retailerId: o.retailerId,
           status: o.status,
           items: o.items.map((i) => ({ productId: i.productId, qty: i.qty })),
-          amountDue: o.invoiceId ? invoiceViews(data, today).find((i) => i.id === o.invoiceId)?.outstanding ?? 0 : 0,
+          amountDue: o.invoiceId ? Math.max(0, (invoiceById.get(o.invoiceId)?.amount ?? 0) - invoicePaid(data, o.invoiceId)) : 0,
           deliveredAt: o.deliveredAt,
+          routeSeq: o.routeSeq ?? null,
         }))
-        .sort((a, b) => (a.status === 'delivered' ? 1 : 0) - (b.status === 'delivered' ? 1 : 0)),
+        .sort((a, b) => (a.status === 'delivered' ? 1 : 0) - (b.status === 'delivered' ? 1 : 0) || (a.routeSeq ?? 999) - (b.routeSeq ?? 999)),
       ordersBooked: myOrders
         .filter((o) => o.createdBy === actor.id)
         .map((o) => ({ id: o.id, number: o.number, retailerId: o.retailerId, status: o.status, createdAt: o.createdAt, items: o.items.map((i) => ({ productId: i.productId, qty: i.qty })) })),
@@ -1596,6 +1830,7 @@ export function viewFor(data: WsData, actor: Account, nowIso: string) {
       ...base,
       role: 'retailer' as const,
       shop: { ...r, ...retailerOutstanding(data, r.id, today) },
+      onlinePay: data.settings.some((s) => s.id === 'online_pay' && s.enabled),
       catalog: data.products
         .filter((p) => p.active)
         .map((p) => ({ id: p.id, sku: p.sku, name: p.name, unit: p.unit, price: p.sellingPrice, inStock: stockOf(data, p.id) > 0, gstRate: p.gstRate })),
@@ -1674,5 +1909,8 @@ export function emptyWsData(tenant: Tenant, owner: Account): WsData {
     notifications: [],
     expenses: [],
     activity: [{ id: `act_${owner.id}`, at: tenant.createdAt, actor: owner.name, text: `Started a ${TRIAL_DAYS}-day free trial of ChannelPro` }],
+    paymentLinks: [],
+    messages: [],
+    settings: [],
   };
 }

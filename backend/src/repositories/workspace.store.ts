@@ -11,7 +11,31 @@ import {
   WsRole,
 } from '../engines/workspace.engine';
 import { hasDatabaseUrl, query, withTransaction } from '../lib/pg';
+import type { AuditInput } from '../ops/audit';
+import { memoryOps, OutboxInput, pgTx } from '../ops/ops.store';
 import { ConflictError, NotFoundError } from './errors';
+
+/** What a transaction writes. Everything here commits together or not at all. */
+export interface TxOut<T> {
+  changes: WsChange[];
+  value: T;
+  audit?: AuditInput;
+  outbox?: OutboxInput[];
+}
+/** Remembers the result under a key the client chose, so a retry does not repeat the work. */
+export interface IdemKey {
+  accountId: string;
+  key: string;
+  action: string;
+  /** False for results that must not be stored, such as a newly made PIN. */
+  storeResult: boolean;
+}
+function replay<T>(hit: { action: string; result: unknown } | null, idem: IdemKey): { value: T } | null {
+  if (!hit) return null;
+  if (hit.action !== idem.action) throw new ConflictError('That request id was already used for something else');
+  if (!idem.storeResult) throw new ConflictError('This was already done. Refresh to see it.');
+  return { value: hit.result as T };
+}
 
 /** Storage for workspaces. Every method is scoped to one tenant except the login lookups. */
 export interface WsStore {
@@ -23,7 +47,7 @@ export interface WsStore {
   getAccount(id: string): Promise<Account | null>;
   load(tenantId: string): Promise<WsData>;
   /** Load under a per-tenant lock, compute changes, persist them atomically. */
-  transact<T>(tenantId: string, fn: (data: WsData) => { changes: WsChange[]; value: T }): Promise<T>;
+  transact<T>(tenantId: string, fn: (data: WsData) => TxOut<T>, idem?: IdemKey): Promise<T>;
 }
 
 /* -------------------------------- Memory -------------------------------- */
@@ -71,12 +95,18 @@ export class MemoryWsStore implements WsStore {
     return d;
   }
 
-  async transact<T>(tenantId: string, fn: (data: WsData) => { changes: WsChange[]; value: T }): Promise<T> {
+  async transact<T>(tenantId: string, fn: (data: WsData) => TxOut<T>, idem?: IdemKey): Promise<T> {
     const prev = this.locks.get(tenantId) || Promise.resolve();
     const run = prev.then(async () => {
+      const idemId = idem && `${tenantId}|${idem.accountId}|${idem.key}`;
+      const seen = idem && replay<T>(memoryOps.idem.get(idemId as string) || null, idem);
+      if (seen) return seen.value;
       const data = await this.load(tenantId);
-      const { changes, value } = fn(data);
+      const { changes, value, audit, outbox } = fn(data);
       this.tenants.set(tenantId, applyWsChanges(data, changes));
+      if (audit) memoryOps.appendAudit(tenantId, audit);
+      if (outbox) memoryOps.enqueue(tenantId, outbox);
+      if (idem) memoryOps.idem.set(idemId as string, { action: idem.action, result: idem.storeResult ? value : null });
       return value;
     });
     this.locks.set(tenantId, run.catch(() => undefined));
@@ -210,7 +240,19 @@ export class PgWsStore implements WsStore {
       if (clash.rowCount) throw new ConflictError('Workspace code clash, please retry');
       await writeTenant(c, data.tenant);
       for (const a of data.accounts) await writeAccount(c, a);
-      for (const col of COLLECTIONS) for (const rec of data[col] as { id: string }[]) await writeRecord(c, data.tenant.id, col, rec);
+      for (const col of COLLECTIONS) {
+        const recs = data[col] as { id: string }[];
+        // One round trip per 200 records instead of one per record. updated_at keeps the original order.
+        for (let i = 0; i < recs.length; i += 200) {
+          const part = recs.slice(i, i + 200);
+          await c.query(
+            `INSERT INTO ws_records (tenant_id, collection, id, data, updated_at)
+             SELECT $1, $2, r.id, r.data, CURRENT_TIMESTAMP + (r.n + $5) * INTERVAL '1 microsecond'
+             FROM unnest($3::text[], $4::jsonb[]) WITH ORDINALITY AS r(id, data, n)`,
+            [data.tenant.id, col, part.map((x) => x.id), part.map((x) => JSON.stringify(x)), i]
+          );
+        }
+      }
     });
   }
 
@@ -238,18 +280,23 @@ export class PgWsStore implements WsStore {
     return loadWith({ query: (text: string, params?: unknown[]) => query(text, params) } as unknown as Runner, tenantId);
   }
 
-  async transact<T>(tenantId: string, fn: (data: WsData) => { changes: WsChange[]; value: T }): Promise<T> {
+  async transact<T>(tenantId: string, fn: (data: WsData) => TxOut<T>, idem?: IdemKey): Promise<T> {
     return withTransaction(async (c) => {
       // One writer per workspace at a time keeps stock, numbering and balances consistent.
       await c.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`ws:${tenantId}`]);
+      const seen = idem && replay<T>(await pgTx.getIdem(c, tenantId, idem.accountId, idem.key), idem);
+      if (seen) return seen.value;
       const data = await loadWith(c, tenantId);
-      const { changes, value } = fn(data);
+      const { changes, value, audit, outbox } = fn(data);
       for (const ch of changes) {
         if (ch.op === 'tenant') await writeTenant(c, ch.rec);
         else if (ch.op === 'account') await writeAccount(c, ch.rec);
         else if (ch.op === 'put') await writeRecord(c, tenantId, ch.col, ch.rec);
         else await c.query(`DELETE FROM ws_records WHERE tenant_id = $1 AND collection = $2 AND id = $3`, [tenantId, ch.col, ch.id]);
       }
+      if (audit) await pgTx.appendAudit(c, tenantId, audit);
+      if (outbox?.length) await pgTx.enqueue(c, tenantId, outbox);
+      if (idem) await pgTx.putIdem(c, tenantId, idem.accountId, idem.key, idem.action, idem.storeResult ? value : null);
       return value;
     });
   }

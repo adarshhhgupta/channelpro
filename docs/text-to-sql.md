@@ -26,7 +26,7 @@ restricted database role. **Status: working scaffold, off by default, API only (
 
 ## Enabling it (manual, one time)
 
-The SQL lives in `database/optional/`, **not** `database/migrations/`, so no migration run applies it.
+The SQL lives in `database/optional/`, **not** `backend/migrations/`, so no migration run applies it.
 
 ```bash
 psql "$DATABASE_URL" -f database/optional/text_to_sql_readonly.sql

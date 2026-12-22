@@ -14,7 +14,9 @@ function getReadonlyPool(): Pool {
   const connectionString = process.env.TEXT_TO_SQL_DATABASE_URL?.trim();
   if (!connectionString) throw new Error('TEXT_TO_SQL_DATABASE_URL is not configured');
   // Deliberately NOT the main DATABASE_URL pool.
-  pool = new Pool({ connectionString, ssl: resolveSslConfig(connectionString), max: 3, idleTimeoutMillis: 30_000 });
+  pool = new Pool({ connectionString, ssl: resolveSslConfig(connectionString), max: 3, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 8000 });
+  // Without a listener, a dropped idle connection would be an uncaught 'error' event and end the process.
+  pool.on('error', () => undefined);
   return pool;
 }
 

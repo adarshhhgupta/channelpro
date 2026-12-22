@@ -70,7 +70,7 @@ export const wsAction = async (req: Request, res: Response) => {
     const name = req.params.name;
     if (!isWsCommand(name)) throw new NotFoundError(`Unknown action ${name}`);
     const acc = req.wsAccount as Account;
-    const result = await runAction(acc, name, req.body);
+    const result = await runAction(acc, name, req.body, undefined, req.get('idempotency-key'));
     // Send the fresh view back so the app updates in one round trip.
     return res.json({ result, view: await stateFor(acc) });
   } catch (err) {

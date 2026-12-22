@@ -1,9 +1,9 @@
 import 'dotenv/config';
 import express from 'express';
-import cors from 'cors';
 import { demoLogin, login } from './controllers/auth.controller';
-import { askDataRateLimiter, loginRateLimiter, requireAuth, requireRole } from './middleware/auth';
-import { askAssistant } from './controllers/assistant.controller';
+import { askDataRateLimiter, clientErrorLimiter, loginRateLimiter, requireAuth, requireRole } from './middleware/auth';
+import { ask, askAssistant } from './controllers/assistant.controller';
+import * as ops from './controllers/ops.controller';
 import { askData } from './controllers/textsql.controller';
 import { mcpHttpHandler } from './mcp/server';
 import {
@@ -44,17 +44,19 @@ import {
 } from './controllers/insights.controller';
 import { booksCommand, booksReport } from './controllers/books.controller';
 import { requireWorkspace, wsAction, wsLogin, wsPinLogin, wsPublicInfo, wsSignup, wsState } from './controllers/workspace.controller';
-import { ensureDemoWorkspace } from './services/workspace.demo';
+import { forecastFor, planDeliveries, riskFor } from './services/smart.service';
 import { ForbiddenError } from './repositories/errors';
-import { closePool } from './lib/pg';
+import { logger } from './lib/logger';
+import { probeStore, runLifecycle, startUp, startup } from './lifecycle';
+import { eventLoopLagMs, installErrorHandler, installSafety, safe } from './middleware/safety';
+import { activeWsStore } from './repositories/workspace.store';
 import { handleRouteError } from './repositories/errors';
 import { activeStore } from './repositories/store';
 
 export const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
-app.use(express.json({ limit: '2mb' }));
+installSafety(app);
 
 // Health Check
 app.get('/', (req, res) => {
@@ -66,25 +68,32 @@ app.get('/', (req, res) => {
   });
 });
 
-app.get('/api/health', async (req, res) => {
-  const health = await activeStore.healthCheck();
-  if (!health.ok) {
-    return res.status(503).json({
-      status: 'unhealthy',
-      service: 'ChannelPro Backend API',
-      store: health.mode,
-      error: health.error,
-      timestamp: new Date().toISOString(),
-    });
-  }
-  return res.json({
-    status: 'healthy',
+/**
+ * Render restarts the service when this fails, so it must not fail because the database blinked:
+ * restarting a working server makes an outage worse. Before the first successful start it does fail,
+ * which makes Render keep the previous version live instead of switching to a broken one.
+ */
+app.get('/api/health', safe(async (_req, res) => {
+  const { ready, error: startError } = startup;
+  const health = ready ? await probeStore() : { ok: false, error: startError || 'starting' };
+  const status = health.ok ? 'healthy' : ready ? 'degraded' : 'starting';
+  return res.status(ready ? 200 : 503).json({
+    status,
     service: 'ChannelPro Backend API',
-    store: health.mode,
+    store: activeStore.mode,
     commit: process.env.RENDER_GIT_COMMIT || null,
+    uptimeSec: Math.round(process.uptime()),
+    memoryMb: Math.round(process.memoryUsage().rss / 1048576),
+    eventLoopLagMs: eventLoopLagMs(),
     timestamp: new Date().toISOString(),
   });
-});
+}));
+
+/** For uptime monitors: fails whenever people could not actually use the app. */
+app.get('/api/ready', safe(async (_req, res) => {
+  const ok = startup.ready && (await probeStore()).ok;
+  return res.status(ok ? 200 : 503).json({ ready: ok });
+}));
 
 // Auth Routes
 app.post('/api/auth/login', loginRateLimiter, login);
@@ -150,11 +159,32 @@ app.post('/api/ws/login', loginRateLimiter, wsLogin);
 app.post('/api/ws/pin-login', loginRateLimiter, wsPinLogin);
 app.get('/api/ws/state', requireWorkspace, wsState);
 app.post('/api/ws/actions/:name', requireWorkspace, wsAction);
-app.post('/api/ws/assistant/ask', requireWorkspace, askAssistant);
-app.post('/api/ws/ask-data', requireWorkspace, askDataRateLimiter, askData);
+app.post('/api/ws/assistant/ask', requireWorkspace, askDataRateLimiter, safe(askAssistant));
+app.post('/api/ws/ask', requireWorkspace, askDataRateLimiter, safe(ask));
+
+// Smart tools for the owner (heavy work runs on a worker thread)
+app.get('/api/ws/insights/forecast', requireWorkspace, ops.ownerRoute(async (_req, acc) => forecastFor(await activeWsStore.load(acc.tenantId), new Date().toISOString())));
+app.get('/api/ws/insights/risk', requireWorkspace, ops.ownerRoute(async (_req, acc) => riskFor(await activeWsStore.load(acc.tenantId), new Date().toISOString())));
+app.post('/api/ws/routes/plan', requireWorkspace, ops.ownerRoute(async (req, acc) => planDeliveries(await activeWsStore.load(acc.tenantId), req.body || {})));
+
+// Audit trail
+app.get('/api/ws/audit', requireWorkspace, ops.getAudit);
+app.get('/api/ws/audit/verify', requireWorkspace, ops.verifyAudit);
+
+// Connected services, online payments and WhatsApp orders
+app.get('/api/ws/integrations', requireWorkspace, ops.getIntegrations);
+app.put('/api/ws/integrations/:provider', requireWorkspace, ops.putIntegration);
+app.delete('/api/ws/integrations/:provider', requireWorkspace, ops.deleteIntegration);
+app.post('/api/ws/payments/link', requireWorkspace, ops.createPaymentLink);
+app.post('/api/ws/messages/parse', requireWorkspace, ops.parseMessage);
+app.post('/api/webhooks/razorpay/:tenantId', safe(ops.razorpayWebhook));
+app.get('/api/webhooks/whatsapp/:tenantId', safe(ops.whatsappVerify));
+app.post('/api/webhooks/whatsapp/:tenantId', safe(ops.whatsappWebhook));
+app.post('/api/client-errors', clientErrorLimiter, ops.clientError);
+app.post('/api/ws/ask-data', requireWorkspace, askDataRateLimiter, safe(askData));
 
 // MCP endpoint (read-only live-data tools for the assistant). Workspace-token auth, owner only.
-app.post('/mcp', requireWorkspace, mcpHttpHandler);
+app.post('/mcp', requireWorkspace, safe(mcpHttpHandler));
 app.all('/mcp', (_req, res) => res.status(405).json({ error: 'Use POST' }));
 
 // Manufacturer Facing Routes
@@ -199,24 +229,14 @@ app.post('/api/manufacturer/update-status', requireAuth, requireRole('manufactur
   }
 });
 
+installErrorHandler(app);
+
 if (require.main === module) {
-  ensureDemoWorkspace().catch((err) => console.error('[ws] Could not create the demo workspace:', err instanceof Error ? err.message : err));
-  const server = app.listen(PORT, () => {
-    console.log(
-      `[store] Active store: ${activeStore.mode}` +
-        (activeStore.mode === 'memory' ? ' (DATABASE_URL not set)' : '')
-    );
-    console.log(`ChannelPro Backend API listening on port ${PORT}`);
-  });
-
-  const shutdown = async (signal: string) => {
-    console.log(`[server] Received ${signal}, shutting down gracefully...`);
-    server.close(async () => {
-      await closePool().catch((err) => console.error('[pg] Error closing pool:', err));
-      process.exit(0);
-    });
-  };
-
-  process.on('SIGTERM', () => void shutdown('SIGTERM'));
-  process.on('SIGINT', () => void shutdown('SIGINT'));
+  const server = app.listen(PORT, () => logger.info({ port: PORT, store: activeStore.mode }, 'ChannelPro backend listening'));
+  // Longer than Render's proxy keeps connections, so we never close one it is about to reuse.
+  server.keepAliveTimeout = 120_000;
+  server.headersTimeout = 125_000;
+  server.requestTimeout = 90_000;
+  void startUp();
+  runLifecycle(server);
 }
