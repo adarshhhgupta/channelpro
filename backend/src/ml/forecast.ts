@@ -238,7 +238,8 @@ export function forecastDemand(input: ForecastInput): ForecastReport {
     }
     return by;
   };
-  const names = [...CLASSICAL.map(([n]) => n), ...(liveModel && testModel ? [BOOSTED, BLEND] : [])];
+  // "Same as last week" competes too: sometimes nothing beats it, and then it should be used.
+  const names = [...CLASSICAL.map(([n]) => n), 'Naive', ...(liveModel && testModel ? [BOOSTED, BLEND] : [])];
 
   const trialsOf = new Map<string, Trial[]>();
   const modelOf = new Map<string, string>();
@@ -288,7 +289,7 @@ export function forecastDemand(input: ForecastInput): ForecastReport {
     let label: string;
     if (model) {
       forecast = run(s, liveModel, firstWeek + MAX_WEEKS).get(model) as number[];
-      label = model;
+      label = model === 'Naive' ? 'Same as last week' : model;
     } else if (s.length) {
       forecast = flat(sum(s) / s.length);
       label = 'Average so far';

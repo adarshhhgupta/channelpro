@@ -5,7 +5,7 @@ import { AuditEntry, AuditInput, chain } from './audit';
 type Runner = Pick<PoolClient, 'query'>;
 
 export interface OutboxInput {
-  /** Unique: enqueuing the same id twice is a no-op. */
+  /** Unique within the workspace: enqueuing the same id twice is a no-op. */
   id: string;
   topic: string;
   payload: Record<string, unknown>;
@@ -44,7 +44,7 @@ export const pgTx = {
   },
   async enqueue(c: Runner, tenantId: string, jobs: OutboxInput[]): Promise<void> {
     for (const j of jobs) {
-      await c.query(`INSERT INTO ws_outbox (id, tenant_id, topic, payload) VALUES ($1,$2,$3,$4::jsonb) ON CONFLICT (id) DO NOTHING`, [j.id, tenantId, j.topic, JSON.stringify(j.payload)]);
+      await c.query(`INSERT INTO ws_outbox (id, tenant_id, topic, payload) VALUES ($1,$2,$3,$4::jsonb) ON CONFLICT (id) DO NOTHING`, [`${tenantId}:${j.id}`, tenantId, j.topic, JSON.stringify(j.payload)]);
     }
   },
   async getIdem(c: Runner, tenantId: string, accountId: string, key: string): Promise<IdemHit | null> {
@@ -87,7 +87,10 @@ export class MemoryOpsStore implements OpsStore {
     this.audit.set(tenantId, list);
   }
   enqueue(tenantId: string, jobs: OutboxInput[]) {
-    for (const j of jobs) if (!this.jobs.has(j.id)) this.jobs.set(j.id, { ...j, tenantId, attempts: 0, status: 'pending', dueAt: Date.now() });
+    for (const j of jobs) {
+      const id = `${tenantId}:${j.id}`;
+      if (!this.jobs.has(id)) this.jobs.set(id, { ...j, id, tenantId, attempts: 0, status: 'pending', dueAt: Date.now() });
+    }
   }
   async listAudit(tenantId: string, o: { before?: number; limit: number; ascending?: boolean; after?: number }) {
     const l = (this.audit.get(tenantId) || []).filter((e) => (o.before === undefined || e.seq < o.before) && (o.after === undefined || e.seq > o.after));

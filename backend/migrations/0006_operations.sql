@@ -25,7 +25,7 @@ CREATE TRIGGER ws_audit_no_change BEFORE UPDATE OR DELETE ON ws_audit
 
 -- Transactional outbox: messages are saved in the same transaction as the change that caused them.
 CREATE TABLE IF NOT EXISTS ws_outbox (
-    id VARCHAR(80) PRIMARY KEY,
+    id VARCHAR(160) PRIMARY KEY,
     tenant_id VARCHAR(64) NOT NULL,
     topic VARCHAR(40) NOT NULL,
     payload JSONB NOT NULL,

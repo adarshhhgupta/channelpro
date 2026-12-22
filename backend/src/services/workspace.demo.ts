@@ -221,9 +221,9 @@ function withPastTrade(data: WsData, t: PastTrade): WsData {
       const ago = 2 + (WEEKS - 1 - w) * 7 + si;
       const items = t.products.flatMap(([productId, weekly, growth], pi) => {
         // Small, slow items are bought only some weeks.
-        if (rand() > (weekly < 12 ? 0.35 : 0.8)) return [];
+        if (rand() > (weekly < 12 ? 0.35 : 0.92)) return [];
         const season = 1 + 0.18 * Math.sin((2 * Math.PI * (w + pi * 3)) / 13);
-        const qty = Math.max(1, Math.round((weekly / 4) * size * (1 + (growth * w) / WEEKS) * season * (0.8 + rand() * 0.4)));
+        const qty = Math.max(1, Math.round((weekly / 4) * size * (1 + (growth * w) / WEEKS) * season * (0.85 + rand() * 0.3) * (ago < 30 ? 0.55 : 1)));
         const p = data.products.find((x) => x.id === productId)!;
         return [{ productId, qty, price: p.sellingPrice, cost: p.costPrice }];
       });
