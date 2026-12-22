@@ -15,10 +15,11 @@ gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 3 --symmetric
 # Restore from the encrypted file, so the passphrase and the file are both tested.
 gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 --decrypt --output "$work/check.dump" "$OUT" 3<<<"$PASSPHRASE"
 psql "$RESTORE_URL" -qv ON_ERROR_STOP=1 -c 'CREATE SCHEMA IF NOT EXISTS extensions'
+# (transaction_timeout is written by newer tools and unknown to Postgres 16 and older.)
 # Supabase may keep the vector type in either schema; use the one the backup expects.
 if pg_restore --schema-only -f - "$work/check.dump" | grep -q 'extensions\.vector'; then s=extensions; else s=public; fi
 psql "$RESTORE_URL" -qv ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector SCHEMA $s"
-pg_restore --no-owner --no-privileges -f - "$work/check.dump" | sed '/^CREATE SCHEMA public;$/d' | psql "$RESTORE_URL" -qv ON_ERROR_STOP=1 -o /dev/null
+pg_restore --no-owner --no-privileges -f - "$work/check.dump" | sed '/^CREATE SCHEMA public;$/d; /^SET transaction_timeout/d' | psql "$RESTORE_URL" -qv ON_ERROR_STOP=1 -o /dev/null
 
 tables="$(psql "$RESTORE_URL" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")"
 rows="$(psql "$RESTORE_URL" -Atc "SELECT (SELECT count(*) FROM users) + (SELECT count(*) FROM products)")"
