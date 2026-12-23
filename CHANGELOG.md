@@ -2,6 +2,14 @@
 
 ## 24 December 2026
 
+### New look: ledger paper and rubber stamps
+- **Run one order yourself**, at the top of the homepage: order stock from the manufacturer, approve the shop's order, deliver it, collect the money and bank it. The vehicles move, a stamp lands at each step, and the stock and money figures follow the app's own rules. A second order shows a shop over its credit limit.
+- **The road in 3D**: scrolling flies over a ledger page while the manufacturer, godown, retail shop and bank rise out of it, and the goods and the money travel between them. Drawn without a 3D library, so it adds about 5 KB.
+- **See the same order as each person**: pick one of the eight logins, and what that person may not see is inked out. A test compares this with what the server really sends. One button then opens the demo as that person.
+- **Stamps inside the app** when an order is approved, sent or delivered, a payment is received or banked, a purchase order moves on, or somebody checks in.
+- A demo login now stays in its own tab, so looking around never signs anybody out of their own workspace.
+- Works on small phones, in dark mode, with a keyboard, and with animations turned off. The homepage is 82 KB, and scrolling no longer re-renders the page.
+
 ### Faster
 - **Saving takes about half a second of server time instead of 4 to 17 seconds.** The server and database are far apart, and each save made up to 47 trips between them; now it makes 2.
 - **The server starts in about 3 seconds of its own time instead of 15**, and the homepage wakes it as soon as it opens.

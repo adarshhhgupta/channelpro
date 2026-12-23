@@ -56,36 +56,47 @@ export const Reveal: React.FC<{
   );
 };
 
-/** Thin gold reading-progress bar plus a "scrolled" flag for the nav. */
-export function useScrollProgress(): { progress: number; scrolled: boolean } {
-  const [progress, setProgress] = useState(0);
-  const [scrolled, setScrolled] = useState(false);
+/** Runs once per frame at most while the page scrolls or changes size, and once at the start. */
+function useOnScroll(update: () => void) {
+  const latest = useRef(update);
+  latest.current = update;
   useEffect(() => {
     let raf = 0;
-    const update = () => {
+    const run = () => {
       raf = 0;
-      const doc = document.documentElement;
-      const max = doc.scrollHeight - window.innerHeight;
-      setProgress(max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0);
-      setScrolled(window.scrollY > 8);
+      latest.current();
     };
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(update);
+    const later = () => {
+      if (!raf) raf = requestAnimationFrame(run);
     };
-    update();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
+    run();
+    window.addEventListener('scroll', later, { passive: true });
+    window.addEventListener('resize', later);
     return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-      if (raf) cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', later);
+      window.removeEventListener('resize', later);
+      cancelAnimationFrame(raf);
     };
   }, []);
-  return { progress, scrolled };
 }
 
-export const ScrollProgressBar: React.FC<{ progress: number }> = ({ progress }) => (
-  <div className="scroll-progress" aria-hidden="true">
-    <div className="scroll-progress-fill" style={{ transform: `scaleX(${progress})` }} />
-  </div>
-);
+/** True once the page has moved a little, so the navigation can stand out from it. */
+export function useScrolled(): boolean {
+  const [scrolled, setScrolled] = useState(false);
+  useOnScroll(() => setScrolled(window.scrollY > 8));
+  return scrolled;
+}
+
+/** Thin gold reading-progress bar. It moves by itself: scrolling must not re-render the page. */
+export const ScrollProgressBar: React.FC = () => {
+  const fill = useRef<HTMLDivElement>(null);
+  useOnScroll(() => {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    if (fill.current) fill.current.style.transform = `scaleX(${max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0})`;
+  });
+  return (
+    <div className="scroll-progress" aria-hidden="true">
+      <div ref={fill} className="scroll-progress-fill" style={{ transform: 'scaleX(0)' }} />
+    </div>
+  );
+};

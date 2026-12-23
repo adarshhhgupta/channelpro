@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { LandingPage } from './components/LandingPage';
 import type { Role } from './DistributorApp';
+import type { DemoRole } from './components/WhoSeesWhat';
 import { wakeServer } from './lib/wake';
 import { session } from './workspace/api';
 import type { PlanId } from './workspace/engine';
@@ -21,7 +22,7 @@ const Opening = (
 export const App: React.FC = () => {
   const [role, setRole] = useState<Role>('landing');
   // A subscriber's own workspace (sign-up / log-in), separate from the live demo below.
-  const [workspace, setWorkspace] = useState<{ start: 'signup' | 'login' | 'demo'; plan?: PlanId } | null>(() =>
+  const [workspace, setWorkspace] = useState<{ start: 'signup' | 'login' | 'demo'; plan?: PlanId; as?: DemoRole } | null>(() =>
     // Coming back from the payment page: go straight to the shop's bills.
     new URLSearchParams(window.location.search).has('paid') && session.get() ? { start: 'login' } : null
   );
@@ -39,6 +40,7 @@ export const App: React.FC = () => {
         <WorkspaceApp
           start={workspace.start}
           plan={workspace.plan}
+          demoAs={workspace.as}
           onExit={() => setWorkspace(null)}
           onOpenFullApp={() => { setWorkspace(null); setRole('distributor'); }}
         />
@@ -52,7 +54,7 @@ export const App: React.FC = () => {
         onEnterApp={(r) => setRole((r as Role) || 'distributor')}
         onStartTrial={(plan) => setWorkspace({ start: 'signup', plan })}
         onLogin={() => setWorkspace({ start: 'login' })}
-        onTryDemo={() => setWorkspace({ start: 'demo' })}
+        onTryDemo={(as) => setWorkspace({ start: 'demo', as })}
         hasSession={Boolean(session.get())}
       />
     );

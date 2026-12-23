@@ -1,42 +1,20 @@
-import React, { useEffect, useState } from 'react';
-import {
-  ArrowRight, Banknote, Boxes, Check, ChevronDown, ClipboardList, Factory, HardHat, Landmark, Menu, Minus, ShoppingBag, Store, Truck, UserCog, X,
-} from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowRight, Boxes, Check, ChevronDown, ClipboardList, Landmark, Menu, Minus, UserCog, X } from 'lucide-react';
+import { Journey } from './Journey';
 import { ThemeToggle } from './ThemeToggle';
-import { TiltCard } from './TiltCard';
-import { SupplyNetwork3D } from './SupplyNetwork3D';
-import { Reveal, ScrollProgressBar, useScrollProgress } from './ScrollEffects';
+import { OrderRun } from './OrderRun';
+import { Reveal, ScrollProgressBar, useScrolled } from './ScrollEffects';
+import { WhoSeesWhat, type DemoRole } from './WhoSeesWhat';
 import { PLANS, PlanId, TRIAL_DAYS } from '../workspace/engine';
 
 interface Props {
   onEnterApp: (role?: string) => void;
   onStartTrial: (plan?: PlanId) => void;
   onLogin: () => void;
-  onTryDemo: () => void;
+  /** Opens the demo, straight in as one person when a role is given. */
+  onTryDemo: (as?: DemoRole) => void;
   hasSession?: boolean;
 }
-
-const sampleRows = [
-  { id: 'ORD-2214', name: 'Sri Krishna Stores', amt: '₹12,400', status: 'cleared', label: 'DELIVERED' },
-  { id: 'RCP-0412', name: 'Raghav Agencies', amt: '₹8,000', status: 'cleared', label: 'COLLECTED' },
-  { id: 'ORD-2216', name: 'New Milan Traders', amt: '₹21,000', status: 'blocked', label: 'OVER LIMIT' },
-  { id: 'ATT-0907', name: 'Ravi · delivery agent', amt: '9:02 am', status: 'held', label: 'CHECKED IN' },
-  { id: 'ORD-2217', name: 'Venkatesh Enterprises', amt: '₹34,600', status: 'cleared', label: 'APPROVED' },
-  { id: 'PO-0118', name: 'Godrej Consumer', amt: '₹22,080', status: 'held', label: 'DISPATCHED' },
-  { id: 'RPT-0907', name: 'Imran · day report', amt: '₹26,500', status: 'cleared', label: 'SENT' },
-  { id: 'DEP-0411', name: 'SBI deposit · Suresh', amt: '₹41,200', status: 'cleared', label: 'IN BANK' },
-];
-
-const ROLES = [
-  { icon: <UserCog size={18} />, who: 'Owner', sees: 'Everything: orders, stock, every rupee, profit, staff attendance and their reports.', only: 'Only the owner sees prices, costs and profit.' },
-  { icon: <HardHat size={18} />, who: 'Godown labour', sees: 'Tasks for the day, stock in and count corrections, goods arriving from manufacturers.' },
-  { icon: <Truck size={18} />, who: 'Delivery agent', sees: 'Today’s deliveries with address, map and call buttons; marks delivered and records payment on the spot.' },
-  { icon: <ShoppingBag size={18} />, who: 'Salesperson', sees: 'Books orders for shops (no prices shown), adds new shops on the route.' },
-  { icon: <Banknote size={18} />, who: 'Collection agent', sees: 'Shops that owe money and how much; records cash, UPI and cheques with receipts.' },
-  { icon: <Landmark size={18} />, who: 'Banking', sees: 'Cash and cheques still with staff; records each bank deposit with the slip number.' },
-  { icon: <Store size={18} />, who: 'Retail shops', sees: 'Order from your catalogue, track delivery, see bills and payments.' },
-  { icon: <Factory size={18} />, who: 'Manufacturers', sees: 'Your purchase orders to accept and dispatch, and stock of their products with you.' },
-];
 
 const COMPARE: [string, string, string][] = [
   ['Taking orders', 'Phone calls and WhatsApp messages, copied into a notebook', 'Shops and salespeople book orders; you approve in one tap'],
@@ -76,23 +54,9 @@ const FAQ = [
 const rupee = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN')}`;
 
 export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin, onTryDemo, hasSession }) => {
-  const { progress, scrolled } = useScrollProgress();
-  const [visibleRows, setVisibleRows] = useState(sampleRows.slice(0, 6));
-  const [index, setIndex] = useState(6);
+  const scrolled = useScrolled();
   const [menu, setMenu] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const nextRow = sampleRows[index % sampleRows.length];
-      setVisibleRows((prev) => {
-        const updated = [...prev, { ...nextRow, id: `${nextRow.id.split('-')[0]}-${2222 + Math.floor(Math.random() * 50)}` }];
-        return updated.length > 8 ? updated.slice(1) : updated;
-      });
-      setIndex((prev) => prev + 1);
-    }, 2400);
-    return () => clearInterval(timer);
-  }, [index]);
 
   const links = [
     ['#how', 'How it works'],
@@ -103,7 +67,7 @@ export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin
   ];
 
   return (
-    <div className="min-h-screen text-[var(--ink)] overflow-x-hidden">
+    <div className="min-h-screen text-[var(--ink)] overflow-x-clip">
       <nav className={`landing-nav ${scrolled ? 'is-scrolled' : ''} fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-4 sm:px-10 py-3.5 sm:py-4 bg-[rgba(250,250,247,0.86)] backdrop-blur-md border-b border-[var(--line)]`}>
         <div className="flex items-center gap-2">
           <div className="w-6 h-6 border-[1.5px] border-[var(--ink)] flex items-center justify-center mono text-[11px] font-medium">C</div>
@@ -129,7 +93,7 @@ export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin
             {menu ? <X size={18} /> : <Menu size={18} />}
           </button>
         </div>
-        <ScrollProgressBar progress={progress} />
+        <ScrollProgressBar />
         {menu && (
           <div className="lg:hidden absolute top-full left-0 right-0 bg-[var(--panel)] border-b border-[var(--line)] shadow-lg flex flex-col p-3">
             {links.map(([href, label]) => (
@@ -142,8 +106,8 @@ export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin
       </nav>
 
       {/* Hero */}
-      <section className="max-w-[1180px] mx-auto px-4 sm:px-8 pt-24 sm:pt-36 pb-12 sm:pb-20 grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-8 sm:gap-14 items-center">
-        <Reveal>
+      <section className="max-w-[1180px] mx-auto px-4 sm:px-8 pt-24 sm:pt-32 pb-12 sm:pb-20 grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-x-14 gap-y-8 lg:gap-y-7">
+        <Reveal className="lg:self-end">
           <div className="mono text-[11px] tracking-wider uppercase text-[var(--slate)] mb-3 sm:mb-4">For FMCG, pharma and food distributors</div>
           <h1 className="display font-semibold text-3xl sm:text-5xl lg:text-[56px] leading-[1.08] tracking-tight m-0">
             Run your whole distribution business from your phone.
@@ -155,12 +119,17 @@ export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin
             <button onClick={() => onStartTrial()} className="px-6 py-3 bg-[var(--ink)] text-[var(--paper)] rounded-md text-[14px] font-medium inline-flex items-center justify-center gap-2 hover:opacity-90">
               Start {TRIAL_DAYS}-day free trial <ArrowRight size={16} />
             </button>
-            <button onClick={onTryDemo} className="px-6 py-3 border border-[var(--line-strong)] rounded-md text-[14px] font-medium hover:bg-[var(--panel-2)]">
+            <button onClick={() => onTryDemo()} className="px-6 py-3 border border-[var(--line-strong)] rounded-md text-[14px] font-medium hover:bg-[var(--panel-2)]">
               Try the demo workspace
             </button>
           </div>
           <p className="mt-3 text-[12.5px] text-[var(--ink-faint)]">No card needed · set up in an afternoon · cancel any time</p>
-          <div className="mt-6 sm:mt-7 pt-5 border-t border-[var(--line)]">
+        </Reveal>
+        <Reveal delay={140} className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center">
+          <OrderRun onTryDemo={() => onTryDemo()} />
+        </Reveal>
+        <Reveal delay={60} className="lg:self-start">
+          <div className="pt-5 border-t border-[var(--line)]">
             <div className="mono text-[10.5px] tracking-wider uppercase text-[var(--slate)] mb-2.5">Open the full live demo as</div>
             <div className="flex flex-wrap gap-2">
               {([
@@ -177,25 +146,9 @@ export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin
             <p className="mt-2 text-[12px] text-[var(--ink-faint)]">Every tool: forecast, auto-reorder, WhatsApp orders, clearance, receivables and Tally-style books.</p>
           </div>
         </Reveal>
-        <Reveal delay={140}>
-          <TiltCard max={4} className="bg-[var(--panel)] border border-[var(--line)] rounded-lg shadow-xl overflow-hidden w-full">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--line)] bg-[var(--panel-2)]">
-              <span className="mono text-[11.5px] text-[var(--ink-soft)]">today · live activity</span>
-              <span className="flex items-center gap-1.5 text-[11px] text-[var(--green)]"><span className="w-1.5 h-1.5 rounded-full bg-[var(--green)] animate-pulse" /> live</span>
-            </div>
-            <div className="h-[280px] overflow-hidden">
-              {visibleRows.map((r, idx) => (
-                <div key={`${r.id}-${idx}`} className="flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2.5 border-b border-[var(--line)] text-[12px] sm:text-[12.5px] animate-row-in">
-                  <span className="mono text-[var(--ink-faint)] w-[64px] shrink-0 text-[11px]">{r.id}</span>
-                  <span className="flex-1 font-medium truncate text-xs sm:text-sm">{r.name}</span>
-                  <span className="mono text-[var(--ink-soft)] w-[64px] text-right text-[11px] sm:text-xs">{r.amt}</span>
-                  <span className={`mono text-[9.5px] sm:text-[10.5px] px-1.5 py-0.5 rounded-sm w-[88px] text-center shrink-0 badge ${r.status === 'cleared' ? 'good' : r.status === 'held' ? 'warn' : 'bad'}`}>{r.label}</span>
-                </div>
-              ))}
-            </div>
-          </TiltCard>
-        </Reveal>
       </section>
+
+      <Journey onOpenDemo={() => onEnterApp('distributor')} />
 
       {/* How it works */}
       <section id="how" className="border-t border-[var(--line)] bg-[var(--panel)]">
@@ -226,47 +179,16 @@ export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin
         </div>
       </section>
 
-      {/* 3D network */}
-      <section className="border-t border-[var(--line)]" id="product">
-        <div className="max-w-[1180px] mx-auto px-4 sm:px-8 py-12 sm:py-16 grid grid-cols-1 lg:grid-cols-[1.25fr_0.75fr] gap-8 lg:gap-12 items-center">
-          <Reveal>
-            <div className="relative h-[320px] sm:h-[400px] rounded-lg border border-[var(--line)] bg-[var(--panel)] overflow-hidden">
-              <SupplyNetwork3D />
-              <div className="absolute left-3 bottom-3 mono text-[10px] text-[var(--ink-faint)] pointer-events-none">drag to rotate · hover a node</div>
-            </div>
-          </Reveal>
-          <Reveal delay={120}>
-            <div className="mono text-[11px] tracking-wider uppercase text-[var(--slate)] mb-3">The channel, one record</div>
-            <h2 className="display text-xl sm:text-3xl font-semibold m-0 leading-snug">You sit in the middle. ChannelPro keeps both sides in step.</h2>
-            <p className="mt-3 text-sm text-[var(--ink-soft)] leading-relaxed">
-              Stock arrives from manufacturers, leaves for shops only when credit terms allow it, and the money comes back on the same record.
-            </p>
-            <button onClick={() => onEnterApp('distributor')} className="mt-5 inline-flex items-center gap-1.5 text-[13.5px] font-medium underline underline-offset-4">
-              Explore the full live demo <ArrowRight size={14} />
-            </button>
-          </Reveal>
-        </div>
-      </section>
-
       {/* Roles */}
       <section id="roles" className="border-t border-[var(--line)] bg-[var(--panel)]">
         <div className="max-w-[1180px] mx-auto px-4 sm:px-8 py-14 sm:py-20">
           <Reveal className="max-w-[620px] mb-10">
             <div className="mono text-[11px] tracking-wider uppercase text-[var(--slate)] mb-3">Built for everyone in your business</div>
-            <h2 className="display text-2xl sm:text-3xl font-semibold m-0 leading-snug">Each person sees their own work. Only you see the money.</h2>
+            <h2 className="display text-2xl sm:text-3xl font-semibold m-0 leading-snug">Each person sees their own work. Only you see cost and profit.</h2>
           </Reveal>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {ROLES.map((r, i) => (
-              <Reveal key={r.who} delay={(i % 4) * 60}>
-                <div className="h-full rounded-lg border border-[var(--line)] p-5 bg-[var(--paper)]">
-                  <div className="w-9 h-9 rounded-lg bg-[var(--slate-soft)] text-[var(--slate)] flex items-center justify-center mb-3">{r.icon}</div>
-                  <div className="font-semibold text-[15px]">{r.who}</div>
-                  <p className="text-[13px] text-[var(--ink-soft)] mt-1 leading-relaxed">{r.sees}</p>
-                  {r.only && <p className="text-[12px] text-[var(--accent)] mt-2 font-medium">{r.only}</p>}
-                </div>
-              </Reveal>
-            ))}
-          </div>
+          <Reveal>
+            <WhoSeesWhat onOpenAs={onTryDemo} />
+          </Reveal>
         </div>
       </section>
 
