@@ -17,7 +17,8 @@ describe.skipIf(!hasPg)('text-to-SQL restricted role (PostgreSQL)', () => {
 
   beforeAll(async () => {
     await (await import('../db/migrate')).runMigrations();
-    const { ensureDemoWorkspace, DEMO } = await import('../services/workspace.demo');
+    const { ensureDemoWorkspace } = await import('../services/workspace.demo');
+    const { DEMO } = await import('../engines/workspace.engine');
     await ensureDemoWorkspace();
     const request = (await import('supertest')).default;
     const app = (await import('../server')).app;

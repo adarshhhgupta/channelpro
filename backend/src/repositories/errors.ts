@@ -59,5 +59,5 @@ export function handleRouteError(res: Response, err: unknown): Response {
 const TRANSIENT_CODES = new Set(['57P01', '57P02', '57P03', '53300', '55P03', '57014', '40001', '40P01', '08000', '08003', '08006', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ENOTFOUND', 'EAI_AGAIN']);
 export function isTransientDbError(err: unknown): boolean {
   const e = err as { code?: string; message?: string };
-  return Boolean(e?.code && TRANSIENT_CODES.has(e.code)) || /timeout exceeded when trying to connect|Connection terminated/i.test(e?.message || '');
+  return Boolean(e?.code && TRANSIENT_CODES.has(e.code)) || /timeout exceeded when trying to connect|Connection terminated|Query read timeout/i.test(e?.message || '');
 }

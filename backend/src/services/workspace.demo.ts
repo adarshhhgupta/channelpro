@@ -3,6 +3,7 @@ import {
   Account,
   addDays,
   applyWsChanges,
+  DEMO,
   emptyWsData,
   istDate,
   runWsCommand,
@@ -13,26 +14,8 @@ import {
 import { rng } from '../ml/math';
 import { activeWsStore, WsStore } from '../repositories/workspace.store';
 
-/**
- * A public demo workspace so anyone can try every role without signing up.
- * DEMO ONLY: these credentials are published on the login screen.
- */
-export const DEMO = {
-  code: 'DEMO-2026',
-  ownerEmail: 'owner@demo.channelpro.in',
-  ownerPassword: 'DemoOwner2026',
-  pin: '123456',
-  logins: [
-    { role: 'owner', label: 'Owner (Shree Ganesh Distributors)', phone: '' },
-    { role: 'delivery', label: 'Delivery agent · Ravi', phone: '9876500001' },
-    { role: 'collection', label: 'Collection agent · Imran', phone: '9876500002' },
-    { role: 'sales', label: 'Salesperson · Priya', phone: '9876500003' },
-    { role: 'banking', label: 'Banking · Suresh', phone: '9876500004' },
-    { role: 'labour', label: 'Godown labour · Manju', phone: '9876500005' },
-    { role: 'retailer', label: 'Retailer · Sri Krishna Stores', phone: '9876500011' },
-    { role: 'manufacturer', label: 'Manufacturer · Godrej Consumer', phone: '9876500021' },
-  ],
-};
+/** The demo company is always this many days old, so its creation date tells which day it was made for. */
+const DEMO_AGE = 200;
 
 let seq = 0;
 const id = (p: string) => `${p}_demo${String(++seq).padStart(4, '0')}`;
@@ -42,7 +25,13 @@ export function buildDemoWorkspace(nowIso: string): WsData {
   seq = 0;
   const pinHash = bcrypt.hashSync(DEMO.pin, 8);
   const today = istDate(nowIso);
-  const at = (daysAgo: number, hour = 11) => new Date(Date.parse(`${addDays(today, -daysAgo)}T${String(hour - 5).padStart(2, '0')}:30:00Z`)).toISOString();
+  const now = Date.parse(nowIso);
+  const midnight = Date.parse(`${today}T00:00:00+05:30`);
+  const at = (daysAgo: number, hour = 11) => {
+    const t = Date.parse(`${addDays(today, -daysAgo)}T${String(hour - 5).padStart(2, '0')}:30:00Z`);
+    // Nothing may happen later than now, so early in the day this morning's events move to just before now, in the same order.
+    return new Date(t <= now ? t : Math.max(midnight + hour * 1000, now - (24 - hour) * 60_000)).toISOString();
+  };
   const tenant: Tenant = {
     id: 'tnt_demo',
     code: DEMO.code,
@@ -56,7 +45,7 @@ export function buildDemoWorkspace(nowIso: string): WsData {
     status: 'trial',
     trialEndsAt: addDays(today, 3650),
     isDemo: false, // switched on after seeding; seeding itself uses commands the demo locks
-    createdAt: at(200),
+    createdAt: at(DEMO_AGE),
   };
   const owner: Account = {
     id: 'acc_demo_owner',
@@ -69,7 +58,7 @@ export function buildDemoWorkspace(nowIso: string): WsData {
     staffCategory: null,
     refId: null,
     active: true,
-    createdAt: at(200),
+    createdAt: at(DEMO_AGE),
   };
   let data = emptyWsData(tenant, owner);
 
@@ -164,6 +153,14 @@ export function buildDemoWorkspace(nowIso: string): WsData {
   run(ravi, 'markDelivered', { id: mid }, at(5, 14));
   run(imran, 'recordPayment', { retailerId: venkatesh, amount: 500000, mode: 'upi', reference: 'UPI 6128830042' }, at(2));
 
+  // This morning: an order approved, delivered and paid for, so the first screen has a sale on it.
+  const early = run(priya, 'createOrder', { retailerId: venkatesh, items: [{ productId: soap, qty: 90 }, { productId: honey, qty: 24 }] }, at(1, 10)).id;
+  run(ravi, 'checkIn', {}, at(0, 8));
+  run(O, 'approveOrder', { id: early, override: true }, at(0, 8));
+  run(O, 'assignDelivery', { id: early, staffId: ravi }, at(0, 8));
+  run(ravi, 'markDelivered', { id: early }, at(0, 10));
+  run(ravi, 'recordPayment', { retailerId: venkatesh, amount: 1200000, mode: 'upi', reference: 'UPI 6129004417' }, at(0, 10));
+
   const recent = run(priya, 'createOrder', { retailerId: krishna, items: [{ productId: soap, qty: 60 }, { productId: honey, qty: 12 }] }, at(1)).id;
   run(O, 'approveOrder', { id: recent }, at(1));
   run(O, 'assignDelivery', { id: recent, staffId: ravi }, at(0, 9));
@@ -187,7 +184,6 @@ export function buildDemoWorkspace(nowIso: string): WsData {
   run(O, 'assignTask', { staffId: suresh, title: "Deposit yesterday's cash at SBI Gandhinagar" }, at(0, 8));
   run(O, 'assignTask', { staffId: priya, title: 'Visit Jayanagar shops for the Chyawanprash scheme', details: 'Book at least 3 orders' }, at(0, 8));
 
-  run(ravi, 'checkIn', {}, at(0, 9));
   run(imran, 'checkIn', {}, at(0, 9));
   run(manju, 'checkIn', {}, at(0, 8));
   run(O, 'addExpense', { category: 'Godown rent', amount: 1200000, date: addDays(today, -15), note: 'Peenya godown' }, at(0, 8));
@@ -238,7 +234,9 @@ function withPastTrade(data: WsData, t: PastTrade): WsData {
       const date = addDays(t.today, -ago);
       const dueDate = addDays(date, shop.creditDays);
       const late = rand() < lateness;
-      const paidOn = [addDays(dueDate, late ? 5 + Math.floor(rand() * 15) : -Math.floor(rand() * Math.min(3, shop.creditDays + 1))), addDays(t.today, -1)].sort()[0];
+      const planned = addDays(dueDate, late ? 5 + Math.floor(rand() * 15) : -Math.floor(rand() * Math.min(3, shop.creditDays + 1)));
+      // Bills not due yet were paid early, on different days of the past week.
+      const paidOn = planned < t.today ? planned : addDays(t.today, -Math.min(ago - 1, 1 + (n % 7)));
       const paidAt = `${paidOn}T10:30:00.000Z`;
       orders.push({ id: oid, number: no('ORD', n), retailerId, items, total, status: 'delivered', createdBy: t.seller, createdByName: 'Priya Hegde', createdAt: t.at(ago), approvedAt: t.at(ago, 12), warehouseId: t.warehouse, deliveryStaffId: t.driver, deliveredAt: t.at(ago - 1), invoiceId: iid, note: '' });
       invoices.push({ id: iid, number: no('INV', n), orderId: oid, retailerId, amount: total, date, dueDate });
@@ -248,8 +246,10 @@ function withPastTrade(data: WsData, t: PastTrade): WsData {
   return { ...data, orders, invoices, payments };
 }
 
-export async function ensureDemoWorkspace(store: WsStore = activeWsStore): Promise<void> {
+/** Makes the demo, and once a day makes it again: otherwise "today" slowly empties and visitors' entries pile up. */
+export async function ensureDemoWorkspace(store: WsStore = activeWsStore, nowIso = new Date().toISOString()): Promise<void> {
   if (process.env.WS_DEMO === 'false') return;
-  if (await store.findTenantByCode(DEMO.code)) return;
-  await store.createWorkspace(buildDemoWorkspace(new Date().toISOString()));
+  const there = await store.findTenantByCode(DEMO.code);
+  if (!there) return store.createWorkspace(buildDemoWorkspace(nowIso));
+  if (addDays(istDate(there.createdAt), DEMO_AGE) < istDate(nowIso)) await store.restartDemo(buildDemoWorkspace(nowIso));
 }

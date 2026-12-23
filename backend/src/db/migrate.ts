@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import { logger } from '../lib/logger';
-import { closePool, hasDatabaseUrl, withTransaction } from '../lib/pg';
+import { closePool, hasDatabaseUrl, query, withTransaction } from '../lib/pg';
 
 const LOCK_ID = 728_401_996;
 const LONG = { statementTimeoutMs: 120_000, lockTimeoutMs: 60_000 };
@@ -47,6 +47,14 @@ export async function runMigrations(): Promise<void> {
   if (files.length === 0) {
     return;
   }
+
+  // Almost every start: nothing is new, which one trip can tell. Visitors wait while the server starts.
+  const applied = await query<{ filename: string }>('SELECT filename FROM schema_migrations').catch((err) => {
+    if (err.code === '42P01') return { rows: [] }; // the very first start: the table does not exist yet
+    throw err;
+  });
+  const done = new Set(applied.rows.map((r) => r.filename));
+  if (files.every((f) => done.has(f))) return;
 
   await withTransaction(async (client) => {
     await client.query(`SELECT pg_advisory_xact_lock(${LOCK_ID})`);

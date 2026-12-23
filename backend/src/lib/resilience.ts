@@ -62,27 +62,59 @@ export class CircuitBreaker {
   }
 }
 
-/** Bounded LRU cache with expiry (a Map keeps insertion order, so the first key is the oldest). */
+/**
+ * Bounded LRU cache with expiry (a Map keeps insertion order, so the first key is the oldest).
+ * `max` is the number of entries, or their total weight when they are given one.
+ */
 export class LruCache<V> {
-  private map = new Map<string, { v: V; exp: number }>();
+  private map = new Map<string, { v: V; exp: number; weight: number }>();
+  private total = 0;
   constructor(private max: number, private ttlMs: number, private now: () => number = Date.now) {}
   get(k: string): V | undefined {
     const e = this.map.get(k);
     if (!e) return undefined;
+    if (e.exp < this.now()) {
+      this.delete(k);
+      return undefined;
+    }
     this.map.delete(k);
-    if (e.exp < this.now()) return undefined;
     this.map.set(k, e);
     return e.v;
   }
-  set(k: string, v: V): void {
-    this.map.delete(k);
-    this.map.set(k, { v, exp: this.now() + this.ttlMs });
-    if (this.map.size > this.max) this.map.delete(this.map.keys().next().value as string);
+  set(k: string, v: V, weight = 1): void {
+    this.delete(k);
+    this.map.set(k, { v, exp: this.now() + this.ttlMs, weight });
+    this.total += weight;
+    while (this.total > this.max) this.delete(this.map.keys().next().value as string);
   }
   delete(k: string): void {
+    this.total -= this.map.get(k)?.weight ?? 0;
     this.map.delete(k);
   }
   get size() {
     return this.map.size;
+  }
+}
+
+/** Runs jobs with the same key one after another; jobs with different keys run side by side. */
+export class TakeTurns {
+  private lines = new Map<string, { last: Promise<unknown>; waiting: number }>();
+
+  waiting(key: string): number {
+    return this.lines.get(key)?.waiting ?? 0;
+  }
+
+  run<T>(key: string, job: () => Promise<T>): Promise<T> {
+    const line = this.lines.get(key) ?? { last: Promise.resolve(), waiting: 0 };
+    this.lines.set(key, line);
+    line.waiting += 1;
+    const mine = line.last.then(job);
+    line.last = mine
+      .catch(() => undefined)
+      .then(() => {
+        line.waiting -= 1;
+        if (!line.waiting) this.lines.delete(key);
+      });
+    return mine;
   }
 }

@@ -19,7 +19,7 @@ describe(`MCP live-data tools (${hasPg ? 'PostgreSQL' : 'Memory'})`, () => {
     if (hasPg) await (await import('../db/migrate')).runMigrations();
     app = (await import('../server')).app;
     const { ensureDemoWorkspace } = await import('../services/workspace.demo');
-    const { DEMO } = await import('../services/workspace.demo');
+    const { DEMO } = await import('../engines/workspace.engine');
     await ensureDemoWorkspace();
     httpServer = app.listen(0);
     url = new URL(`http://127.0.0.1:${(httpServer.address() as AddressInfo).port}/mcp`);

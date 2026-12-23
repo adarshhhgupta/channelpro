@@ -1,8 +1,5 @@
-import type { PoolClient } from 'pg';
 import { hasDatabaseUrl, query, withTransaction } from '../lib/pg';
 import { AuditEntry, AuditInput, chain } from './audit';
-
-type Runner = Pick<PoolClient, 'query'>;
 
 export interface OutboxInput {
   /** Unique within the workspace: enqueuing the same id twice is a no-op. */
@@ -29,32 +26,6 @@ export interface IdemHit {
 
 /** How long a claimed job may run before another worker may take it over. */
 const LEASE_SECONDS = 90;
-
-/* ---- Pieces that run inside a workspace transaction (Postgres) ---- */
-
-export const pgTx = {
-  async appendAudit(c: Runner, tenantId: string, e: AuditInput): Promise<void> {
-    // The caller holds the tenant lock, so the chain has one writer.
-    const last = await c.query<{ seq: string; hash: string }>(`SELECT seq, hash FROM ws_audit WHERE tenant_id = $1 ORDER BY seq DESC LIMIT 1`, [tenantId]);
-    const n = chain(tenantId, last.rows[0] ? { seq: Number(last.rows[0].seq), hash: last.rows[0].hash } : null, e);
-    await c.query(
-      `INSERT INTO ws_audit (tenant_id, seq, at, actor_id, actor_name, actor_role, action, detail, prev_hash, hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10)`,
-      [n.tenantId, n.seq, n.at, n.actorId, n.actorName, n.actorRole, n.action, JSON.stringify(n.detail), n.prevHash, n.hash]
-    );
-  },
-  async enqueue(c: Runner, tenantId: string, jobs: OutboxInput[]): Promise<void> {
-    for (const j of jobs) {
-      await c.query(`INSERT INTO ws_outbox (id, tenant_id, topic, payload) VALUES ($1,$2,$3,$4::jsonb) ON CONFLICT (id) DO NOTHING`, [`${tenantId}:${j.id}`, tenantId, j.topic, JSON.stringify(j.payload)]);
-    }
-  },
-  async getIdem(c: Runner, tenantId: string, accountId: string, key: string): Promise<IdemHit | null> {
-    const r = await c.query<IdemHit>(`SELECT action, result FROM ws_idempotency WHERE tenant_id = $1 AND account_id = $2 AND key = $3`, [tenantId, accountId, key]);
-    return r.rows[0] || null;
-  },
-  async putIdem(c: Runner, tenantId: string, accountId: string, key: string, action: string, result: unknown): Promise<void> {
-    await c.query(`INSERT INTO ws_idempotency (tenant_id, account_id, key, action, result) VALUES ($1,$2,$3,$4,$5::jsonb)`, [tenantId, accountId, key, action, JSON.stringify(result ?? null)]);
-  },
-};
 
 export interface OpsStore {
   listAudit(tenantId: string, opts: { before?: number; limit: number; ascending?: boolean; after?: number }): Promise<AuditEntry[]>;

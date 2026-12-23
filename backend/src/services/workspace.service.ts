@@ -1,4 +1,4 @@
-import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import {
@@ -24,7 +24,7 @@ import { getJwtSecret } from '../middleware/auth';
 import { auditOf, describeChanges } from '../ops/audit';
 import type { OutboxInput } from '../ops/ops.store';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../repositories/errors';
-import { activeWsStore, CodeTakenError, WsStore } from '../repositories/workspace.store';
+import { activeWsStore, CodeTakenError, Snapshot, WsStore } from '../repositories/workspace.store';
 
 export const WS_AUDIENCE = 'channelpro-workspace';
 
@@ -68,13 +68,26 @@ export function verifyWsToken(token: string): WsClaims {
   return decoded;
 }
 
-/** Same work as a real bcrypt check, so a wrong phone and a wrong PIN take the same time. */
-const DUMMY_HASH = bcrypt.hashSync(randomBytes(8).toString('hex'), 10);
+/**
+ * Same work as a real bcrypt check, so a wrong phone and a wrong PIN take the same time. The hash of a
+ * random value nobody kept; written out because making one at every start costs a visitor most of a second.
+ */
+const DUMMY_HASH = '$2b$10$H46tjXKRYECmIn82PzSmHeGENk/2yvreem1atAxzjaFMk6B5JJTbm';
 
-export interface Session {
-  token: string;
+export interface Showing {
   view: ReturnType<typeof viewFor>;
+  /** Names exactly what `view` was made from. The same tag again means the same view. */
+  tag: string;
 }
+export interface Session extends Showing {
+  token: string;
+}
+
+function show({ data, version }: Snapshot, acc: Account, now = new Date().toISOString()): Showing {
+  return { view: viewFor(data, acc, now), tag: tagFor(version, acc.id, now) };
+}
+/** Views depend on the data, who is looking, and today's date (dues, attendance). */
+const tagFor = (version: number, accountId: string, now: string) => `W/"${version}-${accountId}-${istDate(now)}"`;
 
 export async function signup(input: unknown, store: WsStore = activeWsStore): Promise<Session> {
   try {
@@ -121,7 +134,7 @@ export async function signup(input: unknown, store: WsStore = activeWsStore): Pr
         data = { ...data, tenant: { ...tenant, code } };
       }
     }
-    return { token: signWsToken(owner), view: viewFor(data, owner, now) };
+    return { token: signWsToken(owner), ...show(await store.read(owner.tenantId), owner, now) };
   } catch (err) {
     throw toAppError(err);
   }
@@ -134,8 +147,7 @@ export async function ownerLogin(email: unknown, password: unknown, store: WsSto
   const acc = typeof email === 'string' ? await store.findOwnerByEmail(email.trim()) : null;
   const ok = await checkSecret(typeof password === 'string' ? password : '', acc?.secretHash);
   if (!acc || !ok || !acc.active) throw new AppError(401, 'Wrong email or password');
-  const data = await store.load(acc.tenantId);
-  return { token: signWsToken(acc), view: viewFor(data, acc, new Date().toISOString()) };
+  return { token: signWsToken(acc), ...show(await store.read(acc.tenantId), acc) };
 }
 
 export async function pinLogin(code: unknown, phone: unknown, pin: unknown, store: WsStore = activeWsStore): Promise<Session> {
@@ -149,23 +161,34 @@ export async function pinLogin(code: unknown, phone: unknown, pin: unknown, stor
   const acc = tenant && normalized ? await store.findAccountByPhone(tenant.id, normalized) : null;
   const ok = await checkSecret(typeof pin === 'string' ? pin.trim() : String(pin ?? ''), acc?.secretHash);
   if (!acc || !ok || acc.role === 'owner') throw new AppError(401, 'Wrong workspace code, phone number or PIN');
-  const data = await store.load(acc.tenantId);
-  return { token: signWsToken(acc), view: viewFor(data, acc, new Date().toISOString()) };
+  return { token: signWsToken(acc), ...show(await store.read(acc.tenantId), acc) };
 }
+
+const inactive = () => new AppError(401, 'This login is no longer active');
 
 /** Loads the signed-in account fresh from storage, so switched-off logins stop working at once. */
 export async function currentAccount(claims: WsClaims, store: WsStore = activeWsStore): Promise<Account> {
   const acc = await store.getAccount(claims.aid);
-  if (!acc || !acc.active || acc.tenantId !== claims.tid) throw new AppError(401, 'This login is no longer active');
+  if (!acc || !acc.active || acc.tenantId !== claims.tid) throw inactive();
   return acc;
 }
 
-export async function stateFor(acc: Account, store: WsStore = activeWsStore) {
+/** The same check against a workspace that was just read, which saves asking the database twice. */
+function signedIn(data: WsData, claims: WsClaims): Account {
+  const acc = data.accounts.find((a) => a.id === claims.aid);
+  if (!acc || !acc.active) throw inactive();
+  return acc;
+}
+
+/** What this login may see now, or null when `have` already names it. */
+export async function stateFor(claims: WsClaims, have?: string, store: WsStore = activeWsStore): Promise<Showing | null> {
   try {
-    const data = await store.load(acc.tenantId);
-    const fresh = data.accounts.find((a) => a.id === acc.id) || acc;
-    return viewFor(data, fresh, new Date().toISOString());
+    const now = new Date().toISOString();
+    const snap = await store.read(claims.tid);
+    const acc = signedIn(snap.data, claims);
+    return have === tagFor(snap.version, acc.id, now) ? null : show(snap, acc, now);
   } catch (err) {
+    if (err instanceof NotFoundError) throw inactive(); // the whole workspace is gone
     throw toAppError(err);
   }
 }
@@ -173,14 +196,13 @@ export async function stateFor(acc: Account, store: WsStore = activeWsStore) {
 /** Commands whose result holds a PIN, which must never be written to the database. */
 const SECRET_RESULTS: WsCommand[] = ['addStaff', 'grantLogin', 'resetPin'];
 
-export async function runAction(acc: Account, name: WsCommand, input: unknown, store: WsStore = activeWsStore, idemKey?: string) {
+export async function runAction(claims: WsClaims, name: WsCommand, input: unknown, store: WsStore = activeWsStore, idemKey?: string): Promise<Showing & { result: unknown }> {
   if (idemKey !== undefined && !/^[\w-]{8,80}$/.test(idemKey)) throw new ValidationError('Bad Idempotency-Key');
   try {
-    return await store.transact(
-      acc.tenantId,
+    const done = await store.transact(
+      claims.tid,
       (data: WsData) => {
-        const actor = data.accounts.find((a) => a.id === acc.id);
-        if (!actor) throw new WsError('forbidden', 'This login is no longer active');
+        const actor = signedIn(data, claims);
         const now = new Date().toISOString();
         const ctx: WsCtx = { now, actor, newId, hashSecret, newPin };
         const { result, changes } = runWsCommand(name, data, ctx, input);
@@ -188,9 +210,11 @@ export async function runAction(acc: Account, name: WsCommand, input: unknown, s
         const override = (input as { override?: unknown } | null)?.override ? { override: true } : {};
         return { changes, value: result, audit: changed.length ? auditOf(actor, now, name, { ...override, changes: changed }) : undefined };
       },
-      idemKey ? { accountId: acc.id, key: idemKey, action: name, storeResult: !SECRET_RESULTS.includes(name) } : undefined
+      idemKey ? { accountId: claims.aid, key: idemKey, action: name, storeResult: !SECRET_RESULTS.includes(name) } : undefined
     );
+    return { result: done.value, ...show(done, signedIn(done.data, claims)) };
   } catch (err) {
+    if (err instanceof NotFoundError && err.message === 'Workspace not found') throw inactive();
     throw toAppError(err);
   }
 }
@@ -200,7 +224,7 @@ export const systemActor = (tenantId: string, name: string): Account => ({
   id: `system_${name.toLowerCase()}`, tenantId, role: 'owner', name, email: null, phone: null, secretHash: '', staffCategory: null, refId: null, active: true, createdAt: '',
 });
 
-/** Runs one or more server-side steps atomically. `plan` sees fresh data under the tenant's lock. */
+/** Runs one server-side step atomically. `plan` sees current data, and only computes: it may run again. */
 export async function runSystem<T>(
   tenantId: string,
   by: string,
@@ -208,7 +232,7 @@ export async function runSystem<T>(
   store: WsStore = activeWsStore
 ): Promise<T> {
   try {
-    return await store.transact(tenantId, (data) => {
+    const done = await store.transact(tenantId, (data) => {
       const actor = systemActor(tenantId, by);
       const now = new Date().toISOString();
       const p = plan(data);
@@ -216,6 +240,7 @@ export async function runSystem<T>(
       const changed = describeChanges(data, changes);
       return { changes, value: result as T, audit: changed.length ? auditOf(actor, now, p.command, { changes: changed }) : undefined, outbox: p.outbox?.(result) };
     });
+    return done.value;
   } catch (err) {
     throw toAppError(err);
   }

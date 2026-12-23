@@ -22,7 +22,8 @@ describe('text-to-SQL endpoint (generator and database mocked)', () => {
     process.env.ASSISTANT_KEY = 'test'; // paid AI is off by default
     process.env.LLM_DAILY_MAX = '1000';
     app = (await import('../server')).app;
-    const { ensureDemoWorkspace, DEMO } = await import('../services/workspace.demo');
+    const { ensureDemoWorkspace } = await import('../services/workspace.demo');
+    const { DEMO } = await import('../engines/workspace.engine');
     await ensureDemoWorkspace();
     const o = await request(app).post('/api/ws/login').send({ email: DEMO.ownerEmail, password: DEMO.ownerPassword });
     ownerToken = o.body.token;

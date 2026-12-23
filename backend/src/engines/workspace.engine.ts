@@ -79,6 +79,27 @@ export const planInfo = (id: PlanId): PlanInfo => PLANS.find((p) => p.id === id)
 export type WsRole = 'owner' | 'staff' | 'retailer' | 'manufacturer';
 export type StaffCategory = 'labour' | 'delivery' | 'sales' | 'collection' | 'banking' | 'supervisor';
 
+/**
+ * A public demo workspace so anyone can try every role without signing up.
+ * DEMO ONLY: these credentials are published on the login screen.
+ */
+export const DEMO = {
+  code: 'DEMO-2026',
+  ownerEmail: 'owner@demo.channelpro.in',
+  ownerPassword: 'DemoOwner2026',
+  pin: '123456',
+  logins: [
+    { role: 'owner', label: 'Owner (Shree Ganesh Distributors)', phone: '' },
+    { role: 'delivery', label: 'Delivery agent · Ravi', phone: '9876500001' },
+    { role: 'collection', label: 'Collection agent · Imran', phone: '9876500002' },
+    { role: 'sales', label: 'Salesperson · Priya', phone: '9876500003' },
+    { role: 'banking', label: 'Banking · Suresh', phone: '9876500004' },
+    { role: 'labour', label: 'Godown labour · Manju', phone: '9876500005' },
+    { role: 'retailer', label: 'Retailer · Sri Krishna Stores', phone: '9876500011' },
+    { role: 'manufacturer', label: 'Manufacturer · Godrej Consumer', phone: '9876500021' },
+  ],
+};
+
 export const STAFF_CATEGORIES: { id: StaffCategory; label: string; does: string }[] = [
   { id: 'labour', label: 'Godown labour', does: 'Loading, unloading, stock counts' },
   { id: 'delivery', label: 'Delivery agent', does: 'Delivers orders to shops, can collect payment' },

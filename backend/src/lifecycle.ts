@@ -12,7 +12,7 @@ import { ensureDemoWorkspace } from './services/workspace.demo';
 import { closeReadonlyPool } from './textsql/runner';
 
 /** Ready once the database is reachable and its tables are up to date. Tests import the app directly. */
-export const startup: { ready: boolean; error: string | null } = { ready: Boolean(process.env.VITEST), error: null };
+export const startup: { ready: boolean; error: string | null; readyAfterSec: number | null } = { ready: Boolean(process.env.VITEST), error: null, readyAfterSec: null };
 
 let probe: { at: number; result: Promise<{ ok: boolean; error?: string }> } | null = null;
 /** Health of the database, asked at most every 5 seconds and never waited on for more than 4. */
@@ -30,6 +30,7 @@ export async function startUp(): Promise<void> {
     try {
       if (hasDatabaseUrl() && process.env.AUTO_MIGRATE !== 'false') await runMigrations();
       startup.ready = true;
+      startup.readyAfterSec = Math.round(process.uptime() * 10) / 10;
       startup.error = null;
       break;
     } catch (err) {
@@ -38,9 +39,10 @@ export async function startUp(): Promise<void> {
       await sleep(Math.min(30_000, 2000 * 2 ** attempt));
     }
   }
-  logger.info('ready');
+  logger.info({ afterSec: startup.readyAfterSec }, 'ready');
   ensureDemoWorkspace().catch((err) => captureError(err, 'demo-workspace'));
   startOutbox();
+  every(30 * 60_000, 30 * 60_000, 'demo-workspace', ensureDemoWorkspace); // a new day needs a new "today"
   every(10 * 60_000, 30_000, 'reconcile-payments', reconcileAll);
   every(6 * 3_600_000, 5 * 60_000, 'cleanup', () => activeOps.cleanup());
 }

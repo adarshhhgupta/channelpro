@@ -1,4 +1,4 @@
-import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
+import { Pool, PoolClient, QueryConfig, QueryResult, QueryResultRow } from 'pg';
 import { logger } from './logger';
 
 let pool: Pool | null = null;
@@ -49,9 +49,12 @@ export function getPool(): Pool {
     connectionString,
     ssl: resolveSslConfig(connectionString),
     max: 5, // Keep pool small for Supabase free-tier / Render limits
-    idleTimeoutMillis: 30_000,
+    // Opening a connection takes about six trips to the database, so spare ones are kept for a while.
+    // Below the 350 seconds after which AWS silently forgets a quiet connection.
+    idleTimeoutMillis: 240_000,
     connectionTimeoutMillis: 10_000,
     keepAlive: true,
+    keepAliveInitialDelayMillis: 30_000,
   });
 
   pool.on('error', (err) => {
@@ -61,24 +64,26 @@ export function getPool(): Pool {
   return pool;
 }
 
+/** One statement. Given up on after 30 seconds, so a dead connection cannot hold its caller for ever. */
 export async function query<T extends QueryResultRow = QueryResultRow>(
   text: string,
   params?: unknown[]
 ): Promise<QueryResult<T>> {
-  return getPool().query<T>(text, params);
+  return getPool().query<T>({ text, values: params, query_timeout: 30_000 } as QueryConfig);
 }
 
 /**
  * SET LOCAL limits apply to this transaction only, so they are safe behind a transaction pooler.
- * They stop one stuck query or lock from holding a pooled connection for ever.
+ * They stop one stuck query or lock from holding a pooled connection for ever. Sent together with
+ * BEGIN: the database is far away, and every separate message costs a full trip.
  */
 export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>, opts: { statementTimeoutMs?: number; lockTimeoutMs?: number } = {}): Promise<T> {
   const client = await getPool().connect();
   let broken: Error | undefined;
   try {
-    await client.query('BEGIN');
-    await client.query(`SET LOCAL statement_timeout = ${Math.floor(opts.statementTimeoutMs ?? 20_000)}`);
-    await client.query(`SET LOCAL lock_timeout = ${Math.floor(opts.lockTimeoutMs ?? 10_000)}`);
+    await client.query(
+      `BEGIN; SET LOCAL statement_timeout = ${Math.floor(opts.statementTimeoutMs ?? 20_000)}; SET LOCAL lock_timeout = ${Math.floor(opts.lockTimeoutMs ?? 10_000)}`
+    );
     const result = await fn(client);
     await client.query('COMMIT');
     return result;

@@ -4,7 +4,6 @@ import { logger } from '../lib/logger';
 import { callMl } from '../lib/mlService';
 import { SCHEMA_DOC } from '../textsql/schema';
 import { runTenantQuery, textSqlConfigured } from '../textsql/runner';
-import { SqlRejected, validateSelectOnly } from '../textsql/validator';
 
 const MAX_QUESTION_LENGTH = 500;
 
@@ -43,6 +42,7 @@ export async function runDataQuestion(acc: Account, question: string): Promise<{
     return { status: 503, body: { error: 'The query assistant is unavailable right now' } };
   }
 
+  const { SqlRejected, validateSelectOnly } = await import('../textsql/validator'); // a large parser, loaded on first use
   let safeSql: string;
   try {
     safeSql = validateSelectOnly(sql);

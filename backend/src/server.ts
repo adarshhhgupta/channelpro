@@ -5,7 +5,6 @@ import { askDataRateLimiter, clientErrorLimiter, loginRateLimiter, requireAuth, 
 import { ask, askAssistant, askPolicy } from './controllers/assistant.controller';
 import * as ops from './controllers/ops.controller';
 import { askData } from './controllers/textsql.controller';
-import { mcpHttpHandler } from './mcp/server';
 import {
   approveException,
   declineException,
@@ -43,7 +42,7 @@ import {
   sendReminderHandler,
 } from './controllers/insights.controller';
 import { booksCommand, booksReport } from './controllers/books.controller';
-import { requireWorkspace, wsAction, wsLogin, wsPinLogin, wsPublicInfo, wsSignup, wsState } from './controllers/workspace.controller';
+import { requireToken, requireWorkspace, wsAction, wsLogin, wsPinLogin, wsPublicInfo, wsSignup, wsState } from './controllers/workspace.controller';
 import { forecastFor, planDeliveries, riskFor } from './services/smart.service';
 import { ForbiddenError } from './repositories/errors';
 import { logger } from './lib/logger';
@@ -83,6 +82,7 @@ app.get('/api/health', safe(async (_req, res) => {
     store: activeStore.mode,
     commit: process.env.RENDER_GIT_COMMIT || null,
     uptimeSec: Math.round(process.uptime()),
+    readyAfterSec: startup.readyAfterSec,
     memoryMb: Math.round(process.memoryUsage().rss / 1048576),
     eventLoopLagMs: eventLoopLagMs(),
     timestamp: new Date().toISOString(),
@@ -157,8 +157,8 @@ app.get('/api/ws/info', wsPublicInfo);
 app.post('/api/ws/signup', loginRateLimiter, wsSignup);
 app.post('/api/ws/login', loginRateLimiter, wsLogin);
 app.post('/api/ws/pin-login', loginRateLimiter, wsPinLogin);
-app.get('/api/ws/state', requireWorkspace, wsState);
-app.post('/api/ws/actions/:name', requireWorkspace, wsAction);
+app.get('/api/ws/state', requireToken, wsState);
+app.post('/api/ws/actions/:name', requireToken, wsAction);
 app.post('/api/ws/assistant/ask', requireWorkspace, askDataRateLimiter, safe(askAssistant));
 app.post('/api/assistant/ask', askPolicy);
 app.post('/api/ws/ask', requireWorkspace, askDataRateLimiter, safe(ask));
@@ -185,7 +185,8 @@ app.post('/api/client-errors', clientErrorLimiter, ops.clientError);
 app.post('/api/ws/ask-data', requireWorkspace, askDataRateLimiter, safe(askData));
 
 // MCP endpoint (read-only live-data tools for the assistant). Workspace-token auth, owner only.
-app.post('/mcp', requireWorkspace, safe(mcpHttpHandler));
+// Its libraries are a quarter of the server's code, so they are loaded only when somebody uses it.
+app.post('/mcp', requireWorkspace, safe(async (req, res) => (await import('./mcp/server')).mcpHttpHandler(req, res)));
 app.all('/mcp', (_req, res) => res.status(405).json({ error: 'Use POST' }));
 
 // Manufacturer Facing Routes
