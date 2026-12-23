@@ -55,7 +55,7 @@ function solid(layer: number, sides: Side[]): Part {
 }
 
 /** A shape on the front, pulled back into depth. `sides` paints the edges, in the order of the points. The front comes last: it is always the nearest. */
-function prism(layer: number, paint: Paint, shape: [number, number][], back: number, front: number, on?: Mark[], sides: Partial<Record<number, { paint?: Paint; on?: Mark[] }>> = {}): Part {
+export function prism(layer: number, paint: Paint, shape: [number, number][], back: number, front: number, on?: Mark[], sides: Partial<Record<number, { paint?: Paint; on?: Mark[] }>> = {}): Part {
   return solid(layer, [
     ...shape.map((a, i): Side => {
       const b = shape[(i + 1) % shape.length];
@@ -64,12 +64,12 @@ function prism(layer: number, paint: Paint, shape: [number, number][], back: num
     { paint, on, p: shape.map(([x, y]) => [x, y, front]) },
   ]);
 }
-const box = (layer: number, paint: Paint, [x0, y0, z0]: V, [x1, y1, z1]: V, on?: Mark[], left?: Mark[]): Part =>
+export const box = (layer: number, paint: Paint, [x0, y0, z0]: V, [x1, y1, z1]: V, on?: Mark[], left?: Mark[]): Part =>
   prism(layer, paint, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], z0, z1, on, { 3: { on: left } });
 
 const round = (n: number, x: number, z: number, r: number): [number, number][] =>
   Array.from({ length: n }, (_, i) => [x + r * Math.cos((i / n) * 2 * Math.PI), z + r * Math.sin((i / n) * 2 * Math.PI)]);
-function post(layer: number, paint: Paint, x: number, z: number, r: number, y0: number, y1: number): Part {
+export function post(layer: number, paint: Paint, x: number, z: number, r: number, y0: number, y1: number): Part {
   const ring = round(10, x, z, r);
   return solid(layer, [
     { paint, p: ring.map(([a, b]) => [a, y1, b]) },
@@ -80,8 +80,8 @@ function post(layer: number, paint: Paint, x: number, z: number, r: number, y0: 
   ]);
 }
 
-const pane = (z: number, paint: Paint, x0: number, y0: number, x1: number, y1: number): Mark => ({ paint, p: [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]] });
-const line = (...p: V[]): Mark => ({ p });
+export const pane = (z: number, paint: Paint, x0: number, y0: number, x1: number, y1: number): Mark => ({ paint, p: [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]] });
+export const line = (...p: V[]): Mark => ({ p });
 const disc = (z: number, paint: Paint, x: number, y: number, r: number): Mark => ({ paint, p: round(18, x, y, r).map(([a, b]) => [a, b, z]) });
 const steps = (n: number, from: number, to: number) => Array.from({ length: n }, (_, i) => from + ((to - from) * i) / (n - 1));
 

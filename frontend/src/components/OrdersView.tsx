@@ -4,7 +4,7 @@ import { PaymentGateStepper } from './PaymentGateStepper';
 import { Search, PlusCircle, AlertTriangle } from 'lucide-react';
 
 export const OrdersView: React.FC = () => {
-  const { retailers, products, orders, findRetailer, findProduct, placeOrder, requestException } = useDistributor();
+  const { retailers, products, orders, exceptions, findRetailer, findProduct, placeOrder, requestException } = useDistributor();
 
   const [activeFilter, setActiveFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
@@ -179,7 +179,8 @@ export const OrdersView: React.FC = () => {
                         </span>
                       </td>
                       <td className="p-3.5 text-right">
-                        {o.status === 'blocked' && (
+                        {o.status === 'blocked' && exceptions.some((e) => e.orderId === o.id && e.status === 'pending') && <span className="badge warn">Requested</span>}
+                        {o.status === 'blocked' && !exceptions.some((e) => e.orderId === o.id && e.status === 'pending') && (
                           <button
                             onClick={() => handleRequestEx(o.id)}
                             className="px-2 py-1 border border-amber-600 text-amber-700 text-[10.5px] mono rounded-sm hover:bg-amber-50 inline-flex items-center gap-1"

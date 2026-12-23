@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { drawRoad, forgetLettering, type Palette, type RGB } from './road/draw';
+import { drawRoad, forgetLettering } from './road/draw';
+import { readPalette } from './road/palette';
 import { cameraAt, frameAt, isTall } from './road/story';
+import { Key } from './Rise';
 import { reducedMotion } from './ScrollEffects';
 
 /** One per place on the road, in order. The flat page comes before them and the whole road after. */
@@ -11,26 +13,6 @@ const STEPS: [title: string, text: string][] = [
   ['Safe orders go out, risky ones wait', 'If a shop is over its credit limit or has bills overdue, its order waits for your decision. The rest go out with the address and map on the driver’s phone.'],
   ['The money reaches your bank', 'Cash stays on the collector’s name until the deposit is recorded, so you always know who is holding it.'],
 ];
-
-const blend = (a: RGB, b: RGB, k: number) => a.map((v, i) => v + (b[i] - v) * k) as RGB;
-
-/** The scene uses the site's own colours, so it follows the light and dark theme. */
-function readPalette(): Palette {
-  const css = getComputedStyle(document.documentElement);
-  const read = (name: string, on: RGB): RGB => {
-    const v = css.getPropertyValue(name).trim();
-    if (v.startsWith('#')) return [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)) as RGB;
-    const [r, g, b, a = 1] = (v.match(/[\d.]+/g) || []).map(Number);
-    return r === undefined ? on : blend(on, [r, g, b], a);
-  };
-  const dark = document.documentElement.classList.contains('dark');
-  const air = read('--panel', [255, 255, 255]);
-  const ink = read('--ink', [28, 38, 36]);
-  const slate = read('--slate', [70, 99, 122]);
-  const wall = dark ? blend(air, ink, 0.09) : air;
-  const roof = read('--slate-soft', wall);
-  return { air, ink, slate, wall, roof, glass: blend(roof, slate, 0.12), paper: read('--paper', air), gold: read('--accent', ink), green: read('--green', ink), red: read('--red', ink), shade: dark ? [2, 5, 4] : ink };
-}
 
 /** The order's road in 3D. The page stays still while scrolling moves the camera, the vehicles and the goods. */
 export const Journey: React.FC<{ onOpenDemo: () => void }> = ({ onOpenDemo }) => {
@@ -165,9 +147,9 @@ export const Journey: React.FC<{ onOpenDemo: () => void }> = ({ onOpenDemo }) =>
           <div>
             <h3 className="display text-2xl sm:text-4xl font-semibold m-0 leading-snug">One road, one record</h3>
             <p className="mt-3 text-[15px] text-[var(--ink-soft)] leading-relaxed">Stock, bills and cash move together, and you can see where everything is.</p>
-            <button onClick={onOpenDemo} className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-medium underline underline-offset-4">
+            <Key className="mt-5" onClick={onOpenDemo}>
               Explore the full live demo <ArrowRight size={14} />
-            </button>
+            </Key>
           </div>
         </div>
       </div>

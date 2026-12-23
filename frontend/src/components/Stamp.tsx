@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type StampTone = 'good' | 'info' | 'warn' | 'bad';
+export type StampTone = 'good' | 'info' | 'warn' | 'bad' | 'gold';
 
 /**
  * The rubber stamp every distributor's counter has. It marks things that really happened: approved,

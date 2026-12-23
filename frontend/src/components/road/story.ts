@@ -70,7 +70,7 @@ export interface Camera {
 const rad = Math.PI / 180;
 const cam = (x: number, y: number, z: number, yaw: number, pitch: number, dist: number): Camera => ({ x, y, z, yaw: yaw * rad, pitch: pitch * rad, dist });
 const WIDE = [cam(22, 0, 0, 0, 80, 48), cam(2.6, 1, 0.9, 36, 23, 17), cam(15, 1.2, 0.9, 28, 21, 18), cam(28.2, 1.2, 0.9, 38, 19, 15.5), cam(42, 1.7, 0.7, 26, 15, 18.5), cam(22, 0.5, 0, -20, 27, 50)];
-const TALL = [cam(22, 0, 0, 32, 64, 72), cam(2.4, 1, 0.9, 38, 24, 21), cam(14.8, 1.2, 0.9, 32, 22, 22), cam(29, 1.2, 0.9, 40, 19, 19.5), cam(42.8, 1.7, 0.7, 28, 15, 22.5), cam(22, 0, 0, -56, 32, 66)];
+const TALL = [cam(22, 0, 0, 34, 62, 82), cam(2.4, 1, 0.9, 38, 24, 21), cam(14.8, 1.2, 0.9, 32, 22, 22), cam(29, 1.2, 0.9, 40, 19, 19.5), cam(42.8, 1.7, 0.7, 28, 15, 22.5), cam(22, 0, 0, -58, 33, 72)];
 
 /** The camera rests a little at every place and travels in between. */
 export function cameraAt(t: number, tall: boolean): Camera {
@@ -86,7 +86,7 @@ export function frameAt(t: number, width: number, height: number): { cx: number;
   const tall = isTall(width, height);
   const near = between(t, 0.05, 0.85) - between(t, 4.15, 4.95);
   return tall
-    ? { cx: width * mix(0.47, 0.5, near), cy: height * mix(0.66, 0.38, near), focal: Math.min(width * 1.5, height * 0.95) }
+    ? { cx: width * mix(0.48, 0.5, near), cy: height * mix(0.64, 0.38, near), focal: Math.min(width * 1.5, height * 0.95) }
     : { cx: width * mix(0.5, 0.66, near), cy: height * mix(height < 520 ? 0.73 : 0.62, 0.55, near), focal: Math.min(width * 0.76, height * 1.24) };
 }
-export const isTall = (width: number, height: number) => width < 768 || width < height;
+export const isTall = (width: number, height: number) => width < 560 || width < height;

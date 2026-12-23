@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Journey } from '../components/Journey';
 import { drawRoad, type Palette } from '../components/road/draw';
-import { cameraAt, frameAt, PLACES, sceneAt } from '../components/road/story';
+import { cameraAt, frameAt, isTall, PLACES, sceneAt } from '../components/road/story';
 import { ScrollProgressBar } from '../components/ScrollEffects';
 
 afterEach(() => {
@@ -45,6 +45,11 @@ describe('the 3D road', () => {
         expect(Math.abs(a.dist - b.dist)).toBeLessThan(1.6);
       }
     }
+  });
+
+  it('stands above the words on upright phones and tablets, and beside them on everything held sideways', () => {
+    for (const [w, h] of [[320, 640], [390, 844], [820, 1180]]) expect(isTall(w, h), `${w}x${h}`).toBe(true);
+    for (const [w, h] of [[568, 320], [667, 375], [740, 360], [1024, 768], [1366, 768]]) expect(isTall(w, h), `${w}x${h}`).toBe(false);
   });
 
   it('draws every moment on any screen without a broken number', () => {

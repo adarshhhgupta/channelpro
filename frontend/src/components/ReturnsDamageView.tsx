@@ -30,7 +30,7 @@ export const ReturnsDamageView: React.FC = () => {
           </div>
         </div>
         <div className="p-3 bg-[#FCFCFA] text-xs text-slate-600 border-b border-[var(--line)]">
-          Retailer reports damaged goods $\rightarrow$ Warehouse verifies damage $\rightarrow$ Verified returns get batched per manufacturer for credit notes.
+          The retailer reports damaged goods, the warehouse verifies them, and verified returns are batched per manufacturer for a credit note.
         </div>
         <form onSubmit={handleLogReturn} className="p-4 bg-[#FCFCFA] flex flex-wrap items-end gap-3 border-b border-[var(--line)]">
           <div className="space-y-1">

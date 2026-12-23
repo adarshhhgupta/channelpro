@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { type GoodsAt, OrderScene, type TruckStop, type VanStop } from './OrderScene';
+import { Key } from './Rise';
 import { reducedMotion } from './ScrollEffects';
 import { Stamp, type StampTone } from './Stamp';
 
@@ -207,20 +208,20 @@ export const OrderRun: React.FC<{ onTryDemo: () => void }> = ({ onTryDemo }) => 
 
       <p className="text-[13.5px] leading-snug mt-3.5 mb-3.5 min-h-[38px]" aria-live="polite">{shown?.says ?? story.hello}</p>
 
-      <div className="flex flex-col sm:flex-row gap-2">
+      <div className="flex flex-col sm:flex-row gap-3 pt-1.5">
         {next || moving ? (
-          <button type="button" className="ws-btn ws-btn-primary ws-btn-lg" aria-disabled={moving} onClick={step}>
+          <Key tone="ink" aria-disabled={moving} onClick={step}>
             {moving ? 'On the way…' : next.action}
-          </button>
+          </Key>
         ) : (
-          <button type="button" className="ws-btn ws-btn-accent ws-btn-lg" onClick={onTryDemo}>
+          <Key key="real" tone="gold" onClick={onTryDemo}>
             Try the real app
-          </button>
+          </Key>
         )}
         {done === 0 || (!next && !moving) || which === 'overLimit' ? (
-          <button type="button" className="ws-btn ws-btn-lg" onClick={() => begin(which === 'usual' ? 'overLimit' : 'usual')}>
+          <Key order={1} onClick={() => begin(which === 'usual' ? 'overLimit' : 'usual')}>
             {which === 'usual' ? 'Try a shop over its limit' : 'Back to the first order'}
-          </button>
+          </Key>
         ) : (
           <button type="button" className="ws-btn ws-btn-lg ws-btn-ghost" onClick={() => begin(which)}>
             Start over

@@ -79,10 +79,11 @@ export const RagAssistantDrawer: React.FC<Props> = ({ role }) => {
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-[70px] right-3 md:bottom-6 md:right-6 z-50 flex items-center gap-2 px-3 py-2 sm:px-4 sm:py-2.5 bg-[#1C2624] text-white border border-emerald-500/40 rounded-full shadow-2xl hover:scale-105 transition-all mono text-[11px] sm:text-xs"
+          className="fixed bottom-[70px] right-3 md:bottom-6 md:right-6 z-50 flex items-center justify-center gap-2 w-10 h-10 sm:w-auto sm:h-auto sm:px-4 sm:py-2.5 bg-[#1C2624] text-white border border-emerald-500/40 rounded-full shadow-2xl hover:scale-105 transition-all mono text-xs"
+          aria-label="Open the assistant"
         >
           <Bot size={16} className="text-emerald-400 shrink-0" />
-          <span className="font-semibold tracking-wide">Assistant</span>
+          <span className="font-semibold tracking-wide hidden sm:inline">Assistant</span>
         </button>
       )}
 

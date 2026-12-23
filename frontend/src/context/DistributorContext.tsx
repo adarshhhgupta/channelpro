@@ -127,6 +127,12 @@ interface DistributorContextType {
   placeOrder: (retailerId: string, sku: string, qty: number, demoAmountOverride?: number) => void;
   requestException: (orderId: string, reason: string) => void;
   decideException: (exId: string, decision: 'approved' | 'declined') => void;
+  /** The owner lets a held or blocked order go, whatever the gate said. */
+  approveAnyway: (orderId: string) => void;
+  /** Orders stock from the product's manufacturer. On the server the forecast decides how much. */
+  orderStock: (sku: string, qty: number) => void;
+  /** Sample data only: a truck on the road reaches the gate. */
+  truckArrives: (poId: string) => void;
   assignDelivery: (orderId: string, staffId: string) => void;
   markDelivered: (orderId: string) => void;
   addStockManually: (sku: string, qty: number, note: string) => void;
@@ -177,11 +183,43 @@ const initialStaff: Staff[] = [
   { id: 'ST-01', name: 'Manoj Kumar', role: 'Picker' },
   { id: 'ST-02', name: 'Divya R.', role: 'Verifier' },
   { id: 'ST-03', name: 'Irfan Sheikh', role: 'Delivery' },
+  { id: 'ST-04', name: 'Ravi Kumar', role: 'Delivery' },
 ];
 
 const initialPOs: PurchaseOrder[] = [
   { id: 'PO-MF-118', manufacturer: 'Amul Distribution Co.', sku: 'SKU-RC-005', orderedQty: 120, status: 'transit' },
   { id: 'PO-MF-119', manufacturer: 'Golden Harvest Foods', sku: 'SKU-TP-009', orderedQty: 200, status: 'arrived' },
+];
+
+/* A morning in progress, so every screen has something on it. The shops' outstanding above includes these bills. */
+const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+const passed: Order['gate'] = ['done', 'done', 'done'];
+const initialOrders: Order[] = [
+  { id: 'PO-2221', retailerId: 'RET-02', sku: 'SKU-CO-012', qty: 60, amount: 8520, status: 'held', gate: ['done', 'current', ''], heldReason: 'Prepaid retailer — payment not yet received', assignedStaff: null },
+  { id: 'PO-2220', retailerId: 'RET-03', sku: 'SKU-RC-005', qty: 24, amount: 14880, status: 'blocked', gate: ['done', 'blocked', ''], heldReason: 'Over credit limit (₹3,480 above ₹50,000)', assignedStaff: null },
+  { id: 'PO-2219', retailerId: 'RET-01', sku: 'SKU-DT-021', qty: 40, amount: 3920, status: 'cleared', gate: passed, heldReason: null, assignedStaff: null },
+  { id: 'PO-2218', retailerId: 'RET-05', sku: 'SKU-TP-009', qty: 30, amount: 2550, status: 'cleared', gate: passed, heldReason: null, assignedStaff: null },
+  { id: 'PO-2217', retailerId: 'RET-04', sku: 'SKU-CO-012', qty: 80, amount: 11360, status: 'dispatched', gate: passed, heldReason: null, assignedStaff: 'ST-04' },
+  { id: 'PO-2216', retailerId: 'RET-01', sku: 'SKU-RC-005', qty: 10, amount: 6200, status: 'delivered', gate: passed, heldReason: null, assignedStaff: 'ST-03' },
+  { id: 'PO-2215', retailerId: 'RET-05', sku: 'SKU-DT-021', qty: 25, amount: 2450, status: 'delivered', gate: passed, heldReason: null, assignedStaff: 'ST-04' },
+];
+const initialInvoices: Invoice[] = initialOrders
+  .filter((o) => o.status !== 'blocked')
+  .map((o, i) => ({ id: `INV-${1045 - i}`, orderId: o.id, retailerId: o.retailerId, amount: o.amount, status: o.id === 'PO-2215' ? 'paid' : 'unpaid', date: day(0), dueDate: day(15) }));
+const initialExceptions: ExceptionRequest[] = [
+  { id: 'EX-PO-2220', orderId: 'PO-2220', reason: 'Has paid on time for two years. Cheque promised for Monday.', status: 'pending' },
+];
+const initialReturns: DamageReturn[] = [
+  { id: 'RM-1', retailerId: 'RET-01', sku: 'SKU-DT-021', qty: 6, reason: 'Packets torn in transit', status: 'reported', manufacturer: 'Sunrise Chemicals', batchId: null },
+];
+const initialTasks: StaffTask[] = [
+  { id: 'TSK-1', staffId: 'ST-01', description: 'Pick 40 Detergent Powder for PO-2219', status: 'assigned' },
+  { id: 'TSK-2', staffId: 'ST-02', description: 'Count the Basmati Rice rack', status: 'assigned' },
+];
+const initialMovements: Movement[] = [
+  { id: 'MOV-3', sku: 'SKU-CO-012', type: 'out', delta: 80, balance: 310, who: 'Order PO-2217 · Venkatesh Enterprises', date: '09:42 am' },
+  { id: 'MOV-2', sku: 'SKU-RC-005', type: 'out', delta: 10, balance: 42, who: 'Order PO-2216 · Sri Krishna Stores', date: '09:10 am' },
+  { id: 'MOV-1', sku: 'SKU-DT-021', type: 'out', delta: 25, balance: 180, who: 'Order PO-2215 · Annapurna Bazaar', date: '08:55 am' },
 ];
 
 export const DistributorProvider: React.FC<{ activeRole: ApiRole; children: ReactNode }> = ({
@@ -191,14 +229,14 @@ export const DistributorProvider: React.FC<{ activeRole: ApiRole; children: Reac
   const [retailers, setRetailers] = useState<Retailer[]>(initialRetailers);
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [staff] = useState<Staff[]>(initialStaff);
-  const [movements, setMovements] = useState<Movement[]>([]);
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [exceptions, setExceptions] = useState<ExceptionRequest[]>([]);
+  const [movements, setMovements] = useState<Movement[]>(initialMovements);
+  const [orders, setOrders] = useState<Order[]>(initialOrders);
+  const [invoices, setInvoices] = useState<Invoice[]>(initialInvoices);
+  const [exceptions, setExceptions] = useState<ExceptionRequest[]>(initialExceptions);
   const [pos, setPos] = useState<PurchaseOrder[]>(initialPOs);
-  const [returns, setReturns] = useState<DamageReturn[]>([]);
+  const [returns, setReturns] = useState<DamageReturn[]>(initialReturns);
   const [returnBatches, setReturnBatches] = useState<ReturnBatch[]>([]);
-  const [tasks, setTasks] = useState<StaffTask[]>([]);
+  const [tasks, setTasks] = useState<StaffTask[]>(initialTasks);
   const [selectedLedgerSku, setSelectedLedgerSku] = useState<string>('SKU-RC-005');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [rawDataMode, setDataMode] = useState<'live' | 'demo'>('demo');
@@ -213,10 +251,10 @@ export const DistributorProvider: React.FC<{ activeRole: ApiRole; children: Reac
   const [orderSeq, setOrderSeq] = useState(2222);
   const [poSeq, setPoSeq] = useState(120);
   const [invSeq, setInvSeq] = useState(1046);
-  const [retSeq, setRetSeq] = useState(1);
+  const [retSeq, setRetSeq] = useState(2);
   const [batchSeq, setBatchSeq] = useState(1);
-  const [taskSeq, setTaskSeq] = useState(1);
-  const [moveSeq, setMoveSeq] = useState(1);
+  const [taskSeq, setTaskSeq] = useState(3);
+  const [moveSeq, setMoveSeq] = useState(4);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -399,6 +437,8 @@ export const DistributorProvider: React.FC<{ activeRole: ApiRole; children: Reac
 
       try {
         await demoLogin(activeRole);
+        // Without a single product there is nothing to work with: the sample data is more useful.
+        if (!(await api.getProducts()).products.length) throw new Error('No products yet');
         await hydrateFromBackend();
         if (!cancelled) {
           setAuthRole(activeRole);
@@ -573,26 +613,62 @@ export const DistributorProvider: React.FC<{ activeRole: ApiRole; children: Reac
     if (!targetEx) return;
 
     if (decision === 'approved') {
-      setOrders((prev) =>
-        prev.map((o) => {
-          if (o.id === targetEx.orderId) {
-            const ret = findRetailer(o.retailerId);
-            if (ret && ret.mode === 'credit') {
-              setRetailers((rList) =>
-                rList.map((r) =>
-                  r.id === ret.id ? { ...r, outstanding: r.outstanding + o.amount } : r
-                )
-              );
-            }
-            return { ...o, status: 'cleared', gate: ['done', 'done', 'done'], heldReason: null };
-          }
-          return o;
-        })
-      );
+      approveAnyway(targetEx.orderId);
       showToast(`Exception approved — ${targetEx.orderId} ready to assign for delivery.`);
     } else {
       showToast(`Exception declined for ${targetEx.orderId}.`);
     }
+  };
+
+  const approveAnyway = (orderId: string) => {
+    const order = orders.find((o) => o.id === orderId);
+    if (!order || (order.status !== 'held' && order.status !== 'blocked')) return;
+    const asked = exceptions.find((e) => e.orderId === orderId && e.status === 'pending');
+    if (dataMode === 'live') {
+      void (async () => {
+        try {
+          const id = asked?.id ?? (await api.requestException(orderId, 'Approved by the owner from the dashboard')).exception.id;
+          await api.approveException(id);
+          await hydrateFromBackend();
+          showToast(`${orderId} approved — ready to assign for delivery.`);
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : 'Approval failed');
+        }
+      })();
+      return;
+    }
+    const retailer = findRetailer(order.retailerId);
+    if (asked) setExceptions((prev) => prev.map((e) => (e.id === asked.id ? { ...e, status: 'approved' } : e)));
+    if (retailer?.mode === 'credit') {
+      setRetailers((prev) => prev.map((r) => (r.id === retailer.id ? { ...r, outstanding: r.outstanding + order.amount } : r)));
+    }
+    if (!invoices.some((i) => i.orderId === orderId)) createInvoice(orderId, order.retailerId, order.amount);
+    setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: 'cleared', gate: ['done', 'done', 'done'], heldReason: null } : o)));
+  };
+
+  const orderStock = (sku: string, qty: number) => {
+    const product = findProduct(sku);
+    if (!product || qty <= 0) return;
+    if (dataMode === 'live') {
+      void (async () => {
+        try {
+          const { created, skipped } = await api.createReorderDrafts([sku]);
+          if (!created.length) return showToast(skipped[0]?.reason || `${product.name} does not need reordering right now`);
+          await api.approvePurchaseOrder(created[0].id);
+          await hydrateFromBackend();
+          showToast(`${created[0].orderedQty} ${product.name} ordered (${created[0].id}).`);
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : 'Order failed');
+        }
+      })();
+      return;
+    }
+    setPos((prev) => [{ id: `PO-MF-${poSeq}`, manufacturer: product.manufacturer, sku, orderedQty: qty, status: 'transit' }, ...prev]);
+    setPoSeq((prev) => prev + 1);
+  };
+
+  const truckArrives = (poId: string) => {
+    if (dataMode !== 'live') setPos((prev) => prev.map((p) => (p.id === poId && p.status === 'transit' ? { ...p, status: 'arrived' } : p)));
   };
 
   const maybeAutoPO = (product: Product, updatedOnHand: number) => {
@@ -922,6 +998,9 @@ export const DistributorProvider: React.FC<{ activeRole: ApiRole; children: Reac
         placeOrder,
         requestException,
         decideException,
+        approveAnyway,
+        orderStock,
+        truckArrives,
         assignDelivery,
         markDelivered,
         addStockManually,

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Banknote, Factory, HardHat, Landmark, ShoppingBag, Store, Truck, UserCog } from 'lucide-react';
+import { Key, Rise } from './Rise';
 import { Stamp } from './Stamp';
 
 export type DemoRole = 'owner' | 'labour' | 'delivery' | 'sales' | 'collection' | 'banking' | 'retailer' | 'manufacturer';
@@ -47,32 +48,32 @@ export const WhoSeesWhat: React.FC<{ onOpenAs: (role: DemoRole) => void }> = ({ 
   const sees = WHO_SEES[role];
   return (
     <div className="who-sees grid lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)] gap-5 lg:gap-10 items-start">
-      <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible -mx-4 px-4 sm:-mx-8 sm:px-8 lg:mx-0 lg:px-0 pt-1 pb-2 lg:py-0 snap-x" role="group" aria-label="See the order as">
-        {PEOPLE.map((p) => {
+      <div className="flex lg:flex-col gap-2 lg:gap-2.5 overflow-x-auto lg:overflow-visible -mx-4 px-4 sm:-mx-8 sm:px-8 lg:mx-0 lg:px-0 pt-2 pb-4 lg:py-0 snap-x scroll-px-4 sm:scroll-px-8" role="group" aria-label="See the order as">
+        {PEOPLE.map((p, i) => {
           const on = p.role === role;
           return (
-            <button
+            <Key
               key={p.role}
-              type="button"
+              order={i * 0.3}
               aria-pressed={on}
               onClick={(e) => {
                 setRole(p.role);
                 e.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'center', behavior: 'smooth' });
               }}
-              className={`snap-start shrink-0 flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-left border transition-colors ${on ? 'bg-[var(--ink)] text-[var(--paper)] border-[var(--ink)]' : 'border-[var(--line)] bg-[var(--paper)] hover:border-[var(--line-strong)]'}`}
+              className="snap-start shrink-0 !justify-start !gap-3 !px-3.5 py-2 text-left"
             >
               <span className={on ? '' : 'text-[var(--slate)]'}>{p.icon}</span>
               <span className="whitespace-nowrap">
                 <span className="block text-[14px] font-medium leading-tight">{p.who}</span>
                 <span className="hidden lg:block text-[12px] opacity-70 leading-tight mt-0.5">{p.name}</span>
               </span>
-            </button>
+            </Key>
           );
         })}
       </div>
 
       <div>
-        <div className="relative rounded-lg border border-[var(--line-strong)] bg-[var(--paper)] overflow-hidden">
+        <Rise className="lay relative rounded-lg border border-[var(--line-strong)] bg-[var(--paper)]">
           <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-[var(--line)]">
             <span className="font-semibold text-[15px]">{role === 'owner' ? 'As you see it' : `As ${person.name} sees it`}</span>
             <span className="mono text-[12.5px] text-[var(--ink-soft)]">ORD-2214</span>
@@ -95,12 +96,12 @@ export const WhoSeesWhat: React.FC<{ onOpenAs: (role: DemoRole) => void }> = ({ 
           <span className="absolute left-1/2 -translate-x-1/2 top-[84px] hidden sm:block pointer-events-none">
             <Stamp size={19}>Delivered</Stamp>
           </span>
-        </div>
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6 mt-4">
+        </Rise>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 mt-5">
           <p className="text-[14px] text-[var(--ink-soft)] leading-relaxed m-0 flex-1" aria-live="polite">{person.does}</p>
-          <button type="button" onClick={() => onOpenAs(role)} className="ws-btn ws-btn-lg shrink-0">
+          <Key onClick={() => onOpenAs(role)} className="shrink-0">
             {role === 'owner' ? 'Open the app as the owner' : `Open the app as ${person.name}`}
-          </button>
+          </Key>
         </div>
       </div>
     </div>

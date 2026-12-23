@@ -122,7 +122,10 @@ function parseLooseDate(value: string): string {
  */
 export function demoReceivables(retailers: Retailer[], invoices: Invoice[]): ApiReceivables {
   const openingAges = [-5, 12, 38, 75, 104];
+  // What a credit shop owes already contains its bills below, so they are taken out of its opening balance.
+  const billed = (r: Retailer) => (r.mode === 'credit' ? invoices.filter((i) => i.retailerId === r.id && i.status !== 'paid').reduce((t, i) => t + i.amount, 0) : 0);
   const opening = retailers
+    .map((r) => ({ ...r, outstanding: r.outstanding - billed(r) }))
     .filter((r) => r.outstanding > 0)
     .map((r, i) => ({
       id: `OB-${r.id}`,

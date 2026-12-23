@@ -21,6 +21,11 @@
   --line-strong: rgba(28, 38, 36, 0.22);
   --accent: #C9A15C;
   --shadow-lift: 0 18px 40px -18px rgba(28, 38, 36, 0.28);
+  /* The sides of the 3D buttons */
+  --side-ink: #060A09;
+  --side-gold: #8D6C35;
+  --side-paper: #C6CBC7;
+  --side-slab: #46534F;
 }
 
 /* Dark theme palette: same hues as the brand, tuned for contrast on deep green-black */
@@ -42,6 +47,10 @@ html.dark {
   --panel: #161E1B;
   --panel-2: #1A2420;
   --shadow-lift: 0 22px 48px -20px rgba(0, 0, 0, 0.75);
+  --side-ink: #87938D;
+  --side-gold: #7D5F2D;
+  --side-paper: #34403B;
+  --side-slab: #A5B0AB;
   color-scheme: dark;
 }
 
@@ -237,6 +246,7 @@ html.dark body {
 .stamp-info { color: var(--slate); }
 .stamp-warn { color: var(--amber); }
 .stamp-bad { color: var(--red); }
+.stamp-gold { color: var(--accent); }
 .stamp.is-landing { animation: stamp-land 0.26s cubic-bezier(0.25, 0.8, 0.35, 1) both; }
 @keyframes stamp-land {
   from { opacity: 0; transform: rotate(-15deg) scale(2.2); }
@@ -266,12 +276,15 @@ html.dark body {
 .journey-step.is-title { align-items: flex-start; justify-content: center; text-align: center; padding: 15vh 0 0; }
 .journey-step.is-title > div { max-width: 700px; }
 /* Words beside the scene; the drawing makes the same choice in isTall() */
-@media (min-width: 768px) and (orientation: landscape) {
+@media (min-width: 560px) and (orientation: landscape) {
   .journey-step { align-items: center; padding-bottom: 0; }
-  .journey-step > div { max-width: 360px; }
+  .journey-step > div { max-width: min(360px, 40vw); }
 }
-/* A phone held sideways: the title keeps to one line */
+/* A phone held sideways: smaller words, and the title keeps to one line */
 @media (max-height: 520px) {
+  .journey-step { padding-top: 56px; }
+  .journey-step h3 { font-size: 21px; }
+  .journey-step p { font-size: 13.5px; line-height: 1.5; margin-top: 6px; }
   .journey-step.is-title { padding-top: 70px; }
   .journey-step.is-title .mono { display: none; }
   .journey-step.is-title .display { font-size: 21px; }
@@ -284,6 +297,217 @@ html.dark body {
 .journey.is-still .journey-step { min-height: 0; padding: 0; display: block; text-align: left; }
 .journey.is-still .is-title { grid-column: 1 / -1; }
 .journey.is-still h3 { font-size: 20px; }
+
+/* ---------- Homepage: things stand up from the page while they scroll into view ----------
+   Rise.tsx moves --r from 0 (flat) to 1 (standing) and marks the element with data-folded until it stands.
+   These three stay on their own element, so a card in motion does not restyle everything inside it. */
+@property --r { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --down { syntax: '*'; inherits: false; }
+@property --up { syntax: '*'; inherits: false; }
+.rise { --lens: perspective(1100px); --down: calc(1 - var(--r, 1)); }
+.rise[data-folded='moving'] { will-change: transform; }
+.tip[data-folded] { transform-origin: 50% 100%; transform: var(--lens) rotateX(calc(var(--down) * 58deg)); opacity: calc(var(--r) * 1.5); }
+.stand[data-folded] { transform-origin: 50% 100%; transform: var(--lens) rotateX(calc(var(--down) * 80deg)); opacity: calc(var(--r) * 5); }
+.flap[data-folded] { transform-origin: 50% 0; transform: var(--lens) rotateX(calc(var(--down) * 86deg)); opacity: calc(var(--r) * 6); }
+.lay[data-folded] { transform-origin: 50% 0; transform: var(--lens) translateY(calc(var(--down) * 70px)) rotateX(calc(var(--down) * 46deg)) rotateZ(calc(var(--down) * -6deg)); opacity: calc(var(--r) * 4); }
+
+/* The four steps: one folded leaflet on a wide screen, separate cards that stand up on smaller ones */
+.leaflet, .book { --fold: calc(1 - var(--r, 1)); }
+.leaflet { display: grid; gap: 16px; }
+.leaflet-page { border: 1px solid var(--line-strong); border-radius: 10px; background: var(--paper); padding: 22px; }
+@media (min-width: 640px) { .leaflet { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 1023px) {
+  .leaflet-page[data-folded] { transform-origin: 50% 100%; transform: var(--lens) rotateX(calc(var(--down) * 80deg)); opacity: calc(var(--r) * 5); }
+}
+@media (min-width: 1024px) {
+  .leaflet { grid-template-columns: repeat(4, 1fr); gap: 0; container-type: inline-size; perspective: 1700px; perspective-origin: 50% 45%; }
+  .leaflet-page { border-radius: 0; margin-left: -1px; padding: 26px 24px 30px; transform-origin: 0 50%; }
+  .leaflet-page:first-child { border-radius: 12px 0 0 12px; margin-left: 0; }
+  .leaflet-page:last-child { border-radius: 0 12px 12px 0; }
+  /* Page --i keeps its hinge on the page before it; every second one turns the other way (--odd). */
+  .leaflet[data-folded] .leaflet-page {
+    --turn: calc(var(--fold) * 78deg);
+    transform: translateX(calc((var(--i) - 2) * (cos(var(--turn)) - 1) * 100%)) translateZ(calc(var(--odd) * sin(var(--turn)) * -25cqw)) rotateY(calc((1 - 2 * var(--odd)) * var(--turn)));
+    filter: brightness(calc(1 - var(--fold) * (0.05 + var(--odd) * 0.14)));
+  }
+}
+
+/* Two pages that open like a ledger; on a phone they fold down one after the other */
+.book { display: grid; gap: 20px; }
+.book-page { border: 1px solid var(--line-strong); border-radius: 10px; padding: 26px 24px 28px 46px; background: var(--panel); background-image: linear-gradient(90deg, transparent 22px, var(--rule) 22px 23px, transparent 23px 26px, var(--rule) 26px 27px, transparent 27px); --rule: rgba(177, 74, 61, 0.28); }
+@media (max-width: 767px) {
+  .book-page[data-folded] { transform-origin: 50% 0; transform: var(--lens) rotateX(calc(var(--down) * 82deg)); opacity: calc(var(--r) * 5); }
+}
+@media (min-width: 768px) {
+  .book { grid-template-columns: 1fr 1fr; gap: 0; perspective: 1900px; perspective-origin: 50% 70%; }
+  .book-page { padding: 32px 30px 36px 54px; box-shadow: 0 1px 0 var(--line-strong), 0 4px 0 -1px var(--panel), 0 5px 0 -1px var(--line-strong), 0 8px 0 -2px var(--panel), 0 9px 0 -2px var(--line-strong); }
+  .book-page:first-child { border-radius: 12px 2px 2px 12px; border-right-color: var(--line); transform-origin: 100% 50%; }
+  .book-page:last-child { border-radius: 2px 12px 12px 2px; border-left: 0; transform-origin: 0 50%; }
+  .book[data-folded] .book-page:first-child { transform: rotateY(calc(var(--fold) * 86deg)); }
+  .book[data-folded] .book-page:last-child { transform: rotateY(calc(var(--fold) * -86deg)); }
+}
+
+/* Plans: the middle one comes forward, the others open like doors. On a phone each one stands up. */
+@media (max-width: 767px) {
+  .door-left[data-folded], .door-right[data-folded], .forward[data-folded] { transform-origin: 50% 100%; transform: var(--lens) rotateX(calc(var(--down) * 78deg)); opacity: calc(var(--r) * 5); }
+}
+@media (min-width: 768px) {
+  .door-left[data-folded] { transform-origin: 100% 50%; transform: perspective(1500px) rotateY(calc(var(--down) * -80deg)); }
+  .door-right[data-folded] { transform-origin: 0 50%; transform: perspective(1500px) rotateY(calc(var(--down) * 80deg)); }
+  .forward[data-folded] { transform: perspective(1500px) translateZ(calc(var(--down) * -700px)); opacity: calc(var(--r) * 3); }
+}
+
+/* The last box is a slab with a side of its own, and gets a stamp once it stands */
+.slab { position: relative; box-shadow: 0 10px 0 var(--side-ink), 0 34px 40px -20px rgba(0, 0, 0, 0.35); }
+.slab[data-folded] { transform-origin: 50% 100%; transform: var(--lens) rotateX(calc(var(--down) * 70deg)); opacity: calc(var(--r) * 5); }
+.slab-stamp { position: absolute; left: 24px; top: 24px; transition: transform 0.22s cubic-bezier(0.25, 0.8, 0.35, 1), opacity 0.08s; }
+.slab[data-folded] .slab-stamp { transform: scale(2.4) rotate(-9deg); opacity: 0; }
+html.dark .slab-stamp .stamp { color: var(--side-gold); }
+@media (max-width: 1139px) { .slab.slab { padding-top: 76px; } }
+@media (min-width: 1140px) { .slab-stamp { left: 53%; top: calc(50% - 20px); } }
+
+/* Answers unfold from under their question */
+.answer { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.32s cubic-bezier(0.3, 0.7, 0.3, 1), visibility 0s 0.32s; }
+.answer.is-open { grid-template-rows: 1fr; visibility: visible; transition-delay: 0s; }
+.answer > div { overflow: hidden; }
+.answer p { margin: 0; padding: 0 0 18px; transform-origin: 50% 0; transform: perspective(700px) rotateX(-70deg); opacity: 0; transition: transform 0.36s cubic-bezier(0.3, 0.7, 0.3, 1), opacity 0.2s; }
+.answer.is-open p { transform: none; opacity: 1; }
+
+/* A button with height. Its side is a shadow without blur. */
+.key {
+  --tall: 5px;
+  --up: calc(var(--r, 1) * var(--tall));
+  --face: var(--panel);
+  --side: var(--side-paper);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 46px; padding: 0 22px; border-radius: 9px; border: 1px solid var(--line-strong);
+  background: var(--face); color: var(--ink); font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer;
+  transform: translateY(calc(var(--up) * -1));
+  box-shadow: 0 var(--up) 0 var(--side), 0 calc(var(--up) * 2) calc(var(--up) * 1.6) calc(var(--up) * -0.5) rgba(0, 0, 0, 0.24);
+}
+.key:not([data-folded]) { transition: transform 0.13s ease-out, box-shadow 0.13s ease-out; }
+.key[data-folded] { transform: translateY(calc(var(--up) * -1)) scale(calc(0.82 + var(--r) * 0.18)); opacity: calc(0.12 + var(--r)); }
+@media (hover: hover) { .key:hover { --tall: 7px; } .key.is-small:hover { --tall: 4px; } }
+.key.is-small { --tall: 3px; min-height: 36px; padding: 0 14px; font-size: 13px; border-radius: 7px; }
+.key.key:active, .key.key[aria-pressed='true'] { --tall: 1px; }
+.key-ink, .key[aria-pressed='true'] { --face: var(--ink); --side: var(--side-ink); color: var(--paper); border-color: var(--ink); }
+.key-gold { --face: var(--accent); --side: var(--side-gold); color: #1C2624; border-color: var(--accent); font-weight: 600; }
+.key-slab { --face: var(--ink); --side: var(--side-slab); color: var(--paper); border-color: var(--side-slab); }
+.key:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+/* Whatever the keyboard has reached stands, wherever it is on the page */
+.rise:focus-within, .key:focus { --r: 1 !important; }
+@media print { .rise, .key { --r: 1 !important; } }
+
+/* ---------- Messages after an action ---------- */
+.toast { position: fixed; left: 50%; bottom: 24px; z-index: 100; width: max-content; max-width: min(420px, calc(100vw - 32px)); padding: 11px 16px; border-radius: 6px; font-size: 13px; line-height: 1.45; box-shadow: var(--shadow-lift); transform: translateX(-50%); animation: toast-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+@keyframes toast-in { from { transform: translate(-50%, 16px); opacity: 0; } }
+@media (max-width: 767px) { .toast { top: 62px; bottom: auto; } } /* the buttons that matter are at the bottom */
+@media (min-width: 768px) { .toast { left: calc(50% + 110px); } } /* the middle of the page beside the menu */
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
+/* ---------- Dashboard: the yard in 3D, and what can be done in it ---------- */
+.yard-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding-top: 4px; }
+.yard-key { justify-content: flex-start; gap: 12px; padding: 9px 14px; min-height: 62px; white-space: normal; line-height: 1.3; }
+.yard-count { font-size: 30px; font-weight: 600; line-height: 1; min-width: 26px; text-align: center; opacity: 0.35; }
+.yard-count.is-open { opacity: 1; animation: count-in 0.3s cubic-bezier(0.25, 0.8, 0.35, 1.4); }
+@keyframes count-in { from { transform: scale(1.6); opacity: 0.2; } }
+.yard-title:focus { outline: none; }
+.yard-key-text { display: block; font-size: 12px; font-weight: 400; opacity: 0.7; }
+.yard-front { display: grid; gap: 14px; margin-top: 16px; }
+@media (min-width: 1024px) { .yard-front { grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(272px, 27vw, 340px); height: clamp(380px, 58vh, 620px); } }
+
+.yard { position: relative; overflow: hidden; overflow: clip; height: clamp(250px, 38vh, 420px); border: 1px solid var(--line); border-radius: 4px; background: var(--panel); cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+/* Out of the flow, so that the size of its pixels never stretches the frame */
+.yard canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.yard.is-dragging, .yard.is-dragging * { cursor: grabbing; }
+.yard-spot { position: absolute; left: 0; top: 0; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.yard-spot:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.yard[data-station='bay'] .yard-spot[data-key^='order:'] { cursor: grab; touch-action: none; }
+.yard-tag { position: absolute; left: 50%; bottom: calc(100% + 5px); transform: translateX(-50%); display: none; width: max-content; max-width: 170px; padding: 4px 8px; border-radius: 4px; background: var(--ink); color: var(--paper); font-size: 11.5px; line-height: 1.35; text-align: center; pointer-events: none; z-index: 3; }
+.yard-tag b { display: block; font-weight: 600; }
+.yard-tag.is-always, .yard-spot:hover .yard-tag, .yard-spot:focus-visible .yard-tag { display: block; }
+.yard-tag.is-bad { background: var(--red); color: #fff; }
+html.dark .yard-tag.is-bad { color: #1C2624; }
+.yard.is-dragging .yard-tag { display: none; }
+.yard-tag { transition: opacity 0.15s; }
+.yard[data-flying] .yard-tag { opacity: 0; transition: none; }
+@media (min-width: 1024px) { .yard { height: 100%; } }
+.yard-back { position: absolute; left: 12px; top: 14px; }
+.yard-day { position: absolute; right: 12px; top: 14px; display: flex; align-items: center; gap: 10px; }
+.yard-clock { font-size: 13px; font-weight: 600; }
+
+.yard-panel { padding: 14px 16px 16px; min-height: 0; overflow: hidden auto; }
+.yard-todo { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 9px 8px; border-radius: 6px; text-align: left; font-size: 13.5px; line-height: 1.35; }
+.yard-todo b { display: block; font-weight: 500; }
+.yard-todo span span { display: block; font-size: 12.5px; color: var(--ink-soft); }
+.yard-todo svg { flex: none; color: var(--ink-faint); transition: transform 0.15s; }
+.yard-todo:hover { background: var(--slate-soft); }
+.yard-todo:hover svg { transform: translateX(3px); color: var(--ink); }
+.yard-hint { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 1.55; color: var(--ink-soft); }
+.yard-hint b { color: var(--ink); font-weight: 600; }
+.yard-item { padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 6px; }
+.yard-item.is-chosen { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+/* Bars: how full a rack is, and how much of its credit a shop has used */
+.yard-level, .yard-gauge { position: relative; display: flex; height: 7px; margin-top: 7px; border-radius: 3px; background: var(--slate-soft); }
+.yard-gauge { height: 14px; margin-top: 0; }
+.yard-level i, .yard-gauge i { display: block; height: 100%; background: var(--accent); border-radius: 3px 0 0 3px; }
+.yard-gauge i { background: var(--slate); }
+.yard-level i.is-new, .yard-gauge i.is-new { border-radius: 0; background: repeating-linear-gradient(-45deg, var(--accent) 0 3px, transparent 3px 6px); }
+.yard-gauge i.is-new { background: repeating-linear-gradient(-45deg, var(--amber) 0 4px, transparent 4px 8px); }
+.yard-level em, .yard-gauge em { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--red); }
+
+.yard-range { -webkit-appearance: none; appearance: none; width: 100%; height: 30px; margin: 0; background: none; cursor: pointer; }
+.yard-range::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--slate-soft); }
+.yard-range::-moz-range-track { height: 6px; border-radius: 3px; background: var(--slate-soft); }
+.yard-range::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 24px; margin-top: -11px; border: 1px solid var(--side-gold); border-radius: 5px; background: var(--accent); box-shadow: 0 3px 0 var(--side-gold); }
+.yard-range::-moz-range-thumb { width: 28px; height: 21px; border: 1px solid var(--side-gold); border-radius: 5px; background: var(--accent); box-shadow: 0 3px 0 var(--side-gold); }
+.yard-range:active::-webkit-slider-thumb { transform: translateY(2px); box-shadow: 0 1px 0 var(--side-gold); }
+.yard-range:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+
+/* An order slip: pulled to the right it is approved, to the left it stays on hold */
+.slip-card, .slip-under { border: 1px solid var(--line-strong); background: var(--panel-2); }
+.slip-card { position: relative; padding: 13px 14px 15px; border-radius: 3px; box-shadow: var(--shadow-lift); cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1.2); }
+.slip-card.is-held { cursor: grabbing; transition: none; }
+.slip-card::before { content: ''; position: absolute; left: 0; right: 0; top: -1px; border-top: 3px double var(--red); opacity: 0.5; }
+.slip-under { position: absolute; inset: 0; border-radius: 3px; transform: rotate(1.6deg) translate(3px, 4px); }
+.slip-note { margin: 11px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--accent); font-size: 12.5px; line-height: 1.5; color: var(--ink-soft); }
+.slip-stamp { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.slip-card.is-gone { animation: slip-right 0.36s 0.68s cubic-bezier(0.5, 0, 0.8, 0.4) forwards; }
+.slip-card.is-hold { animation-name: slip-left; }
+@keyframes slip-right { to { transform: translateX(70%) rotate(7deg); opacity: 0; } }
+@keyframes slip-left { to { transform: translateX(-70%) rotate(-7deg); opacity: 0; } }
+
+.yard-order { display: grid; grid-template-columns: minmax(0, 1fr) auto 128px; align-items: center; gap: 4px 18px; width: 100%; padding: 10px 16px; text-align: left; font-size: 13px; }
+.yard-order b { display: block; font-weight: 500; }
+.yard-order span span { font-size: 12px; color: var(--ink-soft); }
+.yard-order:hover, .yard-more:hover { background: var(--slate-soft); }
+.yard-amount { font-weight: 600; }
+.yard-way { font-size: 12px; color: var(--ink-soft); }
+.yard-way > span { display: flex; gap: 3px; margin-bottom: 5px; }
+.yard-way i { flex: 1; height: 4px; border-radius: 2px; background: var(--line-strong); opacity: 0.55; }
+.yard-way i.is-on { background: var(--slate); opacity: 1; }
+.yard-way.is-done i.is-on { background: var(--green); }
+.yard-way.is-warn i.is-on { background: var(--amber); }
+.yard-way.is-bad i.is-on { background: var(--red); }
+.yard-more { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 11px 16px; text-align: left; font-size: 13px; }
+
+@media (max-width: 1023px) { .yard-key-text { display: none; } }
+@media (max-width: 640px) {
+  .yard-keys { gap: 8px; }
+  .yard-key { flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 8px 2px; min-height: 60px; font-size: 12px; text-align: center; }
+  .yard-key > span:last-child { text-align: center; }
+  .yard-count { font-size: 22px; }
+  .yard-order { grid-template-columns: minmax(0, 1fr) auto; }
+  .yard-way { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; }
+  .yard-way > span { flex: 1; margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slip-card { transition: none; }
+  .yard-count.is-open { animation: none; }
+  .slip-card.is-gone { animation: none; }
+}
 
 /* ---------- Homepage: what each person may not see is inked out ---------- */
 .inked {

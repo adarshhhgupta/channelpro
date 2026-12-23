@@ -7,7 +7,7 @@ export const ToastNotification: React.FC = () => {
   if (!toastMessage) return null;
 
   return (
-    <div className="fixed bottom-6 right-6 bg-[var(--ink)] text-white px-4 py-3 rounded-sm text-xs mono shadow-xl z-[100] animate-bounce max-w-sm border border-slate-700">
+    <div key={toastMessage} role="status" className="toast bg-[var(--ink)] text-[var(--paper)]">
       {toastMessage}
     </div>
   );

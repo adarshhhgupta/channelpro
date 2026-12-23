@@ -62,12 +62,12 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
             <div className="w-5 h-5 border-[1.5px] border-[#C9A15C] flex items-center justify-center mono text-[10px] font-bold text-[#C9A15C]">
               C
             </div>
-            <span className="display font-semibold text-sm tracking-tight text-[#1C2624]">ChannelPro</span>
+            <span className="display font-semibold text-sm tracking-tight text-[#1C2624] hidden min-[430px]:inline">ChannelPro</span>
           </button>
 
           <span className="text-slate-300 hidden sm:inline">|</span>
 
-          <span className="mono text-xs text-slate-500 tracking-wide hidden lg:inline">
+          <span className="mono text-xs text-slate-500 tracking-wide hidden xl:inline">
             {role === 'distributor' && 'Shree Ganesh Distributors · Bengaluru zone'}
             {role === 'retailer' && 'Sri Krishna Stores · Retailer Portal'}
             {role === 'warehouse_staff' && 'Central Depot Warehouse · Bengaluru'}
@@ -94,7 +94,7 @@ const DistributorAppShell: React.FC<{ role: Role; setRole: (r: Role) => void }> 
             </span>
           ) : (
             <span
-              className="hidden md:inline-flex items-center px-2 py-0.5 rounded-sm bg-slate-100 border border-slate-200 text-slate-600 mono text-[10px]"
+              className="hidden md:inline-flex items-center px-2 py-0.5 rounded-sm bg-slate-100 border border-slate-200 text-slate-600 mono text-[10px] whitespace-nowrap"
               title="Backend unreachable or running in memory mode — showing local demo data"
             >
               demo data
