@@ -6,7 +6,8 @@ services:
     plan: free
     rootDir: backend
     buildCommand: npm install && npm run build
-    startCommand: npm start
+    # Not "npm start": npm alone takes over a second on the free plan, while a visitor waits.
+    startCommand: node dist/server.js
     healthCheckPath: /api/health
     # GitHub Actions deploys after the tests pass (.github/workflows/ci.yml).
     autoDeployTrigger: "off"

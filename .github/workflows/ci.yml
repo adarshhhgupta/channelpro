@@ -57,6 +57,17 @@ jobs:
         working-directory: frontend
         run: npx tsc --noEmit && npm run build
 
+      # The homepage is the first thing people see, often on a phone. The apps behind it load later.
+      - name: Check the homepage stays a small download
+        working-directory: frontend/dist
+        run: |
+          kb=$(grep -oE '/assets/[^"]+\.(js|css)' index.html | sort -u | while read -r f; do gzip -c ".$f"; done | wc -c | awk '{ print int($1 / 1024) }')
+          echo "Homepage: $kb KB"
+          [ "$kb" -lt 110 ] || { echo "::error::The homepage now downloads $kb KB (limit 110). Something large is imported by App.tsx or LandingPage.tsx."; exit 1; }
+
+      - name: Check both copies of the workspace rules are the same
+        run: cmp backend/src/engines/workspace.engine.ts frontend/src/workspace/engine.ts
+
       - name: Test frontend
         working-directory: frontend
         run: npm test

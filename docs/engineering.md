@@ -18,12 +18,46 @@ use generated data; they are not results from real distributors.
 
 ## Data that cannot go wrong twice
 
-- **One writer per workspace** (`pg_advisory_xact_lock`): 12 simultaneous approvals for stock that covers 4 give exactly 4.
+- **Versioned saves** (optimistic concurrency): every workspace has a version number. A save is one SQL statement that applies only if the version is still the one its changes were computed from; otherwise it reads again and recomputes. Approvals sent through two servers at once, for stock that covers 4 of 8 orders, give exactly 4.
 - **Idempotency keys**: a repeated tap or network retry returns the first result.
 - **Transactional outbox**: outgoing messages commit with the change that caused them, then retry with exponential backoff and jitter (`FOR UPDATE SKIP LOCKED`, leases, dead-letter after 8 tries).
 - **Payments**: HMAC-verified webhooks, inbox de-duplication, a payment id derived from the gateway's id, and a reconciler every 10 minutes for lost webhooks. Ten simultaneous copies of one webhook book one payment.
 - **Audit trail**: per-workspace SHA-256 hash chain; a trigger refuses edits, and `/api/ws/audit/verify` finds tampering.
 - **Hash indexes** in the workspace engine replaced O(bills × payments) scans: 1,657 ms to 46 ms for 6,000 bills.
+
+## Speed when the database is far away (`backend/src/repositories/workspace.store.ts`)
+
+The server is in Oregon and the database in Mumbai, about 0.2 seconds per trip. What a request costs is
+how many trips it makes, so:
+
+- **Reading is one trip.** The query sends our version number and returns the data only if it has moved on. Otherwise the copy in memory is used (limited in size, shared read-only, dropped after 10 minutes).
+- **Saving is that trip and one more**, however much changes: records, logins, history entry, outgoing messages and the idempotency key go in a single all-or-nothing statement.
+- **Open tabs** ask for news every 25 seconds with `If-None-Match`; when nothing changed the answer is an empty 304. This also keeps a free Supabase project within its monthly data allowance.
+- **Starting** checks for new migrations in one trip, and libraries only a few people need load on first use.
+
+Measured with the compiled server limited to a tenth of a processor (Render's free plan) and a wire
+220 ms long to the database:
+
+| | Before | After |
+|---|---|---|
+| Server start | 15.6 s | 2.7 s |
+| Record an expense | 4.1 s, 19 trips | 0.5 s, 2 trips |
+| Mark 63 notifications read | 10.0 s, 45 trips | 0.5 s, 2 trips |
+| Approve an order | 5.3 s, 24 trips | 0.5 s, 2 trips |
+
+Moving the server next to the database would help further: Render cannot move a service, but a new one
+can be created in Singapore.
+
+## The first visit
+
+The free server sleeps after 15 quiet minutes. The homepage wakes it on opening (`frontend/src/lib/wake.ts`),
+demo logins are offered before it is up, and a login chosen early goes through by itself. The homepage
+downloads 73 KB (it was 384 KB): the apps behind it load while people read, and CI fails if it grows past 110 KB.
+
+The demo workspace is made again each day, so its "today" is never empty and visitors' entries do not pile up.
+`.github/workflows/daily-check.yml` logs in to it every morning and emails you if anything is broken. That
+daily use should also stop Supabase pausing the free project after a quiet week. GitHub switches scheduled
+workflows off after 60 days without a commit, and emails first.
 
 ## Machine learning (`backend/src/ml`, no ML libraries)
 
@@ -53,10 +87,13 @@ it with brute force on small cases. Distances are straight lines × 1.35, not li
 ## Backups
 
 `.github/workflows/backup.yml` runs nightly: dump, AES-256 encrypt, restore into a throwaway database,
-keep 30 days. Add two repository secrets to switch it on:
+keep 30 days. **It is off until two repository secrets exist** (GitHub → Settings → Secrets and variables →
+Actions), and until then its backup job shows as skipped:
 
 - `BACKUP_DATABASE_URL`: Supabase → Connect → **Session pooler** address (port 5432)
 - `BACKUP_PASSPHRASE`: a long random phrase. **Store it somewhere else too**; without it backups cannot be opened.
+
+Then Actions → Database backup → Run workflow, and check that "Back up and test the restore" is green.
 
 Open one: `gpg --decrypt file.dump.gpg > db.dump`, then `pg_restore --no-owner -d <database> db.dump`.
 

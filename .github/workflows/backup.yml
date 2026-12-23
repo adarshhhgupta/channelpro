@@ -9,7 +9,30 @@ permissions:
   contents: read
 
 jobs:
+  # Separate jobs, so a night without a backup shows "skipped" instead of a green tick on the backup.
+  setup:
+    name: Are the secrets set?
+    runs-on: ubuntu-latest
+    outputs:
+      on: ${{ steps.ready.outputs.on }}
+    env:
+      SOURCE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - id: ready
+        run: |
+          if [ -z "$SOURCE_URL" ] || [ -z "$PASSPHRASE" ]; then
+            echo "::warning title=Backups are OFF::Nothing was saved. Add the BACKUP_DATABASE_URL and BACKUP_PASSPHRASE secrets (docs/engineering.md)."
+            echo "## Backups are OFF: nothing was saved tonight" >> "$GITHUB_STEP_SUMMARY"
+            echo "Add the \`BACKUP_DATABASE_URL\` and \`BACKUP_PASSPHRASE\` secrets. Steps: docs/engineering.md, Backups." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          fi
+
   backup:
+    name: Back up and test the restore
+    needs: setup
+    if: needs.setup.outputs.on == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -17,16 +40,7 @@ jobs:
       PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check it is set up
-        id: ready
-        run: |
-          if [ -z "$SOURCE_URL" ] || [ -z "$PASSPHRASE" ]; then
-            echo "::warning::Backups are OFF. Add the BACKUP_DATABASE_URL and BACKUP_PASSPHRASE secrets (docs/engineering.md)."
-          else
-            echo "on=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: Back up, encrypt and test the restore
-        if: steps.ready.outputs.on == 'true'
         run: |
           docker run -d --name restore -e POSTGRES_PASSWORD=x pgvector/pgvector:pg17 >/dev/null
           until docker exec restore pg_isready -U postgres -q; do sleep 1; done; sleep 3
@@ -35,7 +49,6 @@ jobs:
           docker exec -e SOURCE_URL -e PASSPHRASE -e RESTORE_URL=postgresql://postgres:x@localhost/postgres -e OUT=/backup.dump.gpg restore bash /backup.sh
           docker cp restore:/backup.dump.gpg "channelpro-$(date -u +%F).dump.gpg"
       - name: Keep it for 30 days
-        if: steps.ready.outputs.on == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: channelpro-backup

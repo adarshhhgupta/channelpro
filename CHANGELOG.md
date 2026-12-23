@@ -1,5 +1,26 @@
 # Changelog
 
+## 24 December 2026
+
+### Faster
+- **Saving takes about half a second of server time instead of 4 to 17 seconds.** The server and database are far apart, and each save made up to 47 trips between them; now it makes 2.
+- **The server starts in about 3 seconds of its own time instead of 15**, and the homepage wakes it as soon as it opens.
+- **The homepage downloads 73 KB instead of 384 KB.** The rest loads while people read.
+- Tabs left open no longer download everything every 25 seconds when nothing has changed.
+
+(Measured under production-like limits: a tenth of a processor, 220 ms to the database.)
+
+### Better first visit
+- "Try the demo workspace" opens the list of demo people directly, without waiting for the server.
+- A clear message while the server starts, and the chosen login goes through by itself.
+- Coming back with a saved login no longer shows an error when the server was asleep.
+- The demo is made fresh every day, with sales, deliveries and attendance for today.
+
+### Reliability
+- Two servers can save to the same workspace at once without losing or repeating anything.
+- A daily check logs in to the live site and sends an email if something is broken. It also keeps the free database in use, so it is not paused.
+- The backup now shows as skipped, not successful, until its two secrets are added.
+
 ## 22 December 2026
 
 93+ files changed, over 10,000 lines added. Checked by the automated tests and a crash test on every push.

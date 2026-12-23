@@ -1,0 +1,20 @@
+name: Daily check of the live site
+
+# Two reasons. If the site is broken you get an email instead of finding out from a visitor. And Supabase
+# pauses a free database after a quiet week, which would break every login; one real visit a day is use.
+on:
+  schedule:
+    - cron: "23 0 * * *" # 5:53 am in India
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  visit:
+    name: Visit the site and log in
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/check-live.sh
