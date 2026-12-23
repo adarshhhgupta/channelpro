@@ -92,10 +92,18 @@ jobs:
         working-directory: backend
         run: npm run test:crash
 
+      # Once with the test data, and once like the live site: the classic tables are empty, the password has
+      # an @ in it, and the address carries an option only the app understands.
       - name: Test backup and restore
+        env:
+          PASSPHRASE: only for this test run
+          OUT: /tmp/b.gpg
         run: |
-          psql "$DATABASE_URL" -qc "CREATE DATABASE restore_test"
-          SOURCE_URL="$DATABASE_URL" RESTORE_URL="${DATABASE_URL%/*}/restore_test" PASSPHRASE=ci-only OUT=/tmp/b.gpg scripts/backup.sh
+          server="${DATABASE_URL%/*}"
+          psql "$DATABASE_URL" -q -c "CREATE DATABASE restore_1" -c "CREATE DATABASE restore_2" -c "CREATE DATABASE like_live" -c "CREATE ROLE backup_test SUPERUSER LOGIN PASSWORD 'p@ss:w%rd'"
+          SOURCE_URL="$DATABASE_URL" RESTORE_URL="$server/restore_1" scripts/backup.sh
+          (cd backend && export DATABASE_URL="$server/like_live" && npm run -s db:migrate && node -e "require('./dist/services/workspace.demo').ensureDemoWorkspace().then(() => process.exit(0))")
+          SOURCE_URL="postgresql://backup_test:p@ss:w%25rd@localhost:5432/like_live?pgbouncer=true" RESTORE_URL="$server/restore_2" scripts/backup.sh
 
   deploy:
     # Runs only after every step of `verify` succeeded, and only for pushes to main

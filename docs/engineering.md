@@ -90,8 +90,8 @@ it with brute force on small cases. Distances are straight lines × 1.35, not li
 keep 30 days. **It is off until two repository secrets exist** (GitHub → Settings → Secrets and variables →
 Actions), and until then its backup job shows as skipped:
 
-- `BACKUP_DATABASE_URL`: Supabase → Connect → **Session pooler** address (port 5432)
-- `BACKUP_PASSPHRASE`: a long random phrase. **Store it somewhere else too**; without it backups cannot be opened.
+- `BACKUP_DATABASE_URL`: the value of `DATABASE_URL` in Render (channelpro-backend → Environment), exactly as it is
+- `BACKUP_PASSPHRASE`: five or six random words, at least 16 characters. The repository is public, so anybody signed in to GitHub can download the encrypted file and try to guess it. **Store it somewhere else too**; without it backups cannot be opened.
 
 Then Actions → Database backup → Run workflow, and check that "Back up and test the restore" is green.
 

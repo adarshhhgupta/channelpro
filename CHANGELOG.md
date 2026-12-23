@@ -20,6 +20,7 @@
 - Two servers can save to the same workspace at once without losing or repeating anything.
 - A daily check logs in to the live site and sends an email if something is broken. It also keeps the free database in use, so it is not paused.
 - The backup now shows as skipped, not successful, until its two secrets are added.
+- The backup's restore test would have failed on the live database, whose classic tables are empty. It now compares every row, and accepts the database address exactly as Render shows it.
 
 ## 22 December 2026
 

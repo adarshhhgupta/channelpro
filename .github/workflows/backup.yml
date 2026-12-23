@@ -42,7 +42,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Back up, encrypt and test the restore
         run: |
-          docker run -d --name restore -e POSTGRES_PASSWORD=x pgvector/pgvector:pg17 >/dev/null
+          # Checks the address first, and uses tools at least as new as the database.
+          major=$(docker run --rm -e SOURCE_URL -v "$PWD/scripts:/scripts:ro" pgvector/pgvector:pg17 bash /scripts/backup.sh version)
+          docker run -d --name restore -e POSTGRES_PASSWORD=x "pgvector/pgvector:pg$(( major > 17 ? major : 17 ))" >/dev/null
           until docker exec restore pg_isready -U postgres -q; do sleep 1; done; sleep 3
           docker exec restore sh -c 'apt-get update -qq && apt-get install -yqq gnupg >/dev/null'
           docker cp scripts/backup.sh restore:/backup.sh
