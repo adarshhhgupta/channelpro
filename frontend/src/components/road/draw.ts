@@ -1,0 +1,299 @@
+import { BUILDINGS, carton, DOOR_WALL, type Face, type Mark, type Paint, type Part, shutter, TRUCK, type V, VAN, WHEELS } from './models';
+import { between, type Camera, clamp, isTall, mix, PLACES, sceneAt } from './story';
+
+/**
+ * Draws one moment of the road on a plain canvas, without a 3D library: flat-shaded shapes with ink
+ * outlines, painted from far to near so that nearer things cover the ones behind them.
+ */
+
+export type RGB = [number, number, number];
+export type Palette = Record<Paint | 'paper' | 'air' | 'red' | 'shade', RGB>;
+export interface Frame {
+  width: number;
+  height: number;
+  /** Device pixels per CSS pixel. */
+  ratio: number;
+  /** Where the camera's target lands, and how strongly it magnifies. */
+  cx: number;
+  cy: number;
+  focal: number;
+}
+
+const PAGE = { x0: -6, x1: 50, z0: -8.5, z1: 8.5, thick: 0.45 };
+/** Closer to the camera than this, things are cut off. */
+const NEAR = 0.8;
+
+/** Where each letter of a word starts, and at the end how long the word is, for letters 100 high. */
+const measured = new Map<string, number[]>();
+function lettering(ctx: CanvasRenderingContext2D, text: string): number[] {
+  let places = measured.get(text);
+  if (!places) measured.set(text, (places = Array.from({ length: text.length + 1 }, (_, i) => ctx.measureText(text.slice(0, i)).width)));
+  return places;
+}
+/** To be called when the web fonts have arrived. */
+export const forgetLettering = () => measured.clear();
+
+/** The drawing tools for one camera. */
+function tools(ctx: CanvasRenderingContext2D, frame: Frame, c: Camera, pal: Palette) {
+  const [sy, cy, sp, cp] = [Math.sin(c.yaw), Math.cos(c.yaw), Math.sin(c.pitch), Math.cos(c.pitch)];
+  const { width, height, ratio, focal } = frame;
+
+  /** A point as the camera sees it: how far right, how far up, how far away. */
+  const look = ([x, y, z]: V): V => {
+    const [dx, dy, dz] = [x - c.x, y - c.y, z - c.z];
+    return [dx * cy + dz * sy, dx * sy * sp + dy * cp - dz * cy * sp, c.dist + dx * sy * cp - dy * sp - dz * cy * cp];
+  };
+  const onScreen = ([x, y, d]: V): [number, number] => [frame.cx + (focal * x) / d, frame.cy - (focal * y) / d];
+  /** A colour, darkened by `shade`, and paler the further away it is. */
+  const rgb = (a: RGB, d: number, shade = 0) => {
+    const haze = clamp((d - c.dist * 1.25) / 34) * 0.8;
+    return `rgb(${[0, 1, 2].map((i) => Math.round(mix(mix(a[i], pal.shade[i], shade), pal.air[i], haze))).join()})`;
+  };
+  const pen = (d: number) => Math.min(1.7, Math.max(0.55, (focal / d) * 0.031));
+
+  /** Makes a shape the current path, cut off where it passes behind the camera. Returns its distance, or 0 if nothing of it is on the screen. */
+  const outline = (seen: V[], closed: boolean): number => {
+    let cut = seen;
+    if (seen.some((q) => q[2] < NEAR)) {
+      cut = [];
+      seen.forEach((a, i) => {
+        if (a[2] >= NEAR) cut.push(a);
+        const b = seen[(i + 1) % seen.length];
+        const crosses = a[2] >= NEAR !== b[2] >= NEAR;
+        if (crosses && (closed || i < seen.length - 1)) {
+          const k = (NEAR - a[2]) / (b[2] - a[2]);
+          cut.push([mix(a[0], b[0], k), mix(a[1], b[1], k), NEAR]);
+        }
+      });
+    }
+    if (cut.length < 2) return 0;
+    const points = cut.map(onScreen);
+    const all = (test: (p: [number, number]) => boolean) => points.every(test);
+    if (all((p) => p[0] < -4) || all((p) => p[0] > width + 4) || all((p) => p[1] < -4) || all((p) => p[1] > height + 4)) return 0;
+    ctx.beginPath();
+    points.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    if (closed) ctx.closePath();
+    return cut.reduce((s, q) => s + q[2], 0) / cut.length;
+  };
+  const trace = (points: V[], closed: boolean) => outline(points.map(look), closed);
+
+  const stroke = (points: V[], colour: RGB, alpha: number, thick = 1, closed = false) => {
+    const d = trace(points, closed);
+    if (!d) return;
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = rgb(colour, d);
+    ctx.lineWidth = pen(d) * thick;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  };
+  const fill = (points: V[], colour: RGB, shade = 0, alpha = 1) => {
+    if (!trace(points, true)) return;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = rgb(colour, 0, shade);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  };
+
+  /** Words lying on the page. Each letter gets its own perspective. Returns half their length. */
+  const write = (text: string, x: number, z: number, size: number, colour: RGB, alpha: number, turn = 0): number => {
+    ctx.font = '600 100px "Space Grotesk", sans-serif';
+    const places = lettering(ctx, text);
+    const k = size / 100;
+    const half = (places[text.length] * k) / 2;
+    const [tx, tz] = [Math.cos(turn), Math.sin(turn)];
+    ctx.globalAlpha = alpha;
+    for (let i = 0; i < text.length; i++) {
+      const u = places[i] * k - half;
+      const p: V = [x + tx * u, 0, z + tz * u];
+      const seen = look(p);
+      if (seen[2] < 3) continue;
+      const o = onScreen(seen);
+      const room = (focal * size * 1.5) / seen[2];
+      if (o[0] < -room || o[0] > width + room || o[1] < -room || o[1] > height + room) continue;
+      // One small step along the line and one down the page show how this letter leans.
+      const a = onScreen(look([p[0] + tx * 0.1, 0, p[2] + tz * 0.1]));
+      const b = onScreen(look([p[0] - tz * 0.1, 0, p[2] + tx * 0.1]));
+      const s = k * 10 * ratio;
+      ctx.setTransform((a[0] - o[0]) * s, (a[1] - o[1]) * s, (b[0] - o[0]) * s, (b[1] - o[1]) * s, o[0] * ratio, o[1] * ratio);
+      ctx.fillStyle = rgb(colour, seen[2]);
+      ctx.fillText(text[i], 0, 0);
+    }
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.globalAlpha = 1;
+    return half;
+  };
+
+  /** Is the outside of this face towards the camera? */
+  const facing = (seen: V[]) => {
+    const [a, b, e] = [seen[0], seen[1], seen[seen.length - 1]];
+    const [u, v] = [[b[0] - a[0], b[1] - a[1], b[2] - a[2]], [e[0] - a[0], e[1] - a[1], e[2] - a[2]]];
+    return (u[1] * v[2] - u[2] * v[1]) * a[0] + (u[2] * v[0] - u[0] * v[2]) * a[1] + (u[0] * v[1] - u[1] * v[0]) * a[2] > 1e-6;
+  };
+  /** Draws a model standing at `x, y, z`, grown to `up` of its height. `more` are extra marks for some of its faces. */
+  const build = (model: Part[], [x, y, z]: V, up = 1, more?: (face: Face) => Mark[]) => {
+    const put = (p: V): V => [p[0] + x, p[1] * up + y, p[2] + z];
+    const solidity = clamp(up * 5); // still a drawing on the page while it is almost flat
+    const parts = model.map((part) => ({ part, d: look(put(part.at))[2] })).sort((a, b) => a.part.layer - b.part.layer || b.d - a.d);
+    for (const { part } of parts) {
+      for (const face of part.faces) {
+        const seen = face.p.map((p) => look(put(p)));
+        if (!facing(seen)) continue;
+        const d = outline(seen, true);
+        if (!d) continue;
+        ctx.globalAlpha = solidity;
+        ctx.fillStyle = rgb(pal[face.paint], d, face.tone);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = rgb(pal.ink, d);
+        ctx.lineWidth = pen(d);
+        ctx.stroke();
+        for (const mark of [...(face.on ?? []), ...(more?.(face) ?? [])]) {
+          const m = trace(mark.p.map(put), Boolean(mark.paint));
+          if (!m) continue;
+          if (mark.paint) {
+            ctx.globalAlpha = solidity;
+            ctx.fillStyle = rgb(pal[mark.paint], m, face.tone);
+            ctx.fill();
+          }
+          ctx.globalAlpha = mark.paint ? 1 : 0.45;
+          ctx.strokeStyle = rgb(pal.ink, m);
+          ctx.lineWidth = pen(m) * 0.75;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+  };
+  /** The shadow of a box on the page, falling to the back right. */
+  const shadow = (x0: number, x1: number, z0: number, z1: number, tall: number, up: number) => {
+    const [sx, sz] = [tall * up * 0.55, -tall * up * 0.28];
+    fill([[x0, 0, z1], [x1, 0, z1], [x1 + sx, 0, z1 + sz], [x1 + sx, 0, z0 + sz], [x0 + sx, 0, z0 + sz], [x0, 0, z0]], pal.shade, 0, 0.11 * up);
+  };
+
+  return { ctx, frame, pal, look, onScreen, rgb, pen, trace, stroke, fill, write, build, shadow };
+}
+type Tools = ReturnType<typeof tools>;
+
+/** The ledger: a block of paper with rows, double red rules between the columns, headings along the top, and the road across it. */
+function drawPage({ pal, stroke, fill, write }: Tools) {
+  const { x0, x1, z0, z1, thick } = PAGE;
+  fill([[x0 + 0.6, -thick, z1 + 1.1], [x1 + 1.2, -thick, z1 + 1.1], [x1 + 1.2, -thick, z0 + 0.6], [x0 + 0.6, -thick, z0 + 0.6]], pal.shade, 0, 0.09);
+  for (const x of [x0, x1]) fill([[x, 0, z1], [x, 0, z0], [x, -thick, z0], [x, -thick, z1]], pal.paper, 0.1);
+  fill([[x0, 0, z1], [x1, 0, z1], [x1, -thick, z1], [x0, -thick, z1]], pal.paper, 0.06);
+  for (const y of [-0.15, -0.3, -thick]) stroke([[x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0]], pal.ink, y === -thick ? 0.8 : 0.3, 0.7);
+
+  const top: V[] = [[x0, 0, z1], [x1, 0, z1], [x1, 0, z0], [x0, 0, z0]];
+  fill(top, pal.paper);
+  for (let z = z0 + 1.5; z < z1; z += 1) stroke([[x0, 0, z], [x1, 0, z]], pal.slate, 0.2, 0.7);
+  for (const x of [-4, 8, 22, 36, 48]) for (const gap of [0, 0.16]) stroke([[x + gap, 0, z0], [x + gap, 0, z1]], pal.red, 0.45, 0.7);
+  stroke(top, pal.ink, 0.8, 1, true);
+  for (const p of PLACES) write(p.book, p.x, z0 + 1.3, 0.85, pal.ink, 0.55);
+
+  for (const z of [0.15, 2.55]) stroke([[x0, 0, z], [x1, 0, z]], pal.ink, 0.75, 0.9);
+  for (let x = x0 + 0.4; x < x1; x += 1.6) stroke([[x, 0, 1.35], [x + 0.8, 0, 1.35]], pal.ink, 0.4, 0.9);
+}
+
+/** A rubber stamp on the page. `land` goes from 0 (in the air) to 1 (pressed down). */
+function drawStamp({ pal, stroke, write }: Tools, text: string, x: number, z: number, paint: Paint, land: number) {
+  if (land <= 0) return;
+  const size = 0.95 * mix(1.7, 1, land);
+  const turn = -0.12;
+  const half = write(text, x, z, size, pal[paint], land * 0.9, turn);
+  const [tx, tz] = [Math.cos(turn), Math.sin(turn)];
+  const corner = (u: number, v: number): V => [x + tx * u - tz * v, 0, z + tz * u + tx * v];
+  for (const [pad, thick] of [[0.42, 2.6], [0.26, 0.9]]) {
+    const [side, up, down] = [half + pad, -size * 0.7 - pad, pad];
+    stroke([corner(-side, up), corner(side, up), corner(side, down), corner(-side, down)], pal[paint], land * 0.9, thick, true);
+  }
+}
+
+function drawWheels({ ctx, pal, rgb, pen, trace, stroke }: Tools, x: number, up: number) {
+  const { radius, z } = WHEELS;
+  for (const offset of WHEELS.at) {
+    const rim = (angle: number, r: number): V => [x + offset + Math.cos(angle) * r, (radius + Math.sin(angle) * r) * up, z];
+    const d = trace(Array.from({ length: 20 }, (_, i) => rim((i / 20) * 2 * Math.PI, radius)), true);
+    if (!d) continue;
+    ctx.fillStyle = rgb(pal.wall, d);
+    ctx.fill();
+    ctx.strokeStyle = rgb(pal.ink, d);
+    ctx.lineWidth = pen(d) * 2.4;
+    ctx.stroke();
+    const turned = -x / radius; // the wheels roll with the road
+    for (const a of [turned, turned + Math.PI / 2]) stroke([rim(a, 0.24), rim(a + Math.PI, 0.24)], pal.ink, 1, 0.9);
+  }
+}
+
+/** The goods and the two vehicles. Vehicles are always nearer to us than the buildings, so they come after them. */
+function drawTraffic(tool: Tools, t: number) {
+  const { look, build, shadow } = tool;
+  const now = sceneAt(t);
+  const far = (v: V) => look(v)[2];
+  const vehicles = [
+    { x: now.truck, model: TRUCK, up: between(t, 0.55, 0.85) },
+    { x: now.van, model: VAN, up: between(t, 1.45, 1.75) },
+  ].sort((a, b) => far([b.x, 0, 1]) - far([a.x, 0, 1]));
+  const boxes = [...now.goods].sort((a, b) => a[1] - b[1] || far(b) - far(a));
+  const carriedBy = (x: number) => (v: V) => v[2] >= 0 && Math.abs(v[0] - x + 1) < 2;
+  const put = (test: (v: V) => boolean) => boxes.filter(test).forEach((v) => build(carton, v));
+
+  if (t > 0.57) put((v) => v[2] < 0); // on the ground, in front of a building
+  for (const { x, model, up } of vehicles) {
+    if (up < 0.02) continue;
+    shadow(x - 2.3, x + 2.35, 0.6, 2.05, 1.4, up);
+    build(model, [x, 0, 0], up);
+    drawWheels(tool, x, up);
+    put(carriedBy(x));
+  }
+  put((v) => v[2] >= 0 && !vehicles.some(({ x }) => carriedBy(x)(v))); // in the air
+  if (now.coin) drawCoin(tool, now.coin.at, now.coin.size);
+}
+
+function drawCoin({ ctx, frame, pal, look, onScreen, rgb, pen }: Tools, at: V, size: number) {
+  const seen = look(at);
+  const [x, y] = onScreen(seen);
+  const r = ((frame.focal * 0.62) / seen[2]) * size;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, 2 * Math.PI);
+  ctx.fillStyle = rgb(pal.green, seen[2]);
+  ctx.fill();
+  ctx.strokeStyle = rgb(pal.ink, seen[2]);
+  ctx.lineWidth = pen(seen[2]) * 1.2;
+  ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.font = `600 ${r * 1.25}px Inter, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText('₹', x, y + r * 0.44);
+  ctx.textAlign = 'start';
+}
+
+/** Lets the scene fade out behind the words: on the left of a wide screen, at the bottom of a phone. */
+function drawVeil({ ctx, frame: { width, height }, pal }: Tools, strength: number) {
+  if (strength <= 0) return;
+  const edge = Math.max(32, (width - 1116) / 2) + 350; // where the words end
+  const veil = isTall(width, height) ? ctx.createLinearGradient(0, height * 0.72, 0, height * 0.58) : ctx.createLinearGradient(edge, 0, edge + 130, 0);
+  veil.addColorStop(0, `rgba(${pal.air.join()},${strength})`);
+  veil.addColorStop(1, `rgba(${pal.air.join()},0)`);
+  ctx.fillStyle = veil;
+  ctx.fillRect(0, 0, width, height);
+}
+
+export function drawRoad(ctx: CanvasRenderingContext2D, frame: Frame, camera: Camera, t: number, pal: Palette): void {
+  ctx.setTransform(frame.ratio, 0, 0, frame.ratio, 0, 0);
+  ctx.clearRect(0, 0, frame.width, frame.height);
+  ctx.lineJoin = ctx.lineCap = 'round';
+  const tool = tools(ctx, frame, camera, pal);
+  const { built, shutter: open } = sceneAt(t);
+
+  drawPage(tool);
+  PLACES.forEach((p, i) => {
+    tool.write(p.name, p.x, 3.95, 1.05, pal.ink, 1);
+    drawStamp(tool, p.stamp, p.x + 0.4, 5.95, p.paint, clamp((t - p.at) / 0.05));
+    tool.shadow(p.from, p.from + p.size[0], -1 - p.size[1], -1, p.size[2], built[i]);
+  });
+  PLACES.map((p, i) => ({ p, i, d: tool.look([p.x, 0, -3])[2] }))
+    .filter(({ d }) => d > 2)
+    .sort((a, b) => b.d - a.d)
+    .forEach(({ p, i }) => tool.build(BUILDINGS[i], [p.from, 0, 0], Math.max(0.0001, built[i]), (face) => (face === DOOR_WALL ? shutter(open) : [])));
+  if (t > 0.3) drawTraffic(tool, t);
+  drawVeil(tool, between(t, 0.35, 0.85) - between(t, 4.15, 4.6));
+}
