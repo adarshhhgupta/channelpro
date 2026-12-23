@@ -35,8 +35,8 @@ export const OrdersPage: React.FC = () => {
       return;
     }
     const res = await attempt<{ number: string }>('approveOrder', { id });
-    if (res.ok) toast(`${res.result.number} approved and billed`);
-    else if (/override/i.test(res.error)) setOverride({ id, message: res.error });
+    if (res.ok) return; // the stamped slip says it
+    if (/override/i.test(res.error)) setOverride({ id, message: res.error });
     else toast(res.error, true);
   };
 
@@ -169,8 +169,7 @@ const NewOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     const order = await run<{ id: string; number: string }>('createOrder', { retailerId, items: lines, note }, (o) => `${o.number} created`);
     if (order && approveNow) {
       const res = await attempt('approveOrder', { id: order.id });
-      if (res.ok) toast(`${order.number} created and approved`);
-      else toast(`${order.number} saved for approval: ${res.error.replace(/ Approve anyway to override\.?/, '')}`, true);
+      if (!res.ok) toast(`${order.number} saved for approval: ${res.error.replace(/ Approve anyway to override\.?/, '')}`, true);
     }
     setBusy(false);
     if (order) onClose();

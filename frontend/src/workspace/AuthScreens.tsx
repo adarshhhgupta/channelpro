@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Building2, Check, KeyRound, Loader2, ShieldCheck, User } from 'lucide-react';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { wakeServer } from '../lib/wake';
@@ -11,13 +11,15 @@ interface Props {
   mode: 'signup' | 'login';
   /** For people who came to look, not to log in: the demo is on top. */
   demoFirst?: boolean;
+  /** Chosen on the homepage: log in as this person without another tap. */
+  demoAs?: string;
   plan?: PlanId;
   onSignedIn: (s: SignedIn) => void;
   onBack: () => void;
   onSwitch: (mode: 'signup' | 'login') => void;
 }
 
-export const AuthScreens: React.FC<Props> = ({ mode, demoFirst = false, plan, onSignedIn, onBack, onSwitch }) => {
+export const AuthScreens: React.FC<Props> = ({ mode, demoFirst = false, demoAs, plan, onSignedIn, onBack, onSwitch }) => {
   // Offered at once, not when the server has woken up. The server can still withdraw it (WS_DEMO=false).
   const [demo, setDemo] = useState<PublicInfo['demo']>(DEMO);
   useEffect(() => {
@@ -66,7 +68,7 @@ export const AuthScreens: React.FC<Props> = ({ mode, demoFirst = false, plan, on
             {mode === 'signup' ? (
               <SignupForm plan={plan} onSignedIn={onSignedIn} onLogin={() => onSwitch('login')} />
             ) : (
-              <LoginForms demo={demo} demoFirst={demoFirst} onSignedIn={onSignedIn} onSignup={() => onSwitch('signup')} />
+              <LoginForms demo={demo} demoFirst={demoFirst} demoAs={demoAs} onSignedIn={onSignedIn} onSignup={() => onSwitch('signup')} />
             )}
           </div>
         </div>
@@ -171,7 +173,7 @@ const SignupForm: React.FC<{ plan?: PlanId; onSignedIn: Props['onSignedIn']; onL
   );
 };
 
-const LoginForms: React.FC<{ demo: PublicInfo['demo']; demoFirst: boolean; onSignedIn: Props['onSignedIn']; onSignup: () => void }> = ({ demo, demoFirst, onSignedIn, onSignup }) => {
+const LoginForms: React.FC<{ demo: PublicInfo['demo']; demoFirst: boolean; demoAs?: string; onSignedIn: Props['onSignedIn']; onSignup: () => void }> = ({ demo, demoFirst, demoAs, onSignedIn, onSignup }) => {
   const [tab, setTab] = useState<'owner' | 'pin'>('owner');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -193,6 +195,17 @@ const LoginForms: React.FC<{ demo: PublicInfo['demo']; demoFirst: boolean; onSig
     }
   };
 
+  type Demo = NonNullable<PublicInfo['demo']>;
+  const enter = (d: Demo, l: Demo['logins'][number]) =>
+    void go(l.label, () => (l.role === 'owner' ? wsApi.login(d.ownerEmail, d.ownerPassword) : wsApi.pinLogin(d.code, l.phone, d.pin)));
+  const asked = useRef(false);
+  useEffect(() => {
+    const chosen = demo?.logins.find((l) => l.role === demoAs);
+    if (!demo || !chosen || asked.current) return;
+    asked.current = true;
+    enter(demo, chosen);
+  });
+
   const demoCard = demo && (
     <div className="ws-card p-4 space-y-3">
       <div className="flex items-center gap-2 text-[13px] font-medium">
@@ -204,11 +217,7 @@ const LoginForms: React.FC<{ demo: PublicInfo['demo']; demoFirst: boolean; onSig
           <button
             key={l.label}
             disabled={Boolean(busy)}
-            onClick={() =>
-              void go(l.label, () =>
-                l.role === 'owner' ? wsApi.login(demo.ownerEmail, demo.ownerPassword) : wsApi.pinLogin(demo.code, l.phone, demo.pin)
-              )
-            }
+            onClick={() => enter(demo, l)}
             className="ws-btn ws-btn-sm justify-start"
           >
             {busy === l.label && <Loader2 size={13} className="animate-spin" />}

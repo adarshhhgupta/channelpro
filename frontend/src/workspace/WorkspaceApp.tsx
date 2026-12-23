@@ -10,34 +10,41 @@ import { StaffApp } from './StaffApp';
 import { RetailerApp } from './RetailerApp';
 import { ManufacturerApp } from './ManufacturerApp';
 import { WakingNote } from './WakingNote';
+import { type Slip, slipFor, StampedSlip } from './stamps';
+import type { DemoRole } from '../components/WhoSeesWhat';
 
 interface Props {
   start: 'signup' | 'login' | 'demo';
   plan?: PlanId;
+  /** Log straight in to the demo as this person. */
+  demoAs?: DemoRole;
   onExit: () => void;
   /** Opens the full ChannelPro app (forecast, auto-reorder, WhatsApp orders, Tally-style books…). */
   onOpenFullApp?: () => void;
 }
 
 /** Entry to a subscriber's workspace: sign-up or log-in, then the app for that login's role. */
-export const WorkspaceApp: React.FC<Props> = ({ start, plan, onExit, onOpenFullApp }) => {
+export const WorkspaceApp: React.FC<Props> = ({ start, plan, demoAs, onExit, onOpenFullApp }) => {
   const [mode, setMode] = useState<'signup' | 'login'>(start === 'signup' ? 'signup' : 'login');
   const [shown, setShown] = useState<Shown | null>(null);
   const view: WsView | null = shown?.view ?? null;
   const latest = useRef<Shown | null>(null);
   latest.current = shown;
-  const [resume, setResume] = useState<'no' | 'opening' | 'failed'>(session.get() ? 'opening' : 'no');
-  const [toastMsg, setToastMsg] = useState<{ text: string; error: boolean } | null>(null);
+  const [resume, setResume] = useState<'no' | 'opening' | 'failed'>(start !== 'demo' && session.get() ? 'opening' : 'no');
+  const [toastMsg, setToastMsg] = useState<{ id: number; text: string; error: boolean; slip?: Slip } | null>(null);
   const timer = useRef<number | null>(null);
+  /** Only the first time: logging out must not log the same person straight back in. */
+  const [enterAs, setEnterAs] = useState(demoAs);
 
-  const toast = useCallback((text: string, error = false) => {
-    setToastMsg({ text, error });
+  const say = useCallback((text: string, error = false, slip?: Slip) => {
+    setToastMsg((was) => ({ id: (was?.id ?? 0) + 1, text, error, slip }));
     if (timer.current) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setToastMsg(null), error ? 6000 : 3500);
+    timer.current = window.setTimeout(() => setToastMsg(null), error ? 6000 : slip ? 2800 : 3500);
   }, []);
+  const toast = useCallback((text: string, error = false) => say(text, error), [say]);
 
   const logout = useCallback(() => {
-    session.set(null);
+    session.clear();
     setShown(null);
     setResume('no');
     setMode('login');
@@ -71,8 +78,8 @@ export const WorkspaceApp: React.FC<Props> = ({ start, plan, onExit, onOpenFullA
     }
   }, [logout]);
   useEffect(() => {
-    if (session.get()) void open();
-  }, [open]);
+    if (start !== 'demo' && session.get()) void open();
+  }, [open, start]);
 
   // Keep notifications and other people's updates fresh while the tab is open.
   useEffect(() => {
@@ -91,9 +98,11 @@ export const WorkspaceApp: React.FC<Props> = ({ start, plan, onExit, onOpenFullA
   const run = useCallback(
     async <T,>(name: WsCommand, body: unknown, success?: string | ((r: T) => string)): Promise<T | null> => {
       try {
+        const before = latest.current?.view;
         const res = await wsApi.action<T>(name, body);
         setShown({ view: res.view, tag: res.tag });
-        if (success) toast(typeof success === 'function' ? success(res.result) : success);
+        const slip = before && slipFor(name, body, before, res.view);
+        if (success || slip) say((typeof success === 'function' ? success(res.result) : success) || slip!.stamp, false, slip || undefined);
         return res.result;
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) logout();
@@ -101,23 +110,28 @@ export const WorkspaceApp: React.FC<Props> = ({ start, plan, onExit, onOpenFullA
         return null;
       }
     },
-    [logout, toast]
+    [logout, toast, say]
   );
 
   const attempt = useCallback(async <T,>(name: WsCommand, body: unknown) => {
     try {
+      const before = latest.current?.view;
       const res = await wsApi.action<T>(name, body);
       setShown({ view: res.view, tag: res.tag });
+      const slip = before && slipFor(name, body, before, res.view);
+      if (slip) say(`${slip.title} ${slip.stamp}`, false, slip);
       return { ok: true as const, result: res.result };
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) logout();
       return { ok: false as const, error: err instanceof Error ? err.message : 'Something went wrong' };
     }
-  }, [logout]);
+  }, [logout, say]);
 
   const ctx = useMemo<WorkspaceCtx | null>(() => (view ? { view, run, attempt, toast, refresh, logout } : null), [view, run, attempt, toast, refresh, logout]);
 
-  const toastNode = toastMsg ? (
+  const toastNode = toastMsg?.slip ? (
+    <StampedSlip key={toastMsg.id} slip={toastMsg.slip} message={toastMsg.text} />
+  ) : toastMsg ? (
     <div className={`ws-toast ${toastMsg.error ? 'is-error' : ''}`} role="status" aria-live="polite">
       {toastMsg.text}
     </div>
@@ -156,11 +170,13 @@ export const WorkspaceApp: React.FC<Props> = ({ start, plan, onExit, onOpenFullA
         <AuthScreens
           mode={mode}
           demoFirst={start === 'demo'}
+          demoAs={enterAs}
           plan={plan}
           onBack={onExit}
           onSwitch={setMode}
           onSignedIn={({ token, view: v, tag }) => {
-            session.set(token);
+            session.set(token, v.tenant.isDemo);
+            setEnterAs(undefined);
             setShown({ view: v, tag });
           }}
         />

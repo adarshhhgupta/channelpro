@@ -56,21 +56,31 @@ export class ApiError extends Error {
 
 let memoryToken: string | null = null;
 
+/** A demo login belongs to one tab, so looking around never signs anybody out of their own workspace. */
 export const session = {
   get(): string | null {
     try {
-      return localStorage.getItem(TOKEN_KEY) || memoryToken;
+      return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || memoryToken;
     } catch {
       return memoryToken;
     }
   },
-  set(token: string | null) {
+  set(token: string, thisTabOnly = false) {
     memoryToken = token;
     try {
-      if (token) localStorage.setItem(TOKEN_KEY, token);
-      else localStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
+      (thisTabOnly ? sessionStorage : localStorage).setItem(TOKEN_KEY, token);
     } catch {
       /* storage blocked: keep it in memory for this tab */
+    }
+  },
+  /** Signs out of what this tab shows: the demo if it is open, otherwise the person's own workspace. */
+  clear() {
+    memoryToken = null;
+    try {
+      (sessionStorage.getItem(TOKEN_KEY) ? sessionStorage : localStorage).removeItem(TOKEN_KEY);
+    } catch {
+      /* nothing was stored */
     }
   },
 };
