@@ -1,6 +1,7 @@
 import type { PlanInfo, StaffCategory, WsCommand, WsView } from './engine';
 
 import { API_BASE } from '../lib/config';
+import { serverAnswered } from '../lib/wake';
 const TOKEN_KEY = 'channelpro-ws-token';
 
 export type OwnerView = Extract<WsView, { role: 'owner' }>;
@@ -36,6 +37,15 @@ export interface AuditEntry { seq: number; at: string; actorName: string; actorR
 export type Provider = 'razorpay' | 'whatsapp';
 export interface Integration { provider: Provider; connected: boolean; info: Record<string, string>; webhookUrl: string; updatedAt: string | null }
 
+/** What is on the screen, and the server's name for exactly that version of it. */
+export interface Shown {
+  view: WsView;
+  tag: string | null;
+}
+export interface SignedIn extends Shown {
+  token: string;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   constructor(status: number, message: string) {
@@ -65,7 +75,7 @@ export const session = {
   },
 };
 
-async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 70000): Promise<T> {
+async function send(path: string, init: RequestInit = {}, timeoutMs = 70000): Promise<{ status: number; body: any; tag: string | null }> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   const token = session.get();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -86,9 +96,17 @@ async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 70000):
   } catch {
     body = {};
   }
-  if (!res.ok) throw new ApiError(res.status, body.error || `Request failed (${res.status})`);
-  return body as T;
+  if (!res.ok && res.status !== 304) throw new ApiError(res.status, body.error || `Request failed (${res.status})`);
+  serverAnswered();
+  return { status: res.status, body, tag: res.headers.get('etag') };
 }
+
+const call = async <T,>(path: string, init?: RequestInit, timeoutMs?: number): Promise<T> => (await send(path, init, timeoutMs)).body;
+/** For answers that carry a view. */
+const withTag = async <T,>(path: string, body: unknown, headers?: Record<string, string>): Promise<T & { tag: string | null }> => {
+  const r = await send(path, { method: 'POST', body: JSON.stringify(body ?? {}), headers });
+  return { ...r.body, tag: r.tag };
+};
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -97,11 +115,11 @@ const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? 
  * Sends a change to the server. Every attempt carries the same key, so on a bad connection we can try
  * again without any risk of booking the same payment or order twice.
  */
-async function change<T>(path: string, body: unknown): Promise<T> {
+async function change<T>(path: string, body: unknown): Promise<T & { tag: string | null }> {
   const headers = { 'Idempotency-Key': newKey() };
   for (let attempt = 0; ; attempt++) {
     try {
-      return await call<T>(path, { method: 'POST', body: JSON.stringify(body ?? {}), headers });
+      return await withTag<T>(path, body, headers);
     } catch (err) {
       const again = err instanceof ApiError && (err.status === 0 || err.status === 502 || err.status === 503);
       if (!again || attempt >= 2) throw err;
@@ -135,11 +153,14 @@ export function reportError(message: string, stack = ''): void {
 
 export const wsApi = {
   info: () => call<PublicInfo>('/api/ws/info'),
-  signup: (body: Record<string, string>) => call<{ token: string; view: WsView }>('/api/ws/signup', { method: 'POST', body: JSON.stringify(body) }),
-  login: (email: string, password: string) => call<{ token: string; view: WsView }>('/api/ws/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
-  pinLogin: (code: string, phone: string, pin: string) =>
-    call<{ token: string; view: WsView }>('/api/ws/pin-login', { method: 'POST', body: JSON.stringify({ code, phone, pin }) }),
-  state: () => call<WsView>('/api/ws/state', {}, 20000),
+  signup: (body: Record<string, string>) => withTag<SignedIn>('/api/ws/signup', body),
+  login: (email: string, password: string) => withTag<SignedIn>('/api/ws/login', { email, password }),
+  pinLogin: (code: string, phone: string, pin: string) => withTag<SignedIn>('/api/ws/pin-login', { code, phone, pin }),
+  /** Null when `have` is still the latest, so tabs left open cost almost nothing. */
+  state: async (have?: string | null): Promise<Shown | null> => {
+    const r = await send('/api/ws/state', have ? { headers: { 'If-None-Match': have } } : {}, 20000);
+    return r.status === 304 ? null : { view: r.body, tag: r.tag };
+  },
   action: <T = unknown>(name: WsCommand, body: unknown) =>
     change<{ result: T; view: WsView }>(`/api/ws/actions/${name}`, body),
 };

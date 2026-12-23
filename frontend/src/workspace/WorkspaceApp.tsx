@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { ApiError, session, wsApi } from './api';
+import { wakeServer } from '../lib/wake';
+import { ApiError, session, wsApi, type Shown } from './api';
 import { AuthScreens } from './AuthScreens';
 import type { PlanId, WsCommand, WsView } from './engine';
 import { WorkspaceCtx, WsContext } from './ui';
@@ -8,9 +9,10 @@ import { OwnerConsole } from './owner/OwnerConsole';
 import { StaffApp } from './StaffApp';
 import { RetailerApp } from './RetailerApp';
 import { ManufacturerApp } from './ManufacturerApp';
+import { WakingNote } from './WakingNote';
 
 interface Props {
-  start: 'signup' | 'login';
+  start: 'signup' | 'login' | 'demo';
   plan?: PlanId;
   onExit: () => void;
   /** Opens the full ChannelPro app (forecast, auto-reorder, WhatsApp orders, Tally-style books…). */
@@ -19,9 +21,12 @@ interface Props {
 
 /** Entry to a subscriber's workspace: sign-up or log-in, then the app for that login's role. */
 export const WorkspaceApp: React.FC<Props> = ({ start, plan, onExit, onOpenFullApp }) => {
-  const [mode, setMode] = useState<'signup' | 'login'>(start);
-  const [view, setView] = useState<WsView | null>(null);
-  const [booting, setBooting] = useState(Boolean(session.get()));
+  const [mode, setMode] = useState<'signup' | 'login'>(start === 'signup' ? 'signup' : 'login');
+  const [shown, setShown] = useState<Shown | null>(null);
+  const view: WsView | null = shown?.view ?? null;
+  const latest = useRef<Shown | null>(null);
+  latest.current = shown;
+  const [resume, setResume] = useState<'no' | 'opening' | 'failed'>(session.get() ? 'opening' : 'no');
   const [toastMsg, setToastMsg] = useState<{ text: string; error: boolean } | null>(null);
   const timer = useRef<number | null>(null);
 
@@ -33,14 +38,18 @@ export const WorkspaceApp: React.FC<Props> = ({ start, plan, onExit, onOpenFullA
 
   const logout = useCallback(() => {
     session.set(null);
-    setView(null);
+    setShown(null);
+    setResume('no');
     setMode('login');
   }, []);
 
   const refresh = useCallback(async () => {
     if (!session.get()) return;
+    const before = latest.current;
     try {
-      setView(await wsApi.state());
+      const news = await wsApi.state(before?.tag);
+      // If something was saved while we were asking, that answer is the newer one.
+      if (news && latest.current === before) setShown(news);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         logout();
@@ -49,18 +58,21 @@ export const WorkspaceApp: React.FC<Props> = ({ start, plan, onExit, onOpenFullA
     }
   }, [logout, toast]);
 
-  // Resume a saved session.
+  // Resume a saved session. A sleeping server or a bad connection is no reason to ask for a login again.
+  const open = useCallback(async () => {
+    setResume('opening');
+    try {
+      await wakeServer();
+      setShown(await wsApi.state());
+      setResume('no');
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) logout();
+      else setResume('failed');
+    }
+  }, [logout]);
   useEffect(() => {
-    if (!session.get()) return;
-    wsApi
-      .state()
-      .then(setView)
-      .catch((err) => {
-        if (err instanceof ApiError && err.status === 401) session.set(null);
-        else toast(err instanceof Error ? err.message : 'Could not load your workspace', true);
-      })
-      .finally(() => setBooting(false));
-  }, [toast]);
+    if (session.get()) void open();
+  }, [open]);
 
   // Keep notifications and other people's updates fresh while the tab is open.
   useEffect(() => {
@@ -80,7 +92,7 @@ export const WorkspaceApp: React.FC<Props> = ({ start, plan, onExit, onOpenFullA
     async <T,>(name: WsCommand, body: unknown, success?: string | ((r: T) => string)): Promise<T | null> => {
       try {
         const res = await wsApi.action<T>(name, body);
-        setView(res.view);
+        setShown({ view: res.view, tag: res.tag });
         if (success) toast(typeof success === 'function' ? success(res.result) : success);
         return res.result;
       } catch (err) {
@@ -95,7 +107,7 @@ export const WorkspaceApp: React.FC<Props> = ({ start, plan, onExit, onOpenFullA
   const attempt = useCallback(async <T,>(name: WsCommand, body: unknown) => {
     try {
       const res = await wsApi.action<T>(name, body);
-      setView(res.view);
+      setShown({ view: res.view, tag: res.tag });
       return { ok: true as const, result: res.result };
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) logout();
@@ -111,11 +123,27 @@ export const WorkspaceApp: React.FC<Props> = ({ start, plan, onExit, onOpenFullA
     </div>
   ) : null;
 
-  if (booting && !view) {
+  if (resume !== 'no' && !view) {
     return (
-      <div className="ws-app flex items-center justify-center">
-        <div className="flex items-center gap-2 ws-muted text-sm">
-          <Loader2 size={16} className="animate-spin" /> Opening your workspace…
+      <div className="ws-app flex items-center justify-center px-4">
+        <div className="w-full max-w-[420px] flex flex-col items-center gap-4 text-center">
+          {resume === 'opening' ? (
+            <>
+              <div className="flex items-center gap-2 ws-muted text-sm">
+                <Loader2 size={16} className="animate-spin" /> Opening your workspace…
+              </div>
+              <WakingNote meanwhile="Your workspace opens by itself." />
+            </>
+          ) : (
+            <>
+              <div className="ws-h1">Could not open your workspace</div>
+              <p className="text-[13.5px] ws-muted">You are still logged in. Check your internet connection and try again.</p>
+              <div className="flex gap-2">
+                <button className="ws-btn ws-btn-primary" onClick={() => void open()}>Try again</button>
+                <button className="ws-btn" onClick={logout}>Use another login</button>
+              </div>
+            </>
+          )}
         </div>
         {toastNode}
       </div>
@@ -127,12 +155,13 @@ export const WorkspaceApp: React.FC<Props> = ({ start, plan, onExit, onOpenFullA
       <>
         <AuthScreens
           mode={mode}
+          demoFirst={start === 'demo'}
           plan={plan}
           onBack={onExit}
           onSwitch={setMode}
-          onSignedIn={(token, v) => {
+          onSignedIn={({ token, view: v, tag }) => {
             session.set(token);
-            setView(v);
+            setShown({ view: v, tag });
           }}
         />
         {toastNode}

@@ -447,6 +447,8 @@ textarea.ws-input { height: auto; padding: 9px 11px; line-height: 1.45; }
 .ws-bar { height: 8px; border-radius: 999px; background: var(--slate-soft); overflow: hidden; }
 .ws-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--green); transition: width .4s ease; }
 .ws-bar.is-warn > span { background: var(--amber); }
+.ws-bar > .ws-waking { width: 94%; background: var(--accent); animation: ws-wake 45s cubic-bezier(.12, .6, .3, 1); }
+@keyframes ws-wake { from { width: 3%; } to { width: 94%; } }
 .ws-bar.is-bad > span { background: var(--red); }
 .ws-skeleton { background: linear-gradient(90deg, var(--panel-2), var(--line), var(--panel-2)); background-size: 200% 100%; animation: ws-shimmer 1.2s infinite; border-radius: 8px; }
 @keyframes ws-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
@@ -469,6 +471,7 @@ html.dark .ws-card { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset; }
 html.dark .ws-btn-accent { color: #0F1513; }
 @media (prefers-reduced-motion: reduce) {
   .ws-fade-in, .ws-overlay, .ws-toast, .ws-skeleton { animation: none; }
+  .ws-bar:has(> .ws-waking) { display: none; }
 }
 .ws-table th.ws-num, .ws-table td.ws-num { text-align: right; }
 }

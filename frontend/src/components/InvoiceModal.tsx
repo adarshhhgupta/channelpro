@@ -1,7 +1,5 @@
 import React from 'react';
 import { useDistributor, Invoice } from '../context/DistributorContext';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 import { Printer, Download, X } from 'lucide-react';
 
 interface Props {
@@ -29,6 +27,8 @@ export const InvoiceModal: React.FC<Props> = ({ invoice, onClose }) => {
     const el = document.getElementById('invoice-doc-node');
     if (!el) return;
     try {
+      // Large libraries, so only people who download a PDF fetch them.
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
       const canvas = await html2canvas(el, { scale: 2 });
       const imgData = canvas.toDataURL('image/png');
       const pdf = new jsPDF('p', 'mm', 'a4');

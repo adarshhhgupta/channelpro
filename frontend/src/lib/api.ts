@@ -9,6 +9,7 @@ import type {
 } from './insights.engine';
 
 import { API_BASE } from './config';
+import { wakeServer } from './wake';
 
 let authToken: string | null = null;
 
@@ -128,10 +129,6 @@ export interface ApiReturnBatch {
   createdAt: string;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -191,46 +188,17 @@ export const booksApi = {
     }),
 };
 
-/**
- * Probes /api/health with exponential backoff up to ~45-60s to handle Render free-tier cold starts.
- */
-export async function wakeAndCheckHealth(
-  onSlowWakeup?: (waking: boolean) => void
-): Promise<HealthPayload | null> {
-  const delays = [1500, 3000, 5000, 8000, 12000, 15000];
-  let slowNotified = false;
-  const startedAt = Date.now();
-
-  for (let attempt = 0; attempt <= delays.length; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    try {
-      const res = await fetch(`${API_BASE}/api/health`, { signal: controller.signal });
-      clearTimeout(timer);
-      if (res.ok) {
-        onSlowWakeup?.(false);
-        return (await res.json()) as HealthPayload;
-      }
-      // 503 means backend woke up, though DB may be unhealthy
-      if (res.status === 503) {
-        onSlowWakeup?.(false);
-        return (await res.json()) as HealthPayload;
-      }
-    } catch {
-      clearTimeout(timer);
-    }
-
-    if (!slowNotified && Date.now() - startedAt >= 1200) {
-      slowNotified = true;
-      onSlowWakeup?.(true);
-    }
-    if (attempt < delays.length) {
-      await sleep(delays[attempt]);
-    }
+/** Waits for the server to be up, saying so when that takes a while, and returns its health. */
+export async function wakeAndCheckHealth(onSlowWakeup?: (waking: boolean) => void): Promise<HealthPayload | null> {
+  const slow = setTimeout(() => onSlowWakeup?.(true), 1200);
+  try {
+    return (await wakeServer()) ? await requestJson<HealthPayload>('/api/health') : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(slow);
+    onSlowWakeup?.(false);
   }
-
-  onSlowWakeup?.(false);
-  return null;
 }
 
 let latestLoginId = 0;

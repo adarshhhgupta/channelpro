@@ -12,6 +12,7 @@ interface Props {
   onEnterApp: (role?: string) => void;
   onStartTrial: (plan?: PlanId) => void;
   onLogin: () => void;
+  onTryDemo: () => void;
   hasSession?: boolean;
 }
 
@@ -60,7 +61,7 @@ const CONS = [
   'Setup takes an afternoon: products, shops, opening stock and staff',
   'It is a monthly cost, unlike a notebook',
   'It only knows what people record; skipped entries mean wrong numbers',
-  'WhatsApp messages and online payment collection are not connected yet',
+  'WhatsApp orders and online payments need your own WhatsApp Business and Razorpay accounts',
 ];
 
 const FAQ = [
@@ -74,7 +75,7 @@ const FAQ = [
 
 const rupee = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN')}`;
 
-export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin, hasSession }) => {
+export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin, onTryDemo, hasSession }) => {
   const { progress, scrolled } = useScrollProgress();
   const [visibleRows, setVisibleRows] = useState(sampleRows.slice(0, 6));
   const [index, setIndex] = useState(6);
@@ -154,7 +155,7 @@ export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin
             <button onClick={() => onStartTrial()} className="px-6 py-3 bg-[var(--ink)] text-[var(--paper)] rounded-md text-[14px] font-medium inline-flex items-center justify-center gap-2 hover:opacity-90">
               Start {TRIAL_DAYS}-day free trial <ArrowRight size={16} />
             </button>
-            <button onClick={onLogin} className="px-6 py-3 border border-[var(--line-strong)] rounded-md text-[14px] font-medium hover:bg-[var(--panel-2)]">
+            <button onClick={onTryDemo} className="px-6 py-3 border border-[var(--line-strong)] rounded-md text-[14px] font-medium hover:bg-[var(--panel-2)]">
               Try the demo workspace
             </button>
           </div>

@@ -1,22 +1,31 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Building2, Check, KeyRound, Loader2, ShieldCheck, User } from 'lucide-react';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { PublicInfo, wsApi } from './api';
-import type { PlanId, WsView } from './engine';
+import { wakeServer } from '../lib/wake';
+import { ApiError, PublicInfo, SignedIn, wsApi } from './api';
+import { DEMO, PLANS, type PlanId } from './engine';
 import { rupees } from './ui';
+import { WakingNote } from './WakingNote';
 
 interface Props {
   mode: 'signup' | 'login';
+  /** For people who came to look, not to log in: the demo is on top. */
+  demoFirst?: boolean;
   plan?: PlanId;
-  onSignedIn: (token: string, view: WsView) => void;
+  onSignedIn: (s: SignedIn) => void;
   onBack: () => void;
   onSwitch: (mode: 'signup' | 'login') => void;
 }
 
-export const AuthScreens: React.FC<Props> = ({ mode, plan, onSignedIn, onBack, onSwitch }) => {
-  const [info, setInfo] = useState<PublicInfo | null>(null);
+export const AuthScreens: React.FC<Props> = ({ mode, demoFirst = false, plan, onSignedIn, onBack, onSwitch }) => {
+  // Offered at once, not when the server has woken up. The server can still withdraw it (WS_DEMO=false).
+  const [demo, setDemo] = useState<PublicInfo['demo']>(DEMO);
   useEffect(() => {
-    wsApi.info().then(setInfo).catch(() => setInfo(null));
+    wakeServer()
+      .then(async (up) => {
+        if (up) setDemo((await wsApi.info()).demo);
+      })
+      .catch(() => undefined);
   }, []);
 
   return (
@@ -55,9 +64,9 @@ export const AuthScreens: React.FC<Props> = ({ mode, plan, onSignedIn, onBack, o
         <div className="flex-1 flex items-start sm:items-center justify-center px-4 pb-10">
           <div className="w-full max-w-[440px] ws-fade-in">
             {mode === 'signup' ? (
-              <SignupForm info={info} plan={plan} onSignedIn={onSignedIn} onLogin={() => onSwitch('login')} />
+              <SignupForm plan={plan} onSignedIn={onSignedIn} onLogin={() => onSwitch('login')} />
             ) : (
-              <LoginForms info={info} onSignedIn={onSignedIn} onSignup={() => onSwitch('signup')} />
+              <LoginForms demo={demo} demoFirst={demoFirst} onSignedIn={onSignedIn} onSignup={() => onSwitch('signup')} />
             )}
           </div>
         </div>
@@ -69,7 +78,13 @@ export const AuthScreens: React.FC<Props> = ({ mode, plan, onSignedIn, onBack, o
 const ErrorLine: React.FC<{ error: string | null }> = ({ error }) =>
   error ? <div className="rounded-lg border border-[var(--red)] bg-[var(--red-soft)] text-[var(--red)] text-[13px] px-3 py-2">{error}</div> : null;
 
-const SignupForm: React.FC<{ info: PublicInfo | null; plan?: PlanId; onSignedIn: Props['onSignedIn']; onLogin: () => void }> = ({ info, plan, onSignedIn, onLogin }) => {
+/** People can fill in the form while the server starts; this waits for it instead of failing. */
+async function whenReady<T>(ask: () => Promise<T>): Promise<T> {
+  if (!(await wakeServer())) throw new ApiError(0, 'Cannot reach ChannelPro. Check your internet connection and try again.');
+  return ask();
+}
+
+const SignupForm: React.FC<{ plan?: PlanId; onSignedIn: Props['onSignedIn']; onLogin: () => void }> = ({ plan, onSignedIn, onLogin }) => {
   const [f, setF] = useState({ companyName: '', ownerName: '', phone: '', city: '', state: 'Karnataka', email: '', password: '', plan: plan || 'growth' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,8 +95,7 @@ const SignupForm: React.FC<{ info: PublicInfo | null; plan?: PlanId; onSignedIn:
     setBusy(true);
     setError(null);
     try {
-      const res = await wsApi.signup(f);
-      onSignedIn(res.token, res.view);
+      onSignedIn(await whenReady(() => wsApi.signup(f)));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign-up failed');
     } finally {
@@ -95,6 +109,7 @@ const SignupForm: React.FC<{ info: PublicInfo | null; plan?: PlanId; onSignedIn:
         <h1 className="ws-h1">Start your free trial</h1>
         <p className="text-[13.5px] ws-muted mt-1">14 days, full access, no card. Takes a minute.</p>
       </div>
+      <WakingNote meanwhile="You can already fill in the form." />
       <ErrorLine error={error} />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="sm:col-span-2 block">
@@ -127,24 +142,22 @@ const SignupForm: React.FC<{ info: PublicInfo | null; plan?: PlanId; onSignedIn:
           <span className="block text-[11px] ws-faint mt-1">At least 8 characters, with letters and numbers.</span>
         </label>
       </div>
-      {info && (
-        <div>
-          <span className="ws-label">Plan after the trial</span>
-          <div className="grid grid-cols-3 gap-2">
-            {info.plans.map((p) => (
-              <button
-                type="button"
-                key={p.id}
-                onClick={() => setF({ ...f, plan: p.id })}
-                className={`ws-card p-2.5 text-left transition-colors ${f.plan === p.id ? 'border-[var(--ink)] ring-2 ring-[var(--accent)]/30' : ''}`}
-              >
-                <div className="text-[13px] font-semibold">{p.name}</div>
-                <div className="text-[11.5px] ws-muted">{p.pricePerMonth ? `${rupees(p.pricePerMonth)}/mo` : 'Custom'}</div>
-              </button>
-            ))}
-          </div>
+      <div>
+        <span className="ws-label">Plan after the trial</span>
+        <div className="grid grid-cols-3 gap-2">
+          {PLANS.map((p) => (
+            <button
+              type="button"
+              key={p.id}
+              onClick={() => setF({ ...f, plan: p.id })}
+              className={`ws-card p-2.5 text-left transition-colors ${f.plan === p.id ? 'border-[var(--ink)] ring-2 ring-[var(--accent)]/30' : ''}`}
+            >
+              <div className="text-[13px] font-semibold">{p.name}</div>
+              <div className="text-[11.5px] ws-muted">{p.pricePerMonth ? `${rupees(p.pricePerMonth)}/mo` : 'Custom'}</div>
+            </button>
+          ))}
         </div>
-      )}
+      </div>
       <button className="ws-btn ws-btn-primary ws-btn-lg w-full" disabled={busy}>
         {busy ? <Loader2 size={16} className="animate-spin" /> : null} Create my workspace
       </button>
@@ -158,7 +171,7 @@ const SignupForm: React.FC<{ info: PublicInfo | null; plan?: PlanId; onSignedIn:
   );
 };
 
-const LoginForms: React.FC<{ info: PublicInfo | null; onSignedIn: Props['onSignedIn']; onSignup: () => void }> = ({ info, onSignedIn, onSignup }) => {
+const LoginForms: React.FC<{ demo: PublicInfo['demo']; demoFirst: boolean; onSignedIn: Props['onSignedIn']; onSignup: () => void }> = ({ demo, demoFirst, onSignedIn, onSignup }) => {
   const [tab, setTab] = useState<'owner' | 'pin'>('owner');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -168,12 +181,11 @@ const LoginForms: React.FC<{ info: PublicInfo | null; onSignedIn: Props['onSigne
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const go = async (key: string, fn: () => Promise<{ token: string; view: WsView }>) => {
+  const go = async (key: string, fn: () => Promise<SignedIn>) => {
     setBusy(key);
     setError(null);
     try {
-      const res = await fn();
-      onSignedIn(res.token, res.view);
+      onSignedIn(await whenReady(fn));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
@@ -181,10 +193,48 @@ const LoginForms: React.FC<{ info: PublicInfo | null; onSignedIn: Props['onSigne
     }
   };
 
+  const demoCard = demo && (
+    <div className="ws-card p-4 space-y-3">
+      <div className="flex items-center gap-2 text-[13px] font-medium">
+        <ShieldCheck size={15} className="text-[var(--green)]" /> Try the demo workspace as anyone
+      </div>
+      <p className="text-[12px] ws-muted">Sample data for a Bengaluru distributor. Shared with other visitors, so things may change.</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+        {demo.logins.map((l) => (
+          <button
+            key={l.label}
+            disabled={Boolean(busy)}
+            onClick={() =>
+              void go(l.label, () =>
+                l.role === 'owner' ? wsApi.login(demo.ownerEmail, demo.ownerPassword) : wsApi.pinLogin(demo.code, l.phone, demo.pin)
+              )
+            }
+            className="ws-btn ws-btn-sm justify-start"
+          >
+            {busy === l.label && <Loader2 size={13} className="animate-spin" />}
+            <span className="truncate">{l.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  const waking = <WakingNote meanwhile={busy ? 'You will be logged in as soon as it is up.' : 'You can already choose a login; it opens by itself.'} />;
+
   return (
     <div className="space-y-5">
+      {demoFirst && demoCard && (
+        <>
+          <div>
+            <h1 className="ws-h1">Look around ChannelPro</h1>
+            <p className="text-[13.5px] ws-muted mt-1">Pick a person to see the app as they do. Nothing to fill in.</p>
+          </div>
+          {waking}
+          <ErrorLine error={error} />
+          {demoCard}
+        </>
+      )}
       <div>
-        <h1 className="ws-h1">Log in to ChannelPro</h1>
+        <h1 className="ws-h1">{demoFirst ? 'Or log in to your own' : 'Log in to ChannelPro'}</h1>
         <p className="text-[13.5px] ws-muted mt-1">Owners use email. Staff, shops and suppliers use the workspace code, phone and PIN.</p>
       </div>
       <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[var(--panel-2)] border border-[var(--line)]">
@@ -206,7 +256,12 @@ const LoginForms: React.FC<{ info: PublicInfo | null; onSignedIn: Props['onSigne
           </button>
         ))}
       </div>
-      <ErrorLine error={error} />
+      {!(demoFirst && demoCard) && (
+        <>
+          {waking}
+          <ErrorLine error={error} />
+        </>
+      )}
       {tab === 'owner' ? (
         <form
           className="space-y-3"
@@ -217,7 +272,7 @@ const LoginForms: React.FC<{ info: PublicInfo | null; onSignedIn: Props['onSigne
         >
           <label className="block">
             <span className="ws-label">Email</span>
-            <input className="ws-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" autoFocus />
+            <input className="ws-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" autoFocus={!demoFirst} />
           </label>
           <label className="block">
             <span className="ws-label">Password</span>
@@ -254,31 +309,7 @@ const LoginForms: React.FC<{ info: PublicInfo | null; onSignedIn: Props['onSigne
         </form>
       )}
 
-      {info?.demo && (
-        <div className="ws-card p-4 space-y-3">
-          <div className="flex items-center gap-2 text-[13px] font-medium">
-            <ShieldCheck size={15} className="text-[var(--green)]" /> Try the demo workspace as anyone
-          </div>
-          <p className="text-[12px] ws-muted">Sample data for a Bengaluru distributor. Shared with other visitors, so things may change.</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-            {info.demo.logins.map((l) => (
-              <button
-                key={l.label}
-                disabled={Boolean(busy)}
-                onClick={() =>
-                  void go(l.label, () =>
-                    l.role === 'owner' ? wsApi.login(info.demo!.ownerEmail, info.demo!.ownerPassword) : wsApi.pinLogin(info.demo!.code, l.phone, info.demo!.pin)
-                  )
-                }
-                className="ws-btn ws-btn-sm justify-start"
-              >
-                {busy === l.label && <Loader2 size={13} className="animate-spin" />}
-                <span className="truncate">{l.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {!demoFirst && demoCard}
 
       <p className="text-[13px] ws-muted text-center">
         New distributor?{' '}
