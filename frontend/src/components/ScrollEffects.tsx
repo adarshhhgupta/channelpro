@@ -57,7 +57,7 @@ export const Reveal: React.FC<{
 };
 
 /** Runs once per frame at most while the page scrolls or changes size, and once at the start. */
-function useOnScroll(update: () => void) {
+export function useOnScroll(update: () => void) {
   const latest = useRef(update);
   latest.current = update;
   useEffect(() => {
@@ -86,17 +86,3 @@ export function useScrolled(): boolean {
   useOnScroll(() => setScrolled(window.scrollY > 8));
   return scrolled;
 }
-
-/** Thin gold reading-progress bar. It moves by itself: scrolling must not re-render the page. */
-export const ScrollProgressBar: React.FC = () => {
-  const fill = useRef<HTMLDivElement>(null);
-  useOnScroll(() => {
-    const max = document.documentElement.scrollHeight - window.innerHeight;
-    if (fill.current) fill.current.style.transform = `scaleX(${max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0})`;
-  });
-  return (
-    <div className="scroll-progress" aria-hidden="true">
-      <div ref={fill} className="scroll-progress-fill" style={{ transform: 'scaleX(0)' }} />
-    </div>
-  );
-};

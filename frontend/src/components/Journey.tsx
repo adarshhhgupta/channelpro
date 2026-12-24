@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { drawRoad, forgetLettering } from './road/draw';
+import { effort } from './road/effort';
 import { readPalette } from './road/palette';
 import { cameraAt, frameAt, isTall } from './road/story';
 import { Key } from './Rise';
@@ -30,8 +31,7 @@ export const Journey: React.FC = () => {
     let palette = readPalette();
     let [width, height, ratio] = [0, 0, 1];
     let [frame, before] = [0, 0];
-    /** Sharpness on dense screens, lowered if this device cannot keep up. `pace` is the average time per frame. */
-    let [sharpness, pace] = [2, 0.016];
+    const device = effort(2);
     const lean = { x: 0, y: 0, toX: 0, toY: 0 };
 
     /** 0 while the flat page is in the middle of the screen, 1 at the manufacturer, and so on. */
@@ -49,7 +49,7 @@ export const Journey: React.FC = () => {
     };
     const paint = () => {
       const c = cameraAt(shown, isTall(width, height));
-      drawRoad(ctx, { width, height, ratio, ...frameAt(shown, width, height), ...(still && { cy: height * 0.52 }) }, { ...c, yaw: c.yaw + lean.x * 0.06, pitch: c.pitch + lean.y * 0.03 }, shown, palette);
+      drawRoad(ctx, { width, height, ratio, ...frameAt(shown, width, height), ...(still && { cy: height * 0.52 }), thickest: device.thickest(ratio, frame !== 0) }, { ...c, yaw: c.yaw + lean.x * 0.06, pitch: c.pitch + lean.y * 0.03 }, shown, palette);
       if (still) return;
       words.forEach((w, i) => {
         const away = Math.abs(shown - i);
@@ -69,13 +69,10 @@ export const Journey: React.FC = () => {
       lean.x += (lean.toX - lean.x) * k * 0.6;
       lean.y += (lean.toY - lean.y) * k * 0.6;
       paint();
-      pace += (dt - pace) * 0.1;
-      if (pace > 0.03 && ratio > 1) {
-        [sharpness, pace] = [Math.max(1, ratio - 0.5), 0.016];
-        resize();
-      }
+      if (device.took(dt, ratio)) resize();
       const settled = shown === goal && Math.abs(lean.toX - lean.x) + Math.abs(lean.toY - lean.y) < 0.004;
       frame = settled || !visible() ? 0 : requestAnimationFrame(tick);
+      if (settled && device.saves()) paint(); // now with all its lines
     };
     const wake = () => {
       if (frame) return;
@@ -87,7 +84,7 @@ export const Journey: React.FC = () => {
       frame = requestAnimationFrame(tick);
     };
     const resize = () => {
-      ratio = Math.min(window.devicePixelRatio || 1, sharpness);
+      ratio = Math.min(window.devicePixelRatio || 1, device.sharpness());
       [width, height] = [surface.clientWidth, surface.clientHeight];
       [surface.width, surface.height] = [Math.round(width * ratio), Math.round(height * ratio)];
       paint();

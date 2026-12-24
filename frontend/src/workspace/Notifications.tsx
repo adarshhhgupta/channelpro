@@ -11,9 +11,13 @@ export const NotificationBell: React.FC<{ onOpenLink?: (link: string) => void }>
 
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    const close = (e: Event) => (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) && setOpen(false);
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
   }, [open]);
 
   const toggle = () => {
@@ -23,10 +27,10 @@ export const NotificationBell: React.FC<{ onOpenLink?: (link: string) => void }>
 
   return (
     <div className="relative" ref={ref}>
-      <button onClick={toggle} className="ws-btn ws-btn-ghost ws-btn-sm relative" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
-        <Bell size={17} />
+      <button onClick={toggle} className="bell ws-btn ws-btn-ghost ws-btn-sm relative" aria-expanded={open} aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
+        <Bell size={18} />
         {unread > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[var(--red)] text-white text-[10px] leading-4 text-center">{unread > 9 ? '9+' : unread}</span>
+          <span className="absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[var(--red)] text-white text-[10px] leading-4 text-center">{unread > 9 ? '9+' : unread}</span>
         )}
       </button>
       {open && (

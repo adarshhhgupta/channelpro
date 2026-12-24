@@ -17,6 +17,8 @@ export interface Frame {
   cx: number;
   cy: number;
   focal: number;
+  /** The thickest line, in CSS pixels. Without a graphics card, lines up to one pixel are drawn several times faster. */
+  thickest?: number;
 }
 
 /** A page of the ledger that things stand on: its edges, the red rules between its columns, and the road across it. */
@@ -32,6 +34,10 @@ export interface Page {
 const PAGE: Page = { x0: -6, x1: 50, z0: -8.5, z1: 8.5, thick: 0.45, columns: [-4, 8, 22, 36, 48], road: [0.15, 2.55] };
 /** Closer to the camera than this, things are cut off. */
 const NEAR = 0.8;
+/** Letters lower than this many pixels, and fine lines on things smaller than this, would only be dirt on the picture. */
+const UNREADABLE = 3;
+const TOO_FINE = 8;
+type Point = [x: number, y: number];
 
 /** Where each letter of a word starts, and at the end how long the word is, for letters 100 high. */
 const measured = new Map<string, number[]>();
@@ -42,6 +48,23 @@ function lettering(ctx: CanvasRenderingContext2D, text: string): number[] {
 }
 /** To be called when the web fonts have arrived. */
 export const forgetLettering = () => measured.clear();
+
+/** Without a dent, none of its faces can cover another one. */
+const dentless = new WeakMap<Part, boolean>();
+function isConvex(part: Part) {
+  let is = dentless.get(part);
+  if (is === undefined) {
+    const all = part.faces.flatMap((face) => face.p);
+    is = part.faces.every(({ p: [a, b, c] }) => {
+      const [u, v] = [[b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]];
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const above = all.map((q) => n[0] * (q[0] - a[0]) + n[1] * (q[1] - a[1]) + n[2] * (q[2] - a[2]));
+      return Math.max(...above) < 1e-4 || Math.min(...above) > -1e-4;
+    });
+    dentless.set(part, is);
+  }
+  return is;
+}
 
 /** The middle of a model and how far it reaches from there, to skip it when it is outside the picture. */
 const reaches = new WeakMap<Part[], { middle: V; reach: number }>();
@@ -68,23 +91,23 @@ export function placing([x, y, z]: V, up = 1, turn = 0): (p: V) => V {
 /** The drawing tools for one camera. */
 export function tools(ctx: CanvasRenderingContext2D, frame: Frame, c: Camera, pal: Palette) {
   const [sy, cy, sp, cp] = [Math.sin(c.yaw), Math.cos(c.yaw), Math.sin(c.pitch), Math.cos(c.pitch)];
-  const { width, height, ratio, focal } = frame;
+  const { width, height, ratio, focal, thickest = 1.7 } = frame;
 
   /** A point as the camera sees it: how far right, how far up, how far away. */
   const look = ([x, y, z]: V): V => {
     const [dx, dy, dz] = [x - c.x, y - c.y, z - c.z];
     return [dx * cy + dz * sy, dx * sy * sp + dy * cp - dz * cy * sp, c.dist + dx * sy * cp - dy * sp - dz * cy * cp];
   };
-  const onScreen = ([x, y, d]: V): [number, number] => [frame.cx + (focal * x) / d, frame.cy - (focal * y) / d];
+  const onScreen = ([x, y, d]: V): Point => [frame.cx + (focal * x) / d, frame.cy - (focal * y) / d];
   /** A colour, darkened by `shade`, and paler the further away it is. */
   const rgb = (a: RGB, d: number, shade = 0) => {
     const haze = clamp((d - c.dist * 1.25) / 34) * 0.8;
     return `rgb(${[0, 1, 2].map((i) => Math.round(mix(mix(a[i], pal.shade[i], shade), pal.air[i], haze))).join()})`;
   };
-  const pen = (d: number) => Math.min(1.7, Math.max(0.55, (focal / d) * 0.031));
+  const pen = (d: number) => Math.min(thickest, Math.max(0.55, (focal / d) * 0.031));
 
-  /** Makes a shape the current path, cut off where it passes behind the camera. Returns its distance, or 0 if nothing of it is on the screen. */
-  const outline = (seen: V[], closed: boolean): number => {
+  /** A shape on the screen, cut off where it passes behind the camera, and how far away it is. Null if nothing of it can be seen. */
+  const shapeOf = (seen: V[], closed: boolean): { points: Point[]; d: number } | null => {
     let cut = seen;
     if (seen.some((q) => q[2] < NEAR)) {
       cut = [];
@@ -98,20 +121,45 @@ export function tools(ctx: CanvasRenderingContext2D, frame: Frame, c: Camera, pa
         }
       });
     }
-    if (cut.length < 2) return 0;
+    if (cut.length < 2) return null;
     const points = cut.map(onScreen);
-    const all = (test: (p: [number, number]) => boolean) => points.every(test);
-    if (all((p) => p[0] < -4) || all((p) => p[0] > width + 4) || all((p) => p[1] < -4) || all((p) => p[1] > height + 4)) return 0;
+    const all = (test: (p: Point) => boolean) => points.every(test);
+    if (all((p) => p[0] < -4) || all((p) => p[0] > width + 4) || all((p) => p[1] < -4) || all((p) => p[1] > height + 4)) return null;
+    return { points, d: cut.reduce((s, q) => s + q[2], 0) / cut.length };
+  };
+  /** Makes some shapes the current path. Many shapes in one path are much quicker to draw than one after the other. */
+  const lay = (shapes: Point[][], closed: boolean) => {
     ctx.beginPath();
-    points.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
-    if (closed) ctx.closePath();
-    return cut.reduce((s, q) => s + q[2], 0) / cut.length;
+    for (const points of shapes) {
+      ctx.moveTo(points[0][0], points[0][1]);
+      for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+      if (closed) ctx.closePath();
+    }
+  };
+  /** Makes one shape the current path. Returns its distance, or 0 if nothing of it is on the screen. */
+  const outline = (seen: V[], closed: boolean): number => {
+    const shape = shapeOf(seen, closed);
+    if (!shape) return 0;
+    lay([shape.points], closed);
+    return shape.d;
   };
   const trace = (points: V[], closed: boolean) => outline(points.map(look), closed);
 
   const stroke = (points: V[], colour: RGB, alpha: number, thick = 1, closed = false) => {
     const d = trace(points, closed);
     if (!d) return;
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = rgb(colour, d);
+    ctx.lineWidth = pen(d) * thick;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  };
+  /** Several lines of one colour that lie close together. */
+  const strokeAll = (lines: V[][], colour: RGB, alpha: number, thick = 1) => {
+    const shapes = lines.flatMap((l) => shapeOf(l.map(look), false) ?? []);
+    if (!shapes.length) return;
+    const d = shapes.reduce((t, s) => t + s.d, 0) / shapes.length;
+    lay(shapes.map((s) => s.points), false);
     ctx.globalAlpha = alpha;
     ctx.strokeStyle = rgb(colour, d);
     ctx.lineWidth = pen(d) * thick;
@@ -132,6 +180,7 @@ export function tools(ctx: CanvasRenderingContext2D, frame: Frame, c: Camera, pa
     const places = lettering(ctx, text);
     const k = Math.min(size / 100, longest / places[text.length]);
     const half = (places[text.length] * k) / 2;
+    if ((focal * k * 100) / Math.max(1, look(at)[2]) < UNREADABLE) return half;
     const to = (p: V, way: V, by: number): V => [p[0] + way[0] * by, p[1] + way[1] * by, p[2] + way[2] * by];
     ctx.globalAlpha = alpha;
     for (let i = 0; i < text.length; i++) {
@@ -169,40 +218,54 @@ export function tools(ctx: CanvasRenderingContext2D, frame: Frame, c: Camera, pa
     const put = typeof at === 'function' ? at : placing(at, up);
     const { middle, reach } = reachOf(model);
     const heart = look(put(middle));
+    let size = Infinity;
     if (heart[2] > reach + NEAR) {
+      size = (focal * reach) / heart[2];
       const [[x, y], r] = [onScreen(heart), (focal * reach) / (heart[2] - reach) + 4];
       if (x + r < 0 || x - r > width || y + r < 0 || y - r > height) return;
     }
     const solidity = clamp(up * 5); // still a drawing on the page while it is almost flat
     const parts = model.map((part) => ({ part, d: look(put(part.at))[2] })).sort((a, b) => a.part.layer - b.part.layer || b.d - a.d);
-    for (const { part } of parts) {
+    for (const { part, d: far } of parts) {
+      const [edges, frames, lines]: Point[][][] = [[], [], []];
+      const ink = () => {
+        ctx.strokeStyle = rgb(pal.ink, far);
+        for (const [shapes, closed, thick, alpha] of [[lines, false, 0.75, 0.45], [frames, true, 0.75, 1], [edges, true, 1, 1]] as const) {
+          if (!shapes.length) continue;
+          lay(shapes, closed);
+          ctx.globalAlpha = alpha;
+          ctx.lineWidth = pen(far) * thick;
+          ctx.stroke();
+          shapes.length = 0;
+        }
+        ctx.globalAlpha = 1;
+      };
+      // Where no face covers another, all of them are filled first, and then all their edges are drawn in one go.
+      const together = isConvex(part);
       for (const face of part.faces) {
         const seen = face.p.map((p) => look(put(p)));
         if (!facing(seen)) continue;
-        const d = outline(seen, true);
-        if (!d) continue;
-        ctx.globalAlpha = solidity;
-        ctx.fillStyle = rgb(pal[face.paint], d, face.tone);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = rgb(pal.ink, d);
-        ctx.lineWidth = pen(d);
-        ctx.stroke();
-        for (const mark of [...(face.on ?? []), ...(more?.(face) ?? [])]) {
-          const m = trace(mark.p.map(put), Boolean(mark.paint));
-          if (!m) continue;
-          if (mark.paint) {
-            ctx.globalAlpha = solidity;
-            ctx.fillStyle = rgb(pal[mark.paint], m, face.tone);
-            ctx.fill();
-          }
-          ctx.globalAlpha = mark.paint ? 1 : 0.45;
-          ctx.strokeStyle = rgb(pal.ink, m);
-          ctx.lineWidth = pen(m) * 0.75;
-          ctx.stroke();
+        const shape = shapeOf(seen, true);
+        if (!shape) continue;
+        const paint = (points: Point[], d: number, colour: Paint) => {
+          lay([points], true);
+          ctx.globalAlpha = solidity;
+          ctx.fillStyle = rgb(pal[colour], d, face.tone);
+          ctx.fill();
           ctx.globalAlpha = 1;
+        };
+        paint(shape.points, shape.d, face.paint);
+        edges.push(shape.points);
+        for (const mark of more ? [...(face.on ?? []), ...more(face)] : face.on ?? []) {
+          if (!mark.paint && size < TOO_FINE) continue;
+          const m = shapeOf(mark.p.map((p) => look(put(p))), Boolean(mark.paint));
+          if (!m) continue;
+          if (mark.paint) paint(m.points, m.d, mark.paint);
+          (mark.paint ? frames : lines).push(m.points);
         }
+        if (!together) ink();
       }
+      ink();
     }
   };
   /** The shadow of a box on the page, falling to the back right. */
@@ -211,12 +274,12 @@ export function tools(ctx: CanvasRenderingContext2D, frame: Frame, c: Camera, pa
     fill([[x0, 0, z1], [x1, 0, z1], [x1 + sx, 0, z1 + sz], [x1 + sx, 0, z0 + sz], [x0 + sx, 0, z0 + sz], [x0, 0, z0]], pal.shade, 0, 0.11 * up);
   };
 
-  return { ctx, frame, pal, look, onScreen, rgb, pen, trace, stroke, fill, letter, write, build, shadow };
+  return { ctx, frame, pal, look, onScreen, rgb, pen, trace, stroke, strokeAll, fill, letter, write, build, shadow };
 }
 export type Tools = ReturnType<typeof tools>;
 
 /** The ledger: a block of paper with rows, double red rules between the columns, and the road across it. `words` go under the road. */
-export function drawPage({ pal, stroke, fill }: Tools, { x0, x1, z0, z1, thick, columns, road }: Page, words?: () => void) {
+export function drawPage({ pal, stroke, strokeAll, fill }: Tools, { x0, x1, z0, z1, thick, columns, road }: Page, words?: () => void) {
   fill([[x0 + 0.6, -thick, z1 + 1.1], [x1 + 1.2, -thick, z1 + 1.1], [x1 + 1.2, -thick, z0 + 0.6], [x0 + 0.6, -thick, z0 + 0.6]], pal.shade, 0, 0.09);
   for (const x of [x0, x1]) fill([[x, 0, z1], [x, 0, z0], [x, -thick, z0], [x, -thick, z1]], pal.paper, 0.1);
   fill([[x0, 0, z1], [x1, 0, z1], [x1, -thick, z1], [x0, -thick, z1]], pal.paper, 0.06);
@@ -231,11 +294,13 @@ export function drawPage({ pal, stroke, fill }: Tools, { x0, x1, z0, z1, thick, 
 
   const middle = (road[0] + road[1]) / 2;
   for (const z of road) stroke([[x0, 0, z], [x1, 0, z]], pal.ink, 0.75, 0.9);
-  for (let x = x0 + 0.4; x < x1; x += 1.6) stroke([[x, 0, middle], [Math.min(x + 0.8, x1), 0, middle]], pal.ink, 0.4, 0.9);
+  const dashes: V[][] = [];
+  for (let x = x0 + 0.4; x < x1; x += 1.6) dashes.push([[x, 0, middle], [Math.min(x + 0.8, x1), 0, middle]]);
+  for (let i = 0; i < dashes.length; i += 6) strokeAll(dashes.slice(i, i + 6), pal.ink, 0.4, 0.9);
 }
 
 /** A rubber stamp on the page. `land` goes from 0 (in the air) to 1 (pressed down). */
-function drawStamp({ pal, stroke, write }: Tools, text: string, x: number, z: number, paint: Paint, land: number) {
+export function drawStamp({ pal, stroke, write }: Tools, text: string, x: number, z: number, paint: Paint, land: number) {
   if (land <= 0) return;
   const size = 0.95 * mix(1.7, 1, land);
   const turn = -0.12;

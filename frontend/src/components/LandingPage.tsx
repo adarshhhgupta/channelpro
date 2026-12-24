@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { ArrowRight, Boxes, Check, ChevronDown, ClipboardList, Landmark, Menu, Minus, UserCog, X } from 'lucide-react';
+import { ArrowRight, Boxes, Check, ChevronDown, ClipboardList, Landmark, Minus, UserCog, X } from 'lucide-react';
 import { Journey } from './Journey';
-import { ThemeToggle } from './ThemeToggle';
+import { LogoMark } from './Logo';
 import { OrderRun } from './OrderRun';
 import { Key, Rise } from './Rise';
-import { Reveal, ScrollProgressBar, useScrolled } from './ScrollEffects';
+import { Reveal } from './ScrollEffects';
+import { DEMOS, SiteHeader } from './SiteHeader';
 import { Stamp } from './Stamp';
 import { WhoSeesWhat } from './WhoSeesWhat';
 import { Link } from '../lib/address';
@@ -48,56 +49,11 @@ const FAQ = [
 const rupee = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN')}`;
 
 export const LandingPage: React.FC<{ hasSession?: boolean }> = ({ hasSession }) => {
-  const scrolled = useScrolled();
-  const [menu, setMenu] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-
-  const links = [
-    ['#how', 'How it works'],
-    ['#roles', 'For your team'],
-    ['#compare', 'Why ChannelPro'],
-    ['#pricing', 'Pricing'],
-    ['#faq', 'FAQ'],
-  ];
 
   return (
     <div className="min-h-screen text-[var(--ink)] overflow-x-clip">
-      <nav className={`landing-nav ${scrolled ? 'is-scrolled' : ''} fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-4 sm:px-10 py-3.5 sm:py-4 bg-[rgba(250,250,247,0.86)] backdrop-blur-md border-b border-[var(--line)]`}>
-        <div className="flex items-center gap-2">
-          <div className="w-6 h-6 border-[1.5px] border-[var(--ink)] flex items-center justify-center mono text-[11px] font-medium">C</div>
-          <span className="display font-semibold text-[15px] tracking-tight">ChannelPro</span>
-        </div>
-        <div className="hidden lg:flex gap-7 text-[13.5px] text-[var(--ink-soft)]">
-          {links.map(([href, label]) => (
-            <a key={href} href={href} className="hover:text-[var(--ink)] transition-colors">{label}</a>
-          ))}
-        </div>
-        <div className="flex items-center gap-2">
-          <ThemeToggle compact />
-          <Link href="/demo" className="hidden md:inline-flex px-3.5 py-2 text-[13px] font-medium hover:opacity-70">
-            Live demo
-          </Link>
-          <Link href="/app" className="hidden sm:inline-flex px-3.5 py-2 text-[13px] font-medium hover:opacity-70">
-            {hasSession ? 'Open my workspace' : 'Log in'}
-          </Link>
-          <Link href="/app/signup" className="px-3.5 sm:px-[18px] py-2 bg-[var(--ink)] text-[var(--paper)] rounded-md text-[12.5px] sm:text-[13px] font-medium hover:opacity-90 whitespace-nowrap">
-            Start free trial
-          </Link>
-          <button className="lg:hidden p-1.5" onClick={() => setMenu(!menu)} aria-label="Menu">
-            {menu ? <X size={18} /> : <Menu size={18} />}
-          </button>
-        </div>
-        <ScrollProgressBar />
-        {menu && (
-          <div className="lg:hidden absolute top-full left-0 right-0 bg-[var(--panel)] border-b border-[var(--line)] shadow-lg flex flex-col p-3">
-            {links.map(([href, label]) => (
-              <a key={href} href={href} onClick={() => setMenu(false)} className="px-3 py-2.5 text-[14px]">{label}</a>
-            ))}
-            <Link href="/demo" className="px-3 py-2.5 text-[14px]">See the live demo</Link>
-            <Link href="/app" className="px-3 py-2.5 text-[14px]">{hasSession ? 'Open my workspace' : 'Log in'}</Link>
-          </div>
-        )}
-      </nav>
+      <SiteHeader hasSession={hasSession} />
 
       {/* Hero */}
       <section className="max-w-[1180px] mx-auto px-4 sm:px-8 pt-24 sm:pt-32 pb-12 sm:pb-20 grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-x-14 gap-y-8 lg:gap-y-7">
@@ -110,7 +66,7 @@ export const LandingPage: React.FC<{ hasSession?: boolean }> = ({ hasSession }) 
             Orders, stock, godown space, deliveries, collections and your team — in one place. Every staff member, retail shop and manufacturer gets their own login, and only you see the money.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 mt-6 sm:mt-8">
-            <Key tone="ink" order={1} href="/app/signup">
+            <Key tone="ink" order={1} href="/free-trial">
               Start {TRIAL_DAYS}-day free trial <ArrowRight size={16} />
             </Key>
             <Key order={2} href="/demo">Try the live demo</Key>
@@ -124,12 +80,7 @@ export const LandingPage: React.FC<{ hasSession?: boolean }> = ({ hasSession }) 
           <div className="pt-5 border-t border-[var(--line)]">
             <div className="mono text-[10.5px] tracking-wider uppercase text-[var(--slate)] mb-2.5">Look at the live demo as</div>
             <div className="flex flex-wrap gap-2">
-              {([
-                ['/demo', 'Owner'],
-                ['/demo?as=delivery', 'Delivery agent'],
-                ['/demo?as=retailer', 'Shop'],
-                ['/demo?as=manufacturer', 'Manufacturer'],
-              ] as const).map(([href, label], i) => (
+              {DEMOS.map(([href, label], i) => (
                 <Key key={href} small order={3 + i} href={href}>{label}</Key>
               ))}
             </div>
@@ -250,7 +201,7 @@ export const LandingPage: React.FC<{ hasSession?: boolean }> = ({ hasSession }) 
                         <li key={f} className="flex gap-2"><Check size={16} className={`shrink-0 mt-0.5 ${featured ? 'text-[var(--accent)]' : 'text-[var(--green)]'}`} /> {f}</li>
                       ))}
                     </ul>
-                    <Key tone={featured ? 'gold' : 'paper'} className="mt-7" href={`/app/signup?plan=${p.id}`}>
+                    <Key tone={featured ? 'gold' : 'paper'} className="mt-7" href={`/free-trial?plan=${p.id}`}>
                       {p.pricePerMonth ? 'Start free trial' : 'Start trial, then talk to us'}
                     </Key>
                   </div>
@@ -293,13 +244,17 @@ export const LandingPage: React.FC<{ hasSession?: boolean }> = ({ hasSession }) 
             <p className="opacity-75 text-sm m-0 max-w-[440px]">Free for {TRIAL_DAYS} days. Add your first godown, a few products and one staff member, and see the difference by evening.</p>
           </div>
           <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
-            <Key tone="gold" href="/app/signup">Start free trial</Key>
-            <Key tone="slab" order={1} href="/app">Log in</Key>
+            <Key tone="gold" href="/free-trial">Start free trial</Key>
+            <Key tone="slab" order={1} href={hasSession ? '/app' : '/login'}>{hasSession ? 'Open my workspace' : 'Log in'}</Key>
           </div>
         </Rise>
         <footer className="max-w-[1180px] mx-auto mt-10 flex flex-col sm:flex-row justify-between gap-2 text-[12px] text-[var(--ink-faint)]">
-          <span>© {new Date().getFullYear()} ChannelPro · Made in Bengaluru for Indian distributors</span>
-          <Link href="/demo" className="hover:text-[var(--ink)]">Open the live demo</Link>
+          <span className="flex items-center gap-2.5"><LogoMark size={30} className="text-[var(--ink)]" /> © {new Date().getFullYear()} ChannelPro. Made in Bengaluru for Indian distributors.</span>
+          <span className="flex items-center gap-5">
+            <Link href="/demo" className="hover:text-[var(--ink)]">Live demo</Link>
+            <Link href="/login" className="hover:text-[var(--ink)]">Log in</Link>
+            <Link href="/free-trial" className="hover:text-[var(--ink)]">Free trial</Link>
+          </span>
         </footer>
       </div>
     </div>
