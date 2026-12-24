@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { melt } from './melt';
 
 export type Theme = 'light' | 'dark';
 
@@ -48,7 +49,8 @@ export function useTheme() {
     } catch {
       /* storage unavailable: theme still applies for this visit */
     }
-    setThemeState(t);
+    // Every switch on the page hears about it, this one too
+    melt(() => apply(t));
   }, []);
 
   const toggle = useCallback(() => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'), [setTheme]);

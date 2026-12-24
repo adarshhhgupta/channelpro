@@ -15,3 +15,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </ErrorBoundary>
   </React.StrictMode>
 );
+
+// On the real site a small helper keeps the files, so it opens quickly and even without a connection.
+// While somebody works on the code it would only be in the way.
+if ('serviceWorker' in navigator) {
+  if (import.meta.env.PROD) window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => undefined));
+  else void navigator.serviceWorker.getRegistrations().then((all) => all.forEach((one) => void one.unregister()));
+}
