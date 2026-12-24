@@ -1,7 +1,7 @@
 import { drawPage, drawWheels, type Frame, type Palette, placing, tools, type Tools } from '../road/draw';
 import { BUILDINGS, CARTON, carton, TRUCK, type V, VAN } from '../road/models';
 import { type Camera, mix } from '../road/story';
-import { BOOM_AT, DESK_AT, onShelf, PAGE, PLATFORM_AT, RACK_Z, type RackInfo, ROAD, SHOP_AT } from './board';
+import { BOOM_AT, DESK_AT, onShelf, PAGE, PLATFORM_AT, plotOf, RACK_Z, type RackInfo, ROAD, SHOP_AT, type Step } from './board';
 import { CRATE, crate, DESK, GATE_POST, GODOWN, GODOWN_BACK, GODOWN_SIDE, PLATFORM, RACK, RACK_BACK, RACK_FRONT, RACK_SIGN, RUBBER_STAMP, SHELF, SIGN, slip, SLIP_LINES, STAMP_MARK } from './models';
 import type { Thing, Yard } from './motion';
 
@@ -12,10 +12,14 @@ export interface Look {
   /** What the pointer is on, and what is chosen in the panel beside the picture. */
   hot: string | null;
   chosen: string | null;
+  /** Crates that go with the next van. */
+  picked: string[];
   /** Boxes that would come if the order in the panel were sent. */
-  ghost: { sku: string; more: number } | null;
+  ghost: { product: string; more: number } | null;
   /** Vans that would take the crate that is being dragged. */
   open: string[];
+  /** What a new owner has not built yet: empty plots, the next one marked. */
+  missing: Step[];
 }
 /** Where something that can be pressed is on the screen. */
 export interface Place {
@@ -39,7 +43,7 @@ const ON_THE_ROAD = 1.3;
 const add = (a: V, b: V): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const square = ([x0, y, z0]: V, [x1, , z1]: V): V[] => [[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]];
 
-export function drawYard(ctx: CanvasRenderingContext2D, frame: Frame, camera: Camera, pal: Palette, yard: Yard, { racks, hot, chosen, ghost, open }: Look): Map<string, Place> {
+export function drawYard(ctx: CanvasRenderingContext2D, frame: Frame, camera: Camera, pal: Palette, yard: Yard, { racks, hot, chosen, picked, ghost, open, missing }: Look): Map<string, Place> {
   ctx.setTransform(frame.ratio, 0, 0, frame.ratio, 0, 0);
   ctx.clearRect(0, 0, frame.width, frame.height);
   ctx.lineJoin = ctx.lineCap = 'round';
@@ -47,11 +51,12 @@ export function drawYard(ctx: CanvasRenderingContext2D, frame: Frame, camera: Ca
   const { build, look, onScreen, stroke, fill, shadow, write } = tool;
   const far = (v: V) => look(v)[2];
   const all = [...yard.things.values()];
+  const [godown, gateway, shopUp] = [yard.risen(0, 'godown'), yard.risen(BOOM_AT, 'gate'), yard.risen(SHOP_AT, 'shop')];
   const height = (t: Thing) => Math.max(0.0001, t.up * yard.risen(t.at[0]));
 
   /** The gold frame around what the pointer is on or what is chosen. */
   const frameOf = (key: string, a: V, b: V) => {
-    const strong = key === hot || key === chosen;
+    const strong = key === hot || key === chosen || picked.includes(key);
     if (!strong && !open.includes(key)) return;
     fill(square(a, b), pal.gold, 0, strong ? 0.24 : 0.1);
     stroke(square(a, b), pal.gold, strong ? 1 : 0.6, strong ? 3.4 : 1.8, true);
@@ -63,13 +68,23 @@ export function drawYard(ctx: CanvasRenderingContext2D, frame: Frame, camera: Ca
 
   /* The page and everything that is painted on it */
   drawPage(tool, LEDGER);
-  const floor = square([GODOWN.x0, 0.01, GODOWN.z0], [GODOWN.x1, 0, GODOWN.z1]);
-  fill(floor, pal.roof, 0.03, yard.risen(0));
-  for (const x of [-9.3, -14.7]) stroke([[x, 0.01, 0.7], [x, 0.01, 2.4]], pal.ink, 0.45, 1.6);
-  for (const n of [0, 1, 2, 3]) stroke([[12.75, 0.01, -6.4 + n * 2.9], [17.9, 0.01, -6.4 + n * 2.9]], pal.ink, 0.35, 1.2);
+  if (godown) fill(square([GODOWN.x0, 0.01, GODOWN.z0], [GODOWN.x1, 0, GODOWN.z1]), pal.roof, 0.03, godown);
+  if (gateway) for (const x of [-9.3, -14.7]) stroke([[x, 0.01, 0.7], [x, 0.01, 2.4]], pal.ink, 0.45, 1.6);
+  if (godown) for (const n of [0, 1, 2, 3]) stroke([[12.75, 0.01, -6.4 + n * 2.9], [17.9, 0.01, -6.4 + n * 2.9]], pal.ink, 0.35, 1.2);
   for (const [name, x] of NAMES) write(name, x, 6.4, 1.15, pal.ink, 1);
+  // What is not there yet is only marked out on the page
+  missing.forEach((step, i) => {
+    for (const [a, b] of plotOf(step, racks)) {
+      const plot = square([a[0], 0.01, a[2]], [b[0], 0, b[2]]);
+      const strong = i === 0 || hot === `plot:${step}`;
+      if (strong) fill(plot, pal.gold, 0, hot === `plot:${step}` ? 0.3 : 0.16);
+      ctx.setLineDash([7, 6]);
+      stroke(plot, strong ? pal.gold : pal.ink, strong ? 1 : 0.5, strong ? 2.6 : 1.6, true);
+      ctx.setLineDash([]);
+    }
+  });
 
-  build(GODOWN_BACK, [0, 0, 0], Math.max(0.0001, yard.risen(0)));
+  if (godown) build(GODOWN_BACK, [0, 0, 0], godown);
 
   /* Three areas, side by side: before, in and behind the godown. The one with the camera is the nearest. */
   const standing = all.filter((t) => !t.flying && !t.rides);
@@ -80,30 +95,30 @@ export function drawYard(ctx: CanvasRenderingContext2D, frame: Frame, camera: Ca
   const gate = () => {
     area([
       ...standing.filter((t) => t.kind === 'truck' && !onRoad(t)).map(vehicle),
-      { at: [BOOM_AT, 0.5, 1.5], draw: () => drawBoom(tool, yard.boom, Math.max(0.0001, yard.risen(BOOM_AT))) },
+      { at: [BOOM_AT, 0.5, 1.5], draw: () => gateway > 0 && drawBoom(tool, yard.boom, gateway) },
     ]);
   };
   const inside = () => {
     area([
       ...racks.map((info) => ({ at: [info.x + 1.15, 1.5, RACK_Z + 0.5] as V, draw: () => {
-        frameOf(`rack:${info.product.sku}`, [info.x - 0.25, 0.02, RACK_Z - 0.1], [info.x + RACK.width + 0.25, 0, RACK_Z + RACK.depth + 0.45]);
-        drawRack(tool, info, standing.filter((t) => t.kind === 'carton' && t.key.startsWith(`carton:${info.product.sku}:`)), Math.max(0.0001, yard.risen(info.x)), ghost);
+        frameOf(`rack:${info.product.id}`, [info.x - 0.25, 0.02, RACK_Z - 0.1], [info.x + RACK.width + 0.25, 0, RACK_Z + RACK.depth + 0.45]);
+        drawRack(tool, info, standing.filter((t) => t.kind === 'carton' && t.key.startsWith(`carton:${info.product.id}:`)), Math.max(0.0001, yard.risen(info.x, `rack:${info.product.id}`)), ghost);
       } })),
       { at: add(DESK_AT, [1.6, 0.5, 0.7]), draw: () => drawDesk(tool, standing.filter((t) => t.kind === 'slip' || (t.kind === 'crate' && t.up < 0.2)), yard, () => frameOf('desk', add(DESK_AT, [-0.3, 0.02, -0.3]), add(DESK_AT, [3.5, 0, 1.8]))) },
     ]);
   };
   const bay = () => {
-    build(PLATFORM, PLATFORM_AT, Math.max(0.0001, yard.risen(PLATFORM_AT[0])));
-    shadow(SHOP_AT, SHOP_AT + 4.4, -4.4, -1, 3.2, yard.risen(SHOP_AT));
+    if (godown) build(PLATFORM, PLATFORM_AT, godown);
+    if (shopUp) shadow(SHOP_AT, SHOP_AT + 4.4, -4.4, -1, 3.2, shopUp);
     area([
       ...standing.filter((t) => t.kind === 'van' && !onRoad(t)).map(vehicle),
       ...standing.filter((t) => t.kind === 'crate' && t.up >= 0.2).map((t) => ({ at: add(t.at, [0.5, 0.4, 0.5]), draw: () => crateAt(t) })),
-      { at: [SHOP_AT + 2.2, 1.5, -2.7], draw: () => build(SHOP, [SHOP_AT, 0, 0], Math.max(0.0001, yard.risen(SHOP_AT))) },
+      { at: [SHOP_AT + 2.2, 1.5, -2.7], draw: () => shopUp > 0 && build(SHOP, [SHOP_AT, 0, 0], shopUp) },
     ]);
   };
   const eye = camera.x - camera.dist * Math.sin(camera.yaw) * Math.cos(camera.pitch);
-  const left = [gate, () => build(WALL_LEFT, [0, 0, 0], Math.max(0.0001, yard.risen(GODOWN.x0)))];
-  const right = [bay, () => build(WALL_RIGHT, [0, 0, 0], Math.max(0.0001, yard.risen(GODOWN.x1)))];
+  const left = [gate, () => godown > 0 && build(WALL_LEFT, [0, 0, 0], godown)];
+  const right = [bay, () => godown > 0 && build(WALL_RIGHT, [0, 0, 0], godown)];
   const order = eye < GODOWN.x0 ? [...right, inside, left[1], left[0]] : eye > GODOWN.x1 ? [...left, inside, right[1], right[0]] : [...left, ...right, inside];
   order.forEach((draw) => draw());
 
@@ -129,10 +144,14 @@ export function drawYard(ctx: CanvasRenderingContext2D, frame: Frame, camera: Ca
     const [x, y] = [Math.min(...xs), Math.min(...ys)];
     places.set(key, { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y });
   };
-  for (const { x, product } of racks) press(`rack:${product.sku}`, [x, 0, RACK_Z], [x + RACK.width, SIGN.y + SIGN.tall / 2, RACK_Z + RACK.depth]);
+  for (const step of missing) {
+    const plots = plotOf(step, racks);
+    if (plots.length) press(`plot:${step}`, plots[0][0], add(plots[plots.length - 1][1], [0, step === 'stock' ? SIGN.y : 0, 0]));
+  }
+  for (const { x, product } of racks) press(`rack:${product.id}`, [x, 0, RACK_Z], [x + RACK.width, SIGN.y + SIGN.tall / 2, RACK_Z + RACK.depth]);
   press('desk', DESK_AT, add(DESK_AT, [3.2, 1, 1.5]));
   press('stamp', add(DESK_AT, [2.4, 0.9, 0.6]), add(DESK_AT, [2.9, 1.6, 1.1]));
-  press('shop', [SHOP_AT, 0, -4.4], [SHOP_AT + 4.4, 3.8, 0.2]);
+  if (shopUp) press('shop', [SHOP_AT, 0, -4.4], [SHOP_AT + 4.4, 3.8, 0.2]);
   for (const t of all) {
     if (t.kind === 'truck' || t.kind === 'van') press(t.key, ...VEHICLE, placing(t.at, 1, t.turn));
     else if (t.kind === 'crate' && !t.rides) press(t.key, t.at, add(t.at, [CRATE, 0.85, CRATE]));
@@ -151,7 +170,7 @@ function drawCrate({ build, letter, pal }: Tools, label: string | undefined, put
 
 function drawRack({ build, letter, stroke, fill, pal, look }: Tools, info: RackInfo, boxes: Thing[], up: number, ghost: Look['ghost']) {
   build(RACK_BACK, [info.x, 0, RACK_Z], up);
-  const more = ghost?.sku === info.product.sku ? ghost.more : 0;
+  const more = ghost?.product === info.product.id ? ghost.more : 0;
   for (let level = 0; level < RACK.levels; level++) {
     build(SHELF, [info.x, level * RACK.step * up, RACK_Z], up);
     boxes

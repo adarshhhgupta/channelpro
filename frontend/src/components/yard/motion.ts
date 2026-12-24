@@ -1,7 +1,7 @@
 import { placing } from '../road/draw';
 import type { V } from '../road/models';
 import { between, clamp, mix } from '../road/story';
-import { isOut, LANE, nothingYet, onDesk, PAGE, type Piece, pieces, SHOP_AT, type YardData } from './board';
+import { isOut, LANE, nothingYet, onDesk, PAGE, type Piece, pieces, SHOP_AT, standing, type YardData } from './board';
 import { SLIP } from './models';
 
 /**
@@ -97,7 +97,9 @@ function measured(points: Pose[]) {
   });
 }
 function along(path: Drive['path'], gone: number): Pose {
-  const i = Math.max(1, path.findIndex((p) => p.gone >= gone));
+  const next = path.findIndex((p) => p.gone >= gone);
+  // Rounding can put the end of the way a hair behind its last point.
+  const i = next < 0 ? path.length - 1 : Math.max(1, next);
   const [a, b] = [path[i - 1], path[i]];
   const k = clamp((gone - a.gone) / (b.gone - a.gone || 1));
   return { x: mix(a.x, b.x, k), z: mix(a.z, b.z, k), turn: mix(a.turn, b.turn, k) };
@@ -111,8 +113,8 @@ export interface Yard {
   stamp: { on: V; over: number; lift: number };
   /** The barrier at the gate: 0 closed, 1 open. */
   boom: number;
-  /** How far something at `x` has risen from the page since the yard was opened. */
-  risen(x: number): number;
+  /** How far something at `x` has risen from the page: when the yard opens, and again when `part` of it is new. 0 when it is not there. */
+  risen(x: number, part?: string): number;
   update(data: YardData): void;
   /** Moves on by `dt` seconds. Says whether anything is still moving. */
   step(dt: number): boolean;
@@ -120,12 +122,15 @@ export interface Yard {
   hold(key: string, at: V | null): void;
 }
 
-export function openYard(data: YardData, still = false): Yard {
-  let now = still ? 60 : 0;
+/** `known` is a yard that somebody has just seen: it does not rise again. */
+export function openYard(data: YardData, still = false, known = false): Yard {
+  let now = still || known ? 60 : 0;
   let [stampedAt, boomGoal] = [-10, 0];
   let stamping: { t: Thing; at: V } | null = null;
   const memory = nothingYet();
   const held = new Map<string, V>();
+  /** Every part of the yard that is there, and since when. */
+  const parts = new Map<string, number>(standing(data).map((part) => [part, -10]));
 
   const pose = (t: Thing): Pose => ({ x: t.at[0], z: t.at[2], turn: t.turn });
   const where = ({ at, rides }: Spot): V => {
@@ -150,7 +155,7 @@ export function openYard(data: YardData, still = false): Yard {
   const drive = (t: Thing, to: Pose[], start: number, more: Partial<Drive> = {}) => {
     const from = last(t.drives) ? poseAfter(last(t.drives)!) : pose(t);
     const goal = to[0];
-    const back = goal.x < from.x - 0.5;
+    const back = goal.x < from.x;
     const points = back ? curve(goal, from) : curve(from, goal);
     const path = measured([...points, ...to.slice(1)]);
     const length = last(path)!.gone;
@@ -171,7 +176,10 @@ export function openYard(data: YardData, still = false): Yard {
     things: new Map(),
     stamp: { on: onDesk(0), over: 0, lift: 0 },
     boom: 0,
-    risen: (x) => between(now, 0.05 + clamp((x - PAGE.x0) / 60) * 0.55, 0.5 + clamp((x - PAGE.x0) / 60) * 0.55),
+    risen: (x, part) => {
+      const [since, late] = [part ? parts.get(part) : -10, clamp((x - PAGE.x0) / 60) * 0.55];
+      return since === undefined ? 0 : between(now, 0.05 + late, 0.5 + late) * between(now, since + 0.1, since + 0.75);
+    },
 
     hold(key, at) {
       const t = yard.things.get(key);
@@ -186,16 +194,28 @@ export function openYard(data: YardData, still = false): Yard {
       const { things } = yard;
       const wanted = pieces(next, memory);
       const keys = new Set(wanted.map((p) => p.key));
+      const there = standing(next);
+      for (const part of parts.keys()) if (!there.includes(part)) parts.delete(part);
+      for (const part of there) if (!parts.has(part)) parts.set(part, still ? -10 : now);
       const vehicle = (key?: string) => (key ? things.get(key) : undefined);
-      // Something that was on its way out is needed again: it comes in as if it were new.
-      for (const p of wanted) if (things.get(p.key)?.leaving) things.delete(p.key);
+      // Something that was on its way out is needed again: a van stays, everything else comes in as if it were new.
+      for (const p of wanted) {
+        const t = things.get(p.key);
+        if (t?.leaving && t.kind !== 'van') things.delete(p.key);
+        else if (t?.leaving) {
+          if (last(t.drives)!.start > now) t.drives.pop();
+          else t.drives = [];
+          const end = last(t.drives) ? poseAfter(last(t.drives)!) : pose(t);
+          [t.leaving, t.home] = [false, { at: [end.x, 0, end.z] }];
+        }
+      }
 
       /* Trucks that were checked in: their boxes jump to the rack, then they leave along the road. */
       const checkedIn = new Map<string, Thing>();
       for (const t of things.values()) {
         if (t.kind !== 'truck' || t.leaving || keys.has(t.key)) continue;
-        const sku = next.pos.find((p) => `truck:${p.id}` === t.key)?.sku;
-        if (sku) checkedIn.set(sku, t);
+        const po = next.purchaseOrders.find((p) => `truck:${p.id}` === t.key);
+        if (po?.status === 'received') for (const i of po.items) checkedIn.set(i.productId, t);
         [t.leaving, t.load] = [true, 0];
         const lane = Math.max(-6, t.at[0] + 4);
         drive(t, [{ x: lane, z: LANE, turn: 0 }, { x: PAGE.x1 - 2.6, z: LANE, turn: 0 }], free(t) + 1.15, { folds: true });
@@ -205,18 +225,25 @@ export function openYard(data: YardData, still = false): Yard {
       for (const p of wanted) {
         if (!isVehicle(p.kind)) continue;
         const t = things.get(p.key);
-        if (!t && p.kind === 'truck') {
-          const fresh = enter(p, [PAGE.x0 + 2.4, 0, LANE]);
-          drive(fresh, [{ x: p.at[0], z: p.at[2], turn: 0 }], now, { rises: true });
+        if (!t) {
+          // A new truck comes along the road, a new van backs into its place at the platform.
+          const fresh = enter(p, p.base ? [p.base[0] + 2.6, 0, p.base[2]] : [PAGE.x0 + 2.4, 0, LANE]);
+          const [x, , z] = p.base ?? p.at;
+          drive(fresh, [{ x, z, turn: 0 }], now, { rises: true });
           fresh.up = still ? 1 : 0;
-        } else if (!t) enter(p);
-        else if (p.kind === 'truck' && !same(t.home, p)) drive(t, [{ x: p.at[0], z: p.at[2], turn: 0 }], free(t) + (checkedIn.size ? 1.7 : 0));
+        } else if (p.kind === 'truck' && !same(t.home, p)) drive(t, [{ x: p.at[0], z: p.at[2], turn: 0 }], free(t) + (checkedIn.size ? 1.7 : 0));
       }
 
       /* Boxes, slips and crates. */
       let [row, leaves] = [0, 0];
       const loading = new Map<string, number>(); // when each van has everything on it
       const unloading = new Map<string, number>(); // when each van is empty again
+      const packing = new Map<string, { at: V; start: number }>(); // the new crate that takes a product's boxes, and when it is ready
+      const packed = (key: string, t: Thing) => {
+        if (t.home.rides || t.home.at[0] > SHOP_AT) return;
+        const o = next.orders.find((x) => `order:${x.id}` === key);
+        for (const i of o?.items ?? []) packing.set(i.productId, { at: t.home.at, start: free(t) - 0.2 });
+      };
       for (const p of wanted) {
         if (isVehicle(p.kind)) continue;
         const t = things.get(p.key);
@@ -240,7 +267,10 @@ export function openYard(data: YardData, still = false): Yard {
             const desk: Spot = p.kind === 'slip' ? home : { at: onDesk(Math.min(6, wanted.filter((w) => w.kind === 'slip').length)) };
             fresh.at = [desk.at[0], 6, desk.at[2]];
             hop(fresh, desk, now, { arc: 0, time: 0.55 });
-            if (p.kind === 'crate') hop(fresh, home, stamp(fresh, desk.at, now + 0.6), { arc: 2.2, time: 0.8, tall: [0.03, 1] });
+            if (p.kind === 'crate') {
+              hop(fresh, home, stamp(fresh, desk.at, now + 0.6), { arc: 2.2, time: 0.8, tall: [0.03, 1] });
+              packed(p.key, fresh);
+            }
           }
           if (still) [fresh.at, fresh.hops, fresh.up] = [where(home), [], 1];
           continue;
@@ -250,6 +280,8 @@ export function openYard(data: YardData, still = false): Yard {
           t.kind = 'crate';
           t.up = 0.03;
           hop(t, home, stamp(t, t.home.at, free(t)), { arc: 2.2, time: 0.8, tall: [0.03, 1] });
+          packed(p.key, t);
+          if (home.rides) loading.set(home.rides, Math.max(loading.get(home.rides) ?? 0, free(t) + 0.3));
         } else if (t.home.rides !== home.rides) {
           held.delete(p.key);
           const off = vehicle(t.home.rides);
@@ -261,12 +293,21 @@ export function openYard(data: YardData, still = false): Yard {
         } else if (!same(t.home, home)) hop(t, home, free(t) + 0.25, { arc: 0, time: 0.4 });
       }
 
-      /* Boxes that were sold go into the van that takes them; everything else that is gone lies down. */
+      /* Boxes that were sold go into the crate of that order; everything else that is gone lies down. */
       for (const t of things.values()) {
         if (keys.has(t.key) || t.leaving || isVehicle(t.kind)) continue;
         t.leaving = true;
-        const van = t.kind === 'carton' ? [...loading.keys()][0] : undefined;
-        hop(t, van ? { at: [-1.2, 1.5, 1], rides: van } : t.home, now + (van ? leaves++ * 0.05 : 0), { arc: van ? 2.6 : 0, time: van ? HOP : 0.3, tall: [1, van ? 0.4 : 0] });
+        const crate = t.kind === 'carton' ? packing.get(t.key.split(':')[1]) : undefined;
+        if (crate) hop(t, { at: [crate.at[0] + 0.2, crate.at[1] + 0.5, crate.at[2] + 0.2] }, crate.start + leaves++ * 0.05, { arc: 2.6, time: HOP + 0.15, tall: [1, 0.4] });
+        else hop(t, t.home, now, { arc: 0, time: 0.3, tall: [1, 0] });
+      }
+
+      /* A van whose driver has left, or that has no place in the picture any more, lies down when it is empty. */
+      for (const t of things.values()) {
+        if (t.kind !== 'van' || t.leaving || keys.has(t.key)) continue;
+        t.leaving = true;
+        const riders = [...things.values()].flatMap((r) => r.hops.filter((h) => h.from.rides === t.key || h.to.rides === t.key));
+        drive(t, [{ x: t.home.at[0] + 2.6, z: t.home.at[2], turn: 0 }], Math.max(free(t), ...riders.map((h) => h.start + h.time)), { folds: true });
       }
 
       /* Vans leave when they are loaded, and come back when they are empty. */
@@ -296,7 +337,7 @@ export function openYard(data: YardData, still = false): Yard {
 
     step(dt) {
       now += dt;
-      let moving = now < 1.2 || now < stampedAt + STAMP;
+      let moving = now < 1.2 || now < stampedAt + STAMP || [...parts.values()].some((since) => now < since + 0.75);
       boomGoal = 0;
       for (const t of yard.things.values()) {
         if (!isVehicle(t.kind)) continue;
@@ -310,11 +351,10 @@ export function openYard(data: YardData, still = false): Yard {
         if (d && now >= d.start) {
           const length = last(d.path)!.gone;
           const k = between(now, d.start, d.start + d.time);
-          const gone = (d.back ? 1 - k : k) * length;
-          const p = along(d.path, gone);
+          const p = along(d.path, (d.back ? 1 - k : k) * length);
           t.rolled += Math.hypot(p.x - t.at[0], p.z - t.at[2]) * (d.back ? -1 : 1);
           [t.at, t.turn] = [[p.x, 0, p.z], p.turn];
-          t.up = Math.min(d.rises ? clamp(gone / 2.4 + 0.02) : 1, d.folds ? clamp((length - gone) / 2.4) : 1);
+          t.up = Math.min(d.rises ? clamp((k * length) / 2.4 + 0.02) : 1, d.folds ? clamp(((1 - k) * length) / 2.4) : 1);
         }
         if (t.leaving && t.at[0] < -6.5) boomGoal = 1;
         if (t.leaving && !d) yard.things.delete(t.key);

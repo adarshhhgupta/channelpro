@@ -42,7 +42,7 @@ const PEOPLE: { role: DemoRole; icon: React.ReactNode; who: string; name: string
 ];
 
 /** One order, as each person sees it: what is not theirs to know is inked out. */
-export const WhoSeesWhat: React.FC<{ onOpenAs: (role: DemoRole) => void }> = ({ onOpenAs }) => {
+export const WhoSeesWhat: React.FC = () => {
   const [role, setRole] = useState<DemoRole>('owner');
   const person = PEOPLE.find((p) => p.role === role)!;
   const sees = WHO_SEES[role];
@@ -99,7 +99,7 @@ export const WhoSeesWhat: React.FC<{ onOpenAs: (role: DemoRole) => void }> = ({ 
         </Rise>
         <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 mt-5">
           <p className="text-[14px] text-[var(--ink-soft)] leading-relaxed m-0 flex-1" aria-live="polite">{person.does}</p>
-          <Key onClick={() => onOpenAs(role)} className="shrink-0">
+          <Key href={role === 'owner' ? '/demo' : `/demo?as=${role}`} className="shrink-0">
             {role === 'owner' ? 'Open the app as the owner' : `Open the app as ${person.name}`}
           </Key>
         </div>

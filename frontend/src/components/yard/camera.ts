@@ -17,13 +17,13 @@ interface View {
 const corners = (x0: number, x1: number, y1: number, z0: number, z1: number): V[] => [x0, x1].flatMap((x) => [[x, 0, z1], [x, y1, z0]] as V[]);
 
 function viewOf(station: Station, chosen: string | null, racks: RackInfo[], narrow: boolean): View {
-  const rack = station === 'racks' && racks.find((r) => chosen === `rack:${r.product.sku}`);
+  const rack = station === 'racks' && racks.find((r) => chosen === `rack:${r.product.id}`);
   if (rack) return { points: corners(rack.x - (narrow ? 0.5 : 2.4), rack.x + RACK.width + (narrow ? 0.5 : 2.4), 4, RACK_Z, -4.6), yaw: [12, 12], pitch: [14, 14] };
   switch (station) {
     case 'gate':
       return { points: narrow ? corners(-14.6, -7.4, 2.4, 0.9, 7) : [...corners(-19.6, -8, 2.4, 0.9, 7), [6.6, 3.9, RACK_Z]], yaw: [26, 32], pitch: [27, 26] };
     case 'racks':
-      return { points: corners(-6.8, 6.8, 4, RACK_Z, -4.4), yaw: [9, 14], pitch: [15, 18] };
+      return { points: corners(-7.1, 7.1, 4, RACK_Z, -4.4), yaw: [9, 14], pitch: [15, 18] };
     case 'desk':
       return { points: corners(-2, 2, 2.3, -1.7, 0.3), yaw: [20, 20], pitch: [36, 36] };
     case 'bay':

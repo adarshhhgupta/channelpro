@@ -15,7 +15,7 @@ const STEPS: [title: string, text: string][] = [
 ];
 
 /** The order's road in 3D. The page stays still while scrolling moves the camera, the vehicles and the goods. */
-export const Journey: React.FC<{ onOpenDemo: () => void }> = ({ onOpenDemo }) => {
+export const Journey: React.FC = () => {
   const section = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   // With animations turned off, the finished road stands above the same words.
@@ -147,8 +147,8 @@ export const Journey: React.FC<{ onOpenDemo: () => void }> = ({ onOpenDemo }) =>
           <div>
             <h3 className="display text-2xl sm:text-4xl font-semibold m-0 leading-snug">One road, one record</h3>
             <p className="mt-3 text-[15px] text-[var(--ink-soft)] leading-relaxed">Stock, bills and cash move together, and you can see where everything is.</p>
-            <Key className="mt-5" onClick={onOpenDemo}>
-              Explore the full live demo <ArrowRight size={14} />
+            <Key className="mt-5" href="/demo">
+              Open the live demo <ArrowRight size={14} />
             </Key>
           </div>
         </div>

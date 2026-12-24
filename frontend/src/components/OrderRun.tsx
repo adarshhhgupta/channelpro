@@ -107,7 +107,7 @@ const Figure: React.FC<{ label: string; value: number; money?: boolean; changed:
 };
 
 /** One order, taken by the visitor from the manufacturer to the bank. */
-export const OrderRun: React.FC<{ onTryDemo: () => void }> = ({ onTryDemo }) => {
+export const OrderRun: React.FC = () => {
   const [which, setWhich] = useState<keyof typeof STORIES>('usual');
   const [done, setDone] = useState(0);
   /** How long the van is on the road for this step; 0 when it stands still. */
@@ -214,7 +214,7 @@ export const OrderRun: React.FC<{ onTryDemo: () => void }> = ({ onTryDemo }) => 
             {moving ? 'On the way…' : next.action}
           </Key>
         ) : (
-          <Key key="real" tone="gold" onClick={onTryDemo}>
+          <Key key="real" tone="gold" href="/demo">
             Try the real app
           </Key>
         )}

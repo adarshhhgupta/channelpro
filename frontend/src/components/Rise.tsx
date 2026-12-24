@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef } from 'react';
+import { follow } from '../lib/address';
 import { reducedMotion } from './ScrollEffects';
 
 /**
@@ -158,11 +159,25 @@ export const Rise: React.FC<{ className?: string; order?: number; style?: React.
   </div>
 );
 
-/** A button with height: it pops up from the page, and goes down when pressed. With `aria-pressed` it stays down, like a key on an old cash register. */
-export const Key: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'ink' | 'gold' | 'paper' | 'slab'; small?: boolean; order?: number }> = ({
+/**
+ * A button with height: it pops up from the page, and goes down when pressed. With `aria-pressed` it stays down,
+ * like a key on an old cash register. With `href` it is a link to another place of this site.
+ */
+export const Key: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'ink' | 'gold' | 'paper' | 'slab'; small?: boolean; order?: number; href?: string }> = ({
   tone = 'paper',
   small = false,
   order = 0,
   className = '',
+  href,
   ...button
-}) => <button ref={useRise<HTMLButtonElement>(order)} type="button" className={`key key-${tone} ${small ? 'is-small' : ''} ${className}`} {...button} />;
+}) => {
+  const ref = useRise<HTMLButtonElement & HTMLAnchorElement>(order);
+  const look = `key key-${tone} ${small ? 'is-small' : ''} ${className}`;
+  return href ? (
+    <a ref={ref} href={href} onClick={follow} className={look}>
+      {button.children}
+    </a>
+  ) : (
+    <button ref={ref} type="button" className={look} {...button} />
+  );
+};

@@ -1,29 +1,38 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DashboardView } from '../components/DashboardView';
+import { describe, expect, it } from 'vitest';
 import type { V } from '../components/road/models';
-import { DESK_AT, isOut, nothingYet, PAGE, pieces, PLATFORM_AT, racks, SHOP_AT, type Station, type YardData } from '../components/yard/board';
+import { DESK_AT, drivers, isDue, isOut, LANE, moreBoxes, nothingYet, PAGE, pieces, PLATFORM_AT, plotOf, racks, SHOP_AT, standing, type Station, type YardData } from '../components/yard/board';
 import { cameraFor, focalOf, pointAt } from '../components/yard/camera';
 import { openYard, type Yard } from '../components/yard/motion';
-import { DAY } from '../components/yard/useDay';
-import { DistributorProvider, type Order, useDistributor } from '../context/DistributorContext';
+import { openCompany } from './company';
 
-const product = (sku: string, name: string, onHand: number, reorder: number) => ({ sku, name, hsn: '', price: 100, onHand, reorder, manufacturer: 'Golden Harvest Foods' }) as YardData['products'][number];
-const order = (id: string, status: Order['status'], assignedStaff: string | null = null, sku = 'TEA'): Order => ({ id, retailerId: 'R1', sku, qty: 10, amount: 1000, status, gate: ['done', '', ''], heldReason: null, assignedStaff });
-const start = (): YardData => ({
-  products: [product('TEA', 'Tea Powder 250g', 96, 100), product('OIL', 'Cooking Oil 1L', 310, 150)],
-  pos: [
-    { id: 'P2', manufacturer: 'G', sku: 'OIL', orderedQty: 120, status: 'transit' },
-    { id: 'P1', manufacturer: 'G', sku: 'TEA', orderedQty: 200, status: 'arrived' },
-  ],
-  orders: [order('O4', 'blocked'), order('O3', 'held'), order('O2', 'cleared'), order('O1', 'dispatched', 'S2')],
-  staff: [
-    { id: 'S0', name: 'Manoj Kumar', role: 'Picker' },
-    { id: 'S1', name: 'Irfan Sheikh', role: 'Delivery' },
-    { id: 'S2', name: 'Ravi Kumar', role: 'Delivery' },
-  ],
-  retailers: [{ id: 'R1', code: 'SK', name: 'Sri Krishna Stores', mode: 'credit', creditLimit: 0, outstanding: 0, address: '', gstin: '' }],
-});
+/** 24 December 2026, half past eight in the morning. */
+const MORNING = '2026-12-24T03:00:00.000Z';
+
+/** One of everything: a truck at the gate and one on the road, slips on the desk, a crate at the bay and one on Ravi's van. */
+function company() {
+  const c = openCompany(MORNING);
+  const { act } = c;
+  const wh = act('saveWarehouse', { name: 'Main', capacity: 100_000 }).id;
+  const maker = (name: string, phone: string, leadDays: number) => act('saveManufacturer', { name, phone, leadDays }).id as string;
+  const [godrej, dabur] = [maker('Godrej Consumer', '9876500090', 0), maker('Dabur India', '9876500091', 3)];
+  const thing = (sku: string, name: string, stock: number, reorderLevel: number, manufacturerId = godrej) => {
+    const { id } = act('saveProduct', { sku, name, sellingPrice: 10000, costPrice: 8000, manufacturerId, reorderLevel });
+    if (stock) act('stockIn', { productId: id, warehouseId: wh, qty: stock });
+    return id as string;
+  };
+  const tea = thing('TEA', 'Tea Powder 250g', 116, 100);
+  const oil = thing('OIL', 'Cooking Oil 1L', 320, 150, dabur);
+  const shop = act('saveRetailer', { shopName: 'Sri Krishna Stores', phone: '9876500011' }).id;
+  const van = (name: string, phone: string) => act('addStaff', { name, category: 'delivery', phone }).account.id as string;
+  const [irfan, ravi] = [van('Irfan Sheikh', '9876500001'), van('Ravi Kumar', '9876500002')];
+  const order = (productId = tea, qty = 10) => act('createOrder', { retailerId: shop, items: [{ productId, qty }] }).id as string;
+  const buy = (manufacturerId: string, productId: string, qty: number) => act('createPurchaseOrder', { manufacturerId, items: [{ productId, qty }] }).id as string;
+  const [o1, o2, o3, o4] = [order(), order(), order(), order(oil)];
+  for (const id of [o1, o2]) act('approveOrder', { id });
+  act('assignDelivery', { id: o1, staffId: ravi });
+  const [p1, p2] = [buy(godrej, tea, 200), buy(dabur, oil, 120)]; // due today, and in three days
+  return { ...c, act, view: (): YardData => c.owner(), wh, godrej, tea, oil, shop, irfan, ravi, o1, o2, o3, o4, p1, p2, thing, order, buy };
+}
 /** How many random days are played in the stress test. */
 const SEEDS = Number(process.env.YARD_SEEDS || 6);
 const settle = (yard: Yard) => {
@@ -31,92 +40,143 @@ const settle = (yard: Yard) => {
   while (yard.step(0.02) && steps < 5000) steps++;
   expect(steps).toBeLessThan(5000);
 };
-const change = (data: YardData, id: string, to: Partial<Order>): YardData => ({ ...data, orders: data.orders.map((o) => (o.id === id ? { ...o, ...to } : o)) });
 const at = (yard: Yard, key: string) => yard.things.get(key)!.at;
+/** Everything stands where the data says, and nothing else is there. */
+const expectSettled = (yard: Yard, data: YardData, memory = nothingYet()) => {
+  const wanted = pieces(data, memory);
+  expect([...yard.things.keys()].sort()).toEqual(wanted.map((p) => p.key).sort());
+  for (const p of wanted) {
+    const t = yard.things.get(p.key)!;
+    expect([t.kind, t.up, t.flying, t.rides], p.key).toEqual([p.kind, 1, false, p.rides]);
+    if (!p.rides) p.at.forEach((v, i) => expect(t.at[i], p.key).toBeCloseTo(v, 1)); // that is less than a pixel
+  }
+};
 
 describe('The yard', () => {
   it('gives every shelf, slip, crate and vehicle its place', () => {
-    const list = pieces(start());
+    const c = company();
+    const list = pieces(c.view());
     const place = (key: string) => list.find((p) => p.key === key)!;
-    expect(racks(start().products).map((r) => [r.shown, r.low])).toEqual([[4, true], [9, false]]);
+    expect(racks(c.view()).map((r) => [r.shown, r.low])).toEqual([[4, true], [9, false]]); // 96 of 300, 320 of 450
     expect(list.filter((p) => p.kind === 'carton')).toHaveLength(13);
-    expect(place('order:O3').at[1]).toBeGreaterThan(place('order:O4').at[1]); // the oldest slip is on top
-    expect(place('order:O2')).toMatchObject({ kind: 'crate', label: 'SK' });
-    expect(place('order:O1').rides).toBe('van:S2');
-    expect(place('van:S2').at[0]).toBeGreaterThan(place('van:S1').at[0]); // one is at the shop, one at the platform
+    expect(place(`order:${c.o3}`).at[1]).toBeGreaterThan(place(`order:${c.o4}`).at[1]); // the oldest slip is on top
+    expect(place(`order:${c.o2}`)).toMatchObject({ kind: 'crate', label: 'SK' });
+    expect(place(`order:${c.o1}`).rides).toBe(`van:${c.ravi}`);
+    expect(place(`van:${c.ravi}`).at[0]).toBeGreaterThan(place(`van:${c.irfan}`).at[0]); // one is at the shop, one at the platform
+    expect(place(`truck:${c.p1}`)).toMatchObject({ label: 'Godrej' });
+    expect(place(`truck:${c.p2}`).at[2]).toBe(LANE); // still on the road
+    for (const p of list) {
+      if (p.rides) continue;
+      expect(p.at[0], p.key).toBeGreaterThan(PAGE.x0);
+      expect(p.at[0], p.key).toBeLessThan(PAGE.x1);
+    }
+  });
+
+  it('knows which trucks are coming, with and without a manufacturer that tells us', () => {
+    const c = company();
+    const due = () => c.view().purchaseOrders.filter((po) => isDue(po, c.view())).map((po) => po.id);
+    expect(due()).toEqual([c.p1]); // nobody can tell us that it was sent, so the expected day counts
+    const login = c.act('grantLogin', { role: 'manufacturer', refId: c.godrej }).account.id;
+    expect(due()).toEqual([]); // now the manufacturer says when it is sent
+    c.act('updatePurchaseOrder', { id: c.p1, status: 'accepted' }, login);
+    expect(due()).toEqual([]);
+    c.act('updatePurchaseOrder', { id: c.p1, status: 'dispatched' }, login);
+    expect(due()).toEqual([c.p1]);
+  });
+
+  it('keeps every product that matters now in the picture, however many products there are', () => {
+    const c = company();
+    for (let i = 0; i < 9; i++) c.thing(`X${i}`, `Thing ${i}`, 500, 10);
+    const shown = (more = {}) => racks({ ...c.view(), ...more }).map((r) => r.product.id);
+    const [last, wanted, coming] = [c.thing('LAST', 'Last Thing', 3, 10), c.thing('BIG', 'Big Thing', 500, 10), c.thing('NEW', 'New Thing', 0, 0)];
+    c.order(wanted, 501); // more than there is
+    const po = c.buy(c.godrej, coming, 60);
+    expect(shown()).toHaveLength(6);
+    expect(shown()).toEqual(expect.arrayContaining([c.tea, last, wanted, coming]));
+    c.act('updatePurchaseOrder', { id: po, status: 'received' });
+    expect(shown()).toContain(coming); // its boxes were just put there
+    const asked = c.view().products.find((p) => p.name === 'Thing 8')!.id;
+    expect(shown()).not.toContain(asked);
+    expect(shown({ asked })).toContain(asked);
+    expect(moreBoxes(c.view().products.find((p) => p.id === coming)!, 60)).toBe(0);
   });
 
   it('puts a checked-in load on its rack and sends the truck off', () => {
-    let data = start();
-    const yard = openYard(data);
+    const c = company();
+    const yard = openYard(c.view());
     settle(yard);
-    data = { ...data, pos: data.pos.map((p) => (p.id === 'P1' ? { ...p, status: 'received' as const } : p)), products: data.products.map((p) => (p.sku === 'TEA' ? { ...p, onHand: 296 } : p)) };
-    yard.update(data);
+    c.act('updatePurchaseOrder', { id: c.p1, status: 'received' });
+    yard.update(c.view());
     for (let i = 0; i < 40; i++) yard.step(0.02);
     expect([...yard.things.values()].filter((t) => t.kind === 'carton' && t.flying).length).toBeGreaterThan(3);
     expect(yard.boom).toBeGreaterThan(0.5);
     settle(yard);
-    expect([...yard.things.keys()].filter((k) => k.startsWith('carton:TEA'))).toHaveLength(12);
-    expect(yard.things.has('truck:P1')).toBe(false);
+    expect([...yard.things.keys()].filter((k) => k.startsWith(`carton:${c.tea}`))).toHaveLength(12);
+    expect(yard.things.has(`truck:${c.p1}`)).toBe(false);
     expect(yard.boom).toBe(0);
   });
 
-  it('stamps an approved slip, which becomes a crate at the platform', () => {
-    const data = start();
-    const yard = openYard(data);
+  it('stamps an approved slip, which becomes a crate at the platform and takes its boxes from the rack', () => {
+    const c = company();
+    const big = c.order(c.oil, 200);
+    const yard = openYard(c.view());
     settle(yard);
-    const slip = yard.things.get('order:O3')!;
+    const slip = yard.things.get(`order:${big}`)!;
     expect(slip).toMatchObject({ kind: 'slip', stamped: false });
-    yard.update(change(data, 'O3', { status: 'cleared' }));
-    let pressed = 0;
-    for (let i = 0; i < 60; i++) {
+    c.act('approveOrder', { id: big });
+    yard.update(c.view());
+    let [pressed, taken] = [0, 0];
+    for (let i = 0; i < 200; i++) {
       yard.step(0.02);
       if (yard.stamp.over > 0.95 && yard.stamp.lift < 0.05) pressed++;
+      taken = Math.max(taken, [...yard.things.values()].filter((t) => t.leaving && t.key.startsWith(`carton:${c.oil}`) && t.flying).length);
     }
     expect(pressed).toBeGreaterThan(1);
+    expect(taken).toBeGreaterThan(1);
     settle(yard);
     expect(slip).toMatchObject({ kind: 'crate', stamped: true, up: 1 });
     expect(slip.at[0]).toBeGreaterThan(PLATFORM_AT[0]);
   });
 
   it('sends a loaded van to the shop, and brings it back when its order is delivered', () => {
-    let data = start();
-    const yard = openYard(data);
+    const c = company();
+    const yard = openYard(c.view());
     settle(yard);
-    const home = at(yard, 'van:S1');
-    data = change(data, 'O2', { status: 'dispatched', assignedStaff: 'S1' });
-    yard.update(data);
+    const [van, home] = [`van:${c.irfan}`, at(yard, `van:${c.irfan}`)];
+    c.act('assignDelivery', { id: c.o2, staffId: c.irfan });
+    yard.update(c.view());
     yard.step(0.3);
-    expect(at(yard, 'van:S1')).toEqual(home); // it waits until the crate is on it
+    expect(at(yard, van)).toEqual(home); // it waits until the crate is on it
     settle(yard);
-    expect(yard.things.get('order:O2')!.rides).toBe('van:S1');
-    expect(at(yard, 'van:S1')[0]).toBeGreaterThan(home[0] + 2);
-    expect(at(yard, 'van:S1')).not.toEqual(at(yard, 'van:S2'));
-    data = change(data, 'O2', { status: 'delivered' });
-    yard.update(data);
+    expect(yard.things.get(`order:${c.o2}`)!.rides).toBe(van);
+    expect(at(yard, van)[0]).toBeGreaterThan(home[0] + 2);
+    expect(at(yard, van)).not.toEqual(at(yard, `van:${c.ravi}`));
+    c.act('markDelivered', { id: c.o2 }, c.irfan);
+    yard.update(c.view());
     settle(yard);
-    expect(at(yard, 'order:O2')[0]).toBeGreaterThan(SHOP_AT);
-    expect(at(yard, 'van:S1')).toEqual(home);
-    expect(yard.things.get('van:S1')!.turn).toBeCloseTo(0);
+    expect(at(yard, `order:${c.o2}`)[0]).toBeGreaterThan(SHOP_AT);
+    expect(at(yard, van)).toEqual(home);
+    expect(yard.things.get(van)!.turn).toBeCloseTo(0);
   });
 
   it('lets go of a dragged crate where it belongs', () => {
-    const data = start();
-    const yard = openYard(data);
+    const c = company();
+    const [yard, crate] = [openYard(c.view()), `order:${c.o2}`];
     settle(yard);
-    const home = at(yard, 'order:O2');
-    yard.hold('order:O2', [14, 2, 0]);
+    const home = at(yard, crate);
+    yard.hold(crate, [14, 2, 0]);
     yard.step(0.02);
-    expect(at(yard, 'order:O2')).toEqual([14, 2, 0]);
-    yard.hold('order:O2', null);
+    expect(at(yard, crate)).toEqual([14, 2, 0]);
+    yard.hold(crate, null);
     settle(yard);
-    expect(at(yard, 'order:O2')).toEqual(home);
+    expect(at(yard, crate)).toEqual(home);
     // dropped on a van
-    yard.hold('order:O2', [14, 2, -4]);
-    yard.update(change(data, 'O2', { status: 'dispatched', assignedStaff: 'S1' }));
-    yard.hold('order:O2', null);
+    yard.hold(crate, [14, 2, -4]);
+    c.act('assignDelivery', { id: c.o2, staffId: c.irfan });
+    yard.update(c.view());
+    yard.hold(crate, null);
     settle(yard);
-    expect(yard.things.get('order:O2')!.rides).toBe('van:S1');
+    expect(yard.things.get(crate)!.rides).toBe(`van:${c.irfan}`);
   });
 
   it('always ends up showing what the data says, whatever happens and however fast, and nothing jumps', () => {
@@ -124,25 +184,41 @@ describe('The yard', () => {
       let state = seed * 7919;
       const random = () => ((state = (state * 48271) % 2147483647) / 2147483647);
       const pick = <T,>(list: T[]): T | undefined => list[Math.floor(random() * list.length)];
-      let data = start();
-      const memory = nothingYet();
-      pieces(data, memory);
-      const yard = openYard(data);
-      let next = 10;
+      const c = company();
+      const [memory, happened] = [nothingYet(), new Set<string>()];
+      pieces(c.view(), memory);
+      const yard = openYard(c.view());
+      /** One thing that somebody does. What the rules refuse does not happen. */
+      const something = () => {
+        const { orders, purchaseOrders, accounts, products } = c.view();
+        const [o, po, staff, p] = [pick(orders.filter((x) => x.status !== 'cancelled' && x.status !== 'delivered')), pick(purchaseOrders), pick(accounts.filter((a) => a.role === 'staff')), pick(products)];
+        const what = Math.floor(random() * 24);
+        const some = (list: string[]) => list[Math.floor(random() * list.length)];
+        const [name, input]: [Parameters<typeof c.act>[0], object] =
+          what < 5 ? ['createOrder', { retailerId: c.shop, items: [{ productId: p!.id, qty: 1 + Math.floor(random() * 60) }, ...(random() < 0.3 ? [{ productId: c.oil, qty: 5 }] : [])] }]
+          : what < 8 ? ['createPurchaseOrder', { manufacturerId: p!.manufacturerId, items: [{ productId: p!.id, qty: 80 }] }]
+          : what < 11 ? ['updatePurchaseOrder', { id: po?.id, status: some(['received', 'received', 'received', 'cancelled']) }]
+          : what < 14 ? ['approveOrder', { id: o?.id, override: true }]
+          : what < 17 ? ['assignDelivery', { id: o?.id, staffId: staff?.id }]
+          : what < 20 ? ['markDelivered', { id: o?.id }]
+          : what === 20 ? ['cancelOrder', { id: o?.id }]
+          : what === 21 ? ['adjustStock', { productId: p!.id, warehouseId: c.wh, delta: random() < 0.5 ? 60 : -40, reason: 'Counted again' }]
+          : what === 22 ? ['updateStaff', { id: staff?.id, active: random() < 0.6 }]
+          : random() < 0.5
+            ? ['addStaff', { name: `Driver ${accounts.length}`, category: 'delivery', phone: `98765${10000 + accounts.length}` }]
+            : ['saveProduct', { sku: `N${products.length}`, name: `Thing ${products.length}`, sellingPrice: 100, costPrice: 80, manufacturerId: c.godrej, reorderLevel: 20 }];
+        try {
+          c.act(name, input);
+          happened.add(name);
+        } catch (e) {
+          if (!(e as { code?: string }).code) throw e;
+        }
+      };
       for (let n = 0; n < 160; n++) {
-        const o = pick(data.orders);
-        const po = pick(data.pos);
-        const stock = (sku: string, by: number) => data.products.map((p) => (p.sku === sku ? { ...p, onHand: Math.max(0, p.onHand + by) } : p));
-        const what = Math.floor(random() * 5);
-        if (what === 0) data = { ...data, orders: [order(`O${next++}`, pick(['held', 'blocked', 'cleared'] as const)!, null, random() < 0.5 ? 'TEA' : 'OIL'), ...data.orders] };
-        else if (what === 1) data = { ...data, pos: [{ id: `P${next++}`, manufacturer: 'G', sku: random() < 0.5 ? 'TEA' : 'OIL', orderedQty: 80, status: 'transit' }, ...data.pos] };
-        else if (what === 2 && po?.status === 'transit') data = { ...data, pos: data.pos.map((p) => (p.id === po.id ? { ...p, status: 'arrived' } : p)) };
-        else if (what === 2 && po?.status === 'arrived') data = { ...data, pos: data.pos.map((p) => (p.id === po.id ? { ...p, status: 'received' } : p)), products: stock(po.sku, po.orderedQty) };
-        else if (o && (o.status === 'held' || o.status === 'blocked')) data = change(data, o.id, { status: 'cleared' });
-        else if (o?.status === 'cleared') data = { ...change(data, o.id, { status: 'dispatched', assignedStaff: random() < 0.5 ? 'S1' : 'S2' }), products: stock(o.sku, -10) };
-        else if (o?.status === 'dispatched') data = change(data, o.id, { status: 'delivered' });
-        yard.update(data);
-        pieces(data, memory);
+        // News from the server can hold several changes at once: an order that was a slip may already be at the shop.
+        for (let i = 1 + Math.floor(random() ** 3 * 5); i > 0; i--) something();
+        yard.update(c.view());
+        pieces(c.view(), memory);
         let worst = { far: 0, key: '' };
         for (let i = Math.floor(random() * random() * 90); i > 0; i--) {
           const before = new Map([...yard.things.values()].map((t) => [t, t.at]));
@@ -156,27 +232,55 @@ describe('The yard', () => {
         expect(worst.far, `${worst.key} jumped (seed ${seed}, change ${n})`).toBeLessThan(1.7);
       }
       settle(yard);
-      const wanted = pieces(data, memory);
-      expect([...yard.things.keys()].sort()).toEqual(wanted.map((p) => p.key).sort());
-      for (const p of wanted) {
-        const t = yard.things.get(p.key)!;
-        expect([t.kind, t.up, t.flying, t.rides], p.key).toEqual([p.kind, 1, false, p.rides]);
-        if (!p.rides) p.at.forEach((v, i) => expect(t.at[i], p.key).toBeCloseTo(v, 3));
-      }
+      expectSettled(yard, c.view(), memory);
+      expect(happened.size, [...happened].join()).toBeGreaterThan(9);
     }
   });
 
   it('shows the end at once when animations are turned off', () => {
-    let data = start();
-    const yard = openYard(data, true);
-    data = change(change(data, 'O2', { status: 'dispatched', assignedStaff: 'S1' }), 'O3', { status: 'cleared' });
-    yard.update(data);
+    const c = company();
+    const yard = openYard(c.view(), true);
     const memory = nothingYet();
-    pieces(start(), memory);
-    const wanted = pieces(data, memory);
-    expect([...yard.things.keys()].sort()).toEqual(wanted.map((p) => p.key).sort());
-    for (const p of wanted) if (!p.rides) expect(at(yard, p.key), p.key).toEqual(p.at);
-    expect([...yard.things.values()].some((t) => t.flying || t.up !== 1)).toBe(false);
+    pieces(c.view(), memory);
+    c.act('assignDelivery', { id: c.o2, staffId: c.irfan });
+    c.act('approveOrder', { id: c.o3 });
+    c.act('updatePurchaseOrder', { id: c.p1, status: 'received' });
+    yard.update(c.view());
+    expectSettled(yard, c.view(), memory);
+    expect([yard.risen(0, 'desk'), yard.stamp.over]).toEqual([1, 0]);
+  });
+
+  it('grows with a new business: every part has a plot first, and rises when it is added', () => {
+    const c = openCompany(MORNING);
+    const yard = openYard(c.owner());
+    settle(yard);
+    expect(standing(c.owner())).toEqual(['desk']);
+    expect([...yard.things.keys()]).toEqual([]);
+    const adds = (what: () => unknown, part: string) => {
+      if (part !== 'rack:') expect(yard.risen(0, part), part).toBe(0);
+      what();
+      if (part === 'rack:') part += soap;
+      yard.update(c.owner());
+      yard.step(0.3);
+      expect(yard.risen(0, part), part).toBeGreaterThan(0);
+      expect(yard.risen(0, part), part).toBeLessThan(1);
+      settle(yard);
+      expect(yard.risen(0, part), part).toBe(1);
+    };
+    let [wh, soap] = ['', ''];
+    adds(() => (wh = c.act('saveWarehouse', { name: 'Main', capacity: 100 }).id), 'godown');
+    adds(() => c.act('saveManufacturer', { name: 'Godrej' }), 'gate');
+    adds(() => (soap = c.act('saveProduct', { sku: 'S', name: 'Soap', sellingPrice: 100, costPrice: 80 }).id), 'rack:');
+    expect(plotOf('stock', racks(c.owner()))).toHaveLength(1); // the empty rack is the plot for the stock
+    c.act('stockIn', { productId: soap, warehouseId: wh, qty: 20 });
+    adds(() => c.act('saveRetailer', { shopName: 'Krishna Stores', phone: '9876500011' }), 'shop');
+    expect([...yard.things.keys()].filter((k) => k.startsWith(`carton:${soap}`))).toHaveLength(12);
+    c.act('addStaff', { name: 'Ravi', category: 'delivery', phone: '9876500012' });
+    yard.update(c.owner());
+    settle(yard);
+    expectSettled(yard, c.owner());
+    expect(drivers(c.owner()).map((a) => a.name)).toEqual(['Ravi']);
+    expect(isOut(c.owner(), drivers(c.owner())[0].id)).toBe(false);
   });
 });
 
@@ -188,12 +292,13 @@ describe('The camera', () => {
     const f = focalOf(w, h);
     return [w / 2 + (f * (dx * cy + dz * sy)) / d, h / 2 - (f * (dx * sy * sp + dy * cp - dz * cy * sp)) / d];
   };
-  const shelves = racks(start().products);
+  const c = company();
+  const shelves = racks(c.view());
   const must: [Station, string | null, V[]][] = [
     ['all', null, [[-11.8, 1, 1.5], [0, 5.7, -7.6], [SHOP_AT + 2, 1, -1], [15, 1, -5]]],
     ['gate', null, [[-14.1, 0, 2], [-9.5, 2.3, 1.5]]],
     ['racks', null, shelves.flatMap((r): V[] => [[r.x, 0, -6], [r.x + 2.3, 3.6, -6]])],
-    ['racks', 'rack:OIL', [[shelves[1].x, 0, -6], [shelves[1].x + 2.3, 3.6, -6]]],
+    ['racks', `rack:${c.oil}`, [[shelves[1].x, 0, -6], [shelves[1].x + 2.3, 3.6, -6]]],
     ['desk', null, [DESK_AT, [DESK_AT[0] + 3.2, 1.5, DESK_AT[2] + 1.5]]],
     ['bay', null, [[PLATFORM_AT[0], 0.3, PLATFORM_AT[2]], [17.6, 2.3, -5]]],
     ['bay', 'shop', [[SHOP_AT, 0, -1], [SHOP_AT + 4, 3.5, -3], [22, 1, 1]]],
@@ -201,9 +306,9 @@ describe('The camera', () => {
 
   it.each([[1040, 560], [760, 445], [470, 440], [540, 420], [360, 340], [296, 290]])('has what matters in the picture at %i x %i', (w, h) => {
     for (const [station, chosen, points] of must) {
-      const c = cameraFor(station, chosen, shelves, w, h);
+      const cam = cameraFor(station, chosen, shelves, w, h);
       for (const p of points) {
-        const [x, y] = project(p, c, w, h);
+        const [x, y] = project(p, cam, w, h);
         expect(x, `${station} ${chosen} ${p}`).toBeGreaterThanOrEqual(0);
         expect(x, `${station} ${chosen} ${p}`).toBeLessThanOrEqual(w);
         expect(y, `${station} ${chosen} ${p}`).toBeGreaterThanOrEqual(0);
@@ -216,249 +321,10 @@ describe('The camera', () => {
   });
 
   it('knows which point is under the pointer', () => {
-    const c = cameraFor('bay', null, shelves, 760, 445);
+    const cam = cameraFor('bay', null, shelves, 760, 445);
     for (const p of [[9, 1.5, -3], [15, 1.5, -5], [24, 1.5, 1]] as V[]) {
-      const [x, y] = project(p, c, 760, 445);
-      pointAt(x, y, 1.5, c, 760, 445).forEach((v, i) => expect(v).toBeCloseTo(p[i], 4));
+      const [x, y] = project(p, cam, 760, 445);
+      pointAt(x, y, 1.5, cam, 760, 445).forEach((v, i) => expect(v).toBeCloseTo(p[i], 4));
     }
-  });
-});
-
-describe('The dashboard', () => {
-  let app: ReturnType<typeof useDistributor>;
-  const Peek = () => {
-    app = useDistributor();
-    return null;
-  };
-  const open = async (onNavigate = vi.fn()) => {
-    render(
-      <DistributorProvider activeRole="distributor">
-        <DashboardView onNavigate={onNavigate} />
-        <Peek />
-      </DistributorProvider>,
-    );
-    await act(async () => void (await Promise.resolve()));
-    return onNavigate;
-  };
-  const place = (name: string) => within(screen.getByRole('group', { name: 'Go to a place in the yard' })).getByRole('button', { name: new RegExp(name) });
-  const panel = (name: string) => within(screen.getByRole('region', { name }));
-  /** In small steps, so that what one timer changes can start the next one. */
-  const wait = async (ms: number) => {
-    for (let left = ms; left > 0; left -= 100) await act(async () => void (await vi.advanceTimersByTimeAsync(Math.min(100, left))));
-  };
-
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))));
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-  });
-  afterEach(() => {
-    cleanup();
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
-
-  it('opens with a morning in progress and lists what needs a decision', async () => {
-    const onNavigate = await open();
-    expect(['Gate', 'Godown', 'Desk', 'Loading bay'].map((n) => place(n).textContent?.[0])).toEqual(['1', '2', '2', '2']);
-    fireEvent.click(panel('What needs you now').getByRole('button', { name: /orders wait for your decision/ }));
-    expect(place('Desk').getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(panel('Desk').getByRole('button', { name: 'All orders' }));
-    expect(onNavigate).toHaveBeenCalledWith('orders');
-    fireEvent.click(place('Desk')); // pressed again: back to the whole yard
-    expect(panel('What needs you now')).toBeTruthy();
-  });
-
-  it('approves the slip that is on top, and only that one', async () => {
-    await open();
-    fireEvent.click(place('Desk'));
-    expect(panel('Desk').getByText('Raghav Agencies')).toBeTruthy();
-    expect(panel('Desk').getByRole('img', { name: /Owes ₹38,600\. With this order ₹53,480\. The limit is ₹50,000/ })).toBeTruthy();
-    // An order that arrives meanwhile goes under the pile.
-    act(() => app.placeOrder('RET-02', 'SKU-TP-009', 5));
-    expect(panel('Desk').getByText('Raghav Agencies')).toBeTruthy();
-    fireEvent.click(panel('Desk').getByRole('button', { name: 'Approve' }));
-    fireEvent.click(panel('Desk').getByRole('button', { name: 'Approve' })); // a second press does nothing while the stamp lands
-    expect(app.orders.filter((o) => o.status === 'cleared').map((o) => o.id).sort()).toEqual(['PO-2218', 'PO-2219', 'PO-2220']);
-    expect(app.findRetailer('RET-03')?.outstanding).toBe(53480);
-    expect(app.exceptions[0].status).toBe('approved');
-    expect(app.invoices.filter((i) => i.orderId === 'PO-2220')).toHaveLength(1);
-    await wait(1100);
-    expect(panel('Desk').getByText('New Milan Traders')).toBeTruthy();
-    fireEvent.click(panel('Desk').getByRole('button', { name: 'Money received' }));
-    expect(app.orders.find((o) => o.id === 'PO-2221')?.status).toBe('cleared');
-    expect(app.invoices.find((i) => i.orderId === 'PO-2221')?.status).toBe('paid');
-  });
-
-  it('keeps a slip on hold by putting it under the others', async () => {
-    await open();
-    fireEvent.click(place('Desk'));
-    fireEvent.click(panel('Desk').getByRole('button', { name: 'Keep on hold' }));
-    await wait(1100);
-    expect(panel('Desk').getByText('New Milan Traders')).toBeTruthy();
-    expect(app.orders.find((o) => o.id === 'PO-2220')?.status).toBe('blocked');
-    fireEvent.click(panel('Desk').getByRole('button', { name: 'Keep on hold' }));
-    await wait(1100);
-    expect(panel('Desk').getByText('Raghav Agencies')).toBeTruthy();
-  });
-
-  it('checks in a truck, orders stock and lets the new truck arrive', async () => {
-    await open();
-    fireEvent.click(place('Gate'));
-    fireEvent.click(panel('Gate').getByRole('button', { name: 'Check in 200' }));
-    expect(app.findProduct('SKU-TP-009')?.onHand).toBe(296);
-    fireEvent.click(place('Godown'));
-    fireEvent.click(panel('Godown').getByRole('button', { name: /Cooking Oil/ }));
-    fireEvent.change(panel('Godown').getByRole('slider'), { target: { value: '250' } });
-    fireEvent.click(panel('Godown').getByRole('button', { name: 'Order 250' }));
-    expect(app.pos[0]).toMatchObject({ sku: 'SKU-CO-012', orderedQty: 250, status: 'transit' });
-    await wait(7100);
-    expect(app.pos[0].status).toBe('arrived');
-    expect(place('Gate').textContent).toMatch(/^2/);
-  });
-
-  it('loads a van, refuses when the stock is short, and finishes the delivery', async () => {
-    await open();
-    fireEvent.click(place('Loading bay'));
-    fireEvent.click(panel('Loading bay').getByRole('button', { name: 'Send PO-2219 with Irfan Sheikh' }));
-    expect(app.orders.find((o) => o.id === 'PO-2219')).toMatchObject({ status: 'dispatched', assignedStaff: 'ST-03' });
-    expect(app.findProduct('SKU-DT-021')?.onHand).toBe(140);
-    expect(panel('Loading bay').getByText(/All vans are out/)).toBeTruthy();
-    fireEvent.click(panel('Loading bay').getByRole('button', { name: 'PO-2217 is delivered' }));
-    expect(app.orders.find((o) => o.id === 'PO-2217')?.status).toBe('delivered');
-    act(() => app.placeOrder('RET-05', 'SKU-RC-005', 60));
-    fireEvent.click(panel('Loading bay').getByRole('button', { name: /Only 42 in the godown/ }));
-    expect(place('Godown').getAttribute('aria-pressed')).toBe('true');
-    expect(panel('Godown').getByRole('slider')).toBeTruthy();
-  });
-
-  it('runs a day with the sample data: every order comes in, drivers deliver, and it can be paused', async () => {
-    await open();
-    const before = app.orders.length;
-    fireEvent.click(screen.getByRole('button', { name: 'Start the day' }));
-    await wait(8000);
-    expect(app.orders.length).toBe(before + 2);
-    expect(app.pos.find((p) => p.id === 'PO-MF-118')?.status).toBe('arrived');
-    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
-    await wait(60000);
-    expect(app.orders.length).toBe(before + 2);
-    fireEvent.click(screen.getByRole('button', { name: 'Go on' }));
-    await wait(DAY.length * 7100);
-    expect(app.orders.length).toBe(before + DAY.length);
-    expect(app.orders.find((o) => o.id === 'PO-2217')?.status).toBe('delivered');
-    expect(screen.getByText(new RegExp(`${DAY.length} orders came in`))).toBeTruthy();
-    // What has to wait and what may go is decided by the same rules as everywhere else.
-    expect(new Set(app.orders.map((o) => o.status)).size).toBeGreaterThan(2);
-  });
-
-  it('finds an order from the list', async () => {
-    await open();
-    window.HTMLElement.prototype.scrollIntoView = vi.fn();
-    fireEvent.click(within(screen.getByRole('region', { name: 'Recent orders' })).getByRole('button', { name: /PO-2221/ }));
-    expect(panel('Desk').getByText('New Milan Traders')).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('region', { name: 'Recent orders' })).getByRole('button', { name: /PO-2218/ }));
-    expect(place('Loading bay').getAttribute('aria-pressed')).toBe('true');
-  });
-});
-
-describe('The dashboard with real data', () => {
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-    vi.resetModules();
-  });
-
-  it('asks the server for everything, and has no sample day', async () => {
-    const asked: string[] = [];
-    const db = {
-      orders: [
-        { id: 'ORD-9', retailerId: 'r9', items: [{ sku: 'GHEE', requestedQty: 5 }], totalAmount: 2500, status: 'held', holdReason: 'Credit Limit exceeded' },
-        { id: 'ORD-8', retailerId: 'r9', items: [{ sku: 'GHEE', requestedQty: 4 }], totalAmount: 2000, status: 'approved', holdReason: null },
-      ],
-      receipts: [{ id: 'GR-1', manufacturerName: 'Dabur India Ltd', sku: 'GHEE', orderedQty: 40, status: 'pending' }],
-      stock: 6,
-    };
-    const answer = (path: string, body: Record<string, any>): object => {
-      if (path === '/api/health') return { status: 'healthy', store: 'postgres' };
-      if (path === '/api/auth/demo-login') return { token: 't' };
-      if (path === '/api/products') return { products: [{ sku: 'GHEE', name: 'Cow Ghee 1L', unitPrice: 500, currentStock: db.stock, reorderPoint: 10, manufacturerId: 'mfg_03' }] };
-      if (path === '/api/orders') return { orders: db.orders };
-      if (path === '/api/finance/billing') return { invoices: [], retailersCreditLedger: [{ id: 'r9', name: 'Lakshmi Traders', paymentMode: 'credit', creditLimit: 1000, outstandingBalance: 900 }] };
-      if (path === '/api/goods-receipts') return { receipts: db.receipts };
-      if (path === '/api/insights/forecast') return { model: 'm', forecasts: [{ sku: 'GHEE', avgWeeklyForecast: 14 }] };
-      if (path === '/api/exceptions/request') return { exception: { id: 'EXC-1', orderId: body.orderId, reason: body.reason, status: 'pending' } };
-      if (path === '/api/exceptions/approve') return (db.orders[0].status = 'approved'), {};
-      if (path === '/api/insights/reorder/drafts') return { created: [{ id: 'PO-77', orderedQty: 30 }], skipped: [] };
-      if (path === '/api/orders/ORD-8/dispatch') return (db.orders[1].status = 'dispatched'), {};
-      if (path === '/api/goods-receipts/confirm') return (db.receipts[0].status = 'verified'), (db.stock += body.receivedQty), {};
-      return { exceptions: [], movements: [], returnRequests: [], returnBatches: [] };
-    };
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
-      const path = new URL(url, 'http://x').pathname;
-      const body = init.body ? JSON.parse(String(init.body)) : {};
-      if (init.method === 'POST') asked.push(`${path} ${JSON.stringify(body)}`);
-      return new Response(JSON.stringify(answer(path, body)), { status: 200 });
-    }));
-    // Fresh modules: whether the server is awake is remembered between screens.
-    vi.resetModules();
-    const { DistributorProvider: Provider } = await import('../context/DistributorContext');
-    const { DashboardView: Dashboard } = await import('../components/DashboardView');
-    render(<Provider activeRole="distributor"><Dashboard onNavigate={() => undefined} /></Provider>);
-    expect(await screen.findByText('40 Cow Ghee 1L at the gate')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Start the day' })).toBeNull();
-    const go = (name: RegExp) => fireEvent.click(within(screen.getByRole('group', { name: 'Go to a place in the yard' })).getByRole('button', { name }));
-
-    go(/Desk/);
-    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
-    await vi.waitFor(() => expect(asked).toContain('/api/exceptions/approve {"exceptionId":"EXC-1"}'));
-    expect(asked.find((a) => a.startsWith('/api/exceptions/request'))).toContain('"orderId":"ORD-9"');
-
-    go(/Godown/);
-    fireEvent.click(screen.getByRole('button', { name: /^Cow Ghee 1L\s*6 left/ }));
-    expect(screen.getByText(/Lasts about 3 days/)).toBeTruthy();
-    expect(screen.queryByRole('slider')).toBeNull(); // the forecast decides how many
-    fireEvent.click(screen.getByRole('button', { name: 'Order more' }));
-    await vi.waitFor(() => expect(asked).toContain('/api/purchase-orders/PO-77/approve {}'));
-    expect(asked).toContain('/api/insights/reorder/drafts {"skus":["GHEE"]}');
-
-    go(/Loading bay/);
-    fireEvent.click(await screen.findByRole('button', { name: 'Send ORD-8 with Irfan Sheikh' }));
-    await vi.waitFor(() => expect(screen.getByText(/Irfan to Lakshmi Traders/)).toBeTruthy());
-
-    go(/Gate/);
-    fireEvent.click(screen.getByRole('button', { name: 'Check in 40' }));
-    await vi.waitFor(() => expect(asked).toContain('/api/goods-receipts/confirm {"receiptId":"GR-1","receivedQty":40}'));
-    expect(await screen.findByText(/No truck is waiting/)).toBeTruthy();
-  });
-
-  it('shows the sample morning while the database is still empty', async () => {
-    const asked: string[] = [];
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      const path = new URL(url, 'http://x').pathname;
-      asked.push(path);
-      return new Response(JSON.stringify(path === '/api/health' ? { status: 'healthy', store: 'postgres' } : { token: 't', products: [], orders: [], receipts: [] }), { status: 200 });
-    }));
-    vi.resetModules();
-    const { DistributorProvider: Provider } = await import('../context/DistributorContext');
-    const { DashboardView: Dashboard } = await import('../components/DashboardView');
-    render(<Provider activeRole="distributor"><Dashboard onNavigate={() => undefined} /></Provider>);
-    await vi.waitFor(() => expect(asked).toContain('/api/products'));
-    await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
-    expect(asked).not.toContain('/api/orders');
-    expect(screen.getByRole('button', { name: 'Start the day' })).toBeTruthy();
-    expect(screen.getByText('200 Tea Powder 250g at the gate')).toBeTruthy();
-  });
-});
-
-describe('Places on the page', () => {
-  it('keeps everything on the ledger page', () => {
-    for (const p of pieces(start())) {
-      if (p.rides) continue;
-      expect(p.at[0]).toBeGreaterThan(PAGE.x0);
-      expect(p.at[0]).toBeLessThan(PAGE.x1);
-    }
-    expect(isOut(start(), 'S2')).toBe(true);
   });
 });

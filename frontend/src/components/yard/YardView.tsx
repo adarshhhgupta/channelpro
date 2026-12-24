@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { forgetLettering } from '../road/draw';
 import { readPalette } from '../road/palette';
 import { reducedMotion } from '../ScrollEffects';
-import { isOut, pieces, racks, type Station, type YardData } from './board';
+import { byStatus, drivers, pieces, racks, type Station, type Step, type YardData } from './board';
 import { cameraFor, fly, focalOf, pointAt } from './camera';
 import { drawYard, type Look, type Place } from './draw';
 import { openYard } from './motion';
@@ -11,6 +11,8 @@ import { openYard } from './motion';
 export interface Tag {
   name: string;
   text?: string;
+  /** What follows the text, where there is room. */
+  more?: string;
   tone?: 'bad';
   always?: boolean;
   /** The picture already shows the name. */
@@ -18,10 +20,15 @@ export interface Tag {
 }
 interface Props {
   data: YardData;
+  /** Whose yard it is. */
+  owner: string;
   station: Station;
-  /** `rack:SKU`, `order:ID`, `truck:ID`, `van:ID`, `desk`, `stamp` or `shop`. */
+  /** `rack:ID`, `order:ID`, `truck:ID`, `van:ID`, `desk`, `stamp`, `shop`, or `plot:` and a step. */
   chosen: string | null;
+  picked: string[];
   ghost: Look['ghost'];
+  /** What is not built yet, the next step first. */
+  missing: Step[];
   tagOf: (key: string) => Tag | null;
   onPick: (key: string) => void;
   /** A crate was dropped on a van. */
@@ -30,13 +37,15 @@ interface Props {
 }
 
 const ZERO = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, dist: 0 };
+/** What was shown last. Coming back to the yard, everything that happened meanwhile happens before your eyes. */
+let seen: { owner: string; data: YardData } | null = null;
 
 /**
  * The godown yard in 3D. The canvas only draws; everything in it that can be pressed or dragged is a real
  * button lying over the picture, so the keyboard and screen readers reach it too.
  */
 export const YardView: React.FC<Props> = (props) => {
-  const { data, station, tagOf, onPick, children } = props;
+  const { data, station, missing, tagOf, onPick, children } = props;
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
@@ -48,8 +57,8 @@ export const YardView: React.FC<Props> = (props) => {
   const keys = useMemo(() => {
     const list = pieces(data);
     const of = (kind: string) => list.filter((p) => p.kind === kind && !p.rides).map((p) => p.key);
-    return [...racks(data.products).map((r) => `rack:${r.product.sku}`), 'desk', 'stamp', 'shop', ...of('truck'), ...of('van'), ...of('crate')];
-  }, [data]);
+    return [...missing.map((step) => `plot:${step}`), ...racks(data).map((r) => `rack:${r.product.id}`), 'desk', 'stamp', 'shop', ...of('truck'), ...of('van'), ...of('crate')];
+  }, [data, missing]);
 
   useLayoutEffect(() => {
     latest.current = props;
@@ -62,12 +71,15 @@ export const YardView: React.FC<Props> = (props) => {
     const ctx = surface?.getContext('2d');
     if (!el || !surface || !ctx) return;
     const still = reducedMotion();
-    const yard = openYard(latest.current.data, still);
+    const before = seen?.owner === latest.current.owner ? seen.data : null;
     let known = latest.current.data;
-    let shelves = racks(known.products);
+    const yard = openYard(before ?? known, still, Boolean(before));
+    if (before && before !== known) yard.update(known);
+    seen = { owner: latest.current.owner, data: known };
+    let shelves = racks(known);
     let palette = readPalette();
     let [width, height, ratio] = [0, 0, 1];
-    let [frame, before] = [0, 0];
+    let [frame, last] = [0, 0];
     /** Sharpness on dense screens, lowered if this device cannot keep up. `pace` is the average time per frame. */
     let [sharpness, pace] = [2, 0.016];
     let [view, camera, goal, speed] = ['', { ...ZERO, dist: 60 }, { ...ZERO, dist: 60 }, { ...ZERO }];
@@ -92,10 +104,10 @@ export const YardView: React.FC<Props> = (props) => {
     };
     /** `spots` moves the buttons too. During a flight that is not worth a layout on every frame. */
     const paint = (spots = true) => {
-      const { chosen, ghost, data: now } = latest.current;
-      const open = grab?.moved && grab.key ? now.staff.filter((p) => !isOut(now, p.id)).map((p) => `van:${p.id}`) : [];
+      const { chosen, picked, ghost, missing: plots, data: now } = latest.current;
+      const open = grab?.moved && grab.key ? drivers(now).map((p) => `van:${p.id}`) : [];
       const c = { ...camera, yaw: camera.yaw + lean.x * 0.07, pitch: camera.pitch + lean.y * 0.035 };
-      places = drawYard(ctx, { width, height, ratio, cx: width / 2, cy: height / 2, focal: focalOf(width, height) }, c, palette, yard, { racks: shelves, hot, chosen, ghost, open });
+      places = drawYard(ctx, { width, height, ratio, cx: width / 2, cy: height / 2, focal: focalOf(width, height) }, c, palette, yard, { racks: shelves, hot, chosen, picked, ghost, open, missing: plots });
       if (!spots) return;
       for (const [key, button] of buttons.current) {
         const p = places.get(key);
@@ -108,8 +120,8 @@ export const YardView: React.FC<Props> = (props) => {
       }
     };
     const tick = (time: number) => {
-      const dt = Math.min(0.05, Math.max(0, time - before) / 1000);
-      before = time;
+      const dt = Math.min(0.05, Math.max(0, time - last) / 1000);
+      last = time;
       const moving = yard.step(dt);
       const target = { ...goal, x: goal.x + pan };
       const flying = fly(camera, speed, target, dt);
@@ -129,7 +141,7 @@ export const YardView: React.FC<Props> = (props) => {
     };
     const wake = () => {
       if (frame || !onScreen) return;
-      before = performance.now();
+      last = performance.now();
       frame = requestAnimationFrame(tick);
     };
     const resize = () => {
@@ -145,7 +157,8 @@ export const YardView: React.FC<Props> = (props) => {
       const { data: now } = latest.current;
       if (now !== known) {
         known = now;
-        shelves = racks(now.products);
+        seen = { owner: latest.current.owner, data: now };
+        shelves = racks(now);
         yard.update(now);
         // Out of sight nothing is drawn, so nothing has to be watched later either.
         if (!onScreen) for (let i = 0; i < 200 && yard.step(0.05); i++);
@@ -167,7 +180,7 @@ export const YardView: React.FC<Props> = (props) => {
     const down = (e: PointerEvent) => {
       if (e.button || grab) return;
       const key = (e.target as HTMLElement).closest('button')?.dataset.key;
-      if (key && !(key.startsWith('order:') && latest.current.station === 'bay' && known.orders.some((o) => `order:${o.id}` === key && o.status === 'cleared'))) return;
+      if (key && !(key.startsWith('order:') && latest.current.station === 'bay' && byStatus(known.orders, 'approved').some((o) => `order:${o.id}` === key))) return;
       const [x, y] = at(e);
       grab = { key: key ?? null, id: e.pointerId, x, y, pan, moved: false };
     };
@@ -189,7 +202,7 @@ export const YardView: React.FC<Props> = (props) => {
       if (grab.key) {
         const [px, py, pz] = pointAt(x, y, 1.5, camera, width, height);
         yard.hold(grab.key, [px - 0.5, py - 0.4, pz - 0.5]);
-        const van = [...places].find(([key, p]) => key.startsWith('van:') && !isOut(known, key.slice(4)) && x > p.x - 16 && x < p.x + p.width + 16 && y > p.y - 16 && y < p.y + p.height + 16);
+        const van = [...places].find(([key, p]) => key.startsWith('van:') && x > p.x - 16 && x < p.x + p.width + 16 && y > p.y - 16 && y < p.y + p.height + 16);
         hot = van ? van[0] : grab.key;
       } else {
         const pulled = ((grab.x - x) * camera.dist) / focalOf(width, height) / Math.cos(camera.yaw);
@@ -209,7 +222,7 @@ export const YardView: React.FC<Props> = (props) => {
         hot = null;
         if (van && e.type === 'pointerup') {
           latest.current.onLoad(key.slice(6), van);
-          // It waits over the van. If it may not go, because the stock is short, it returns.
+          // It waits over the van. If it may not go after all, it returns.
           window.setTimeout(() => yard.hold(key, null), 700);
         } else yard.hold(key, null);
       }
@@ -276,7 +289,7 @@ export const YardView: React.FC<Props> = (props) => {
             type="button"
             data-key={key}
             className="yard-spot"
-            aria-label={tag.text ? `${tag.name}, ${tag.text}` : tag.name}
+            aria-label={tag.text ? `${tag.name}, ${tag.text}${tag.more ?? ''}` : tag.name}
             onClick={() => onPick(key)}
             onPointerEnter={(e) => e.pointerType === 'mouse' && over.current(key)}
             onPointerLeave={() => over.current(null)}
@@ -286,6 +299,7 @@ export const YardView: React.FC<Props> = (props) => {
             <span className={`yard-tag ${tag.always ? 'is-always' : ''} ${tag.tone ? `is-${tag.tone}` : ''}`}>
               {!(tag.short && tag.always) && <b>{tag.name}</b>}
               {tag.text && <span>{tag.text}</span>}
+              {tag.more && <span className="yard-tag-more">{tag.more}</span>}
             </span>
           </button>
         );

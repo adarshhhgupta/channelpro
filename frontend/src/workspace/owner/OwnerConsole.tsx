@@ -1,11 +1,14 @@
 import React, { lazy, Suspense, useState } from 'react';
 import {
-  BarChart3, Boxes, ClipboardList, FileText, HelpCircle, History, Home, LayoutGrid, LogOut, Map as MapIcon, Menu, MessageCircle, Settings, ShieldAlert, ShoppingCart, Store, TrendingUp, Truck, Users, Wallet, X,
+  Boxes, ClipboardList, FileText, HelpCircle, History, Home, Map as MapIcon, Menu, MessageCircle, Settings, ShieldAlert, ShoppingCart, Store, TrendingUp, Truck, Users, Wallet, X,
 } from 'lucide-react';
+import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { ThemeToggle } from '../../components/ThemeToggle';
+import { go as goTo, Link, useAddress } from '../../lib/address';
 import type { OwnerView } from '../api';
 import { NotificationBell } from '../Notifications';
-import { Avatar, useWs } from '../ui';
+import { Avatar, LogOutButton, useWs } from '../ui';
+import { WakingNote } from '../WakingNote';
 import { OverviewPage } from './OverviewPage';
 import { OrdersPage } from './OrdersPage';
 import { InventoryPage } from './InventoryPage';
@@ -16,24 +19,20 @@ import { TasksPage } from './TasksPage';
 import { MoneyPage } from './MoneyPage';
 import { ReportsPage } from './ReportsPage';
 import { SettingsPage } from './SettingsPage';
-import { LegacyScreen, LEGACY_GROUPS, type LegacyItem } from '../../components/LegacyScreen';
-import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { Loading } from './useReport';
-import { DistributorProvider } from '../../context/DistributorContext';
-import { ToastNotification } from '../../components/ToastNotification';
-import { RagAssistantDrawer } from '../../components/RagAssistantDrawer';
 
-// Loaded only when opened, so the console starts as quickly as before.
+// Loaded only when opened, so the console starts quickly. These pages also need the server to think.
+const NEEDS_SERVER: OwnerPage[] = ['forecast', 'routes', 'risk', 'ask', 'whatsapp', 'history'];
 const ForecastPage = lazy(() => import('./ForecastPage').then((m) => ({ default: m.ForecastPage })));
 const RoutesPage = lazy(() => import('./RoutesPage').then((m) => ({ default: m.RoutesPage })));
 const RiskPage = lazy(() => import('./RiskPage').then((m) => ({ default: m.RiskPage })));
 const AskPage = lazy(() => import('./AskPage').then((m) => ({ default: m.AskPage })));
 const WhatsAppPage = lazy(() => import('./WhatsAppPage').then((m) => ({ default: m.WhatsAppPage })));
 const HistoryPage = lazy(() => import('./HistoryPage').then((m) => ({ default: m.HistoryPage })));
+const PreviewPage = lazy(() => import('./PreviewPage').then((m) => ({ default: m.PreviewPage })));
 
-const LEGACY_BY_ID: Record<string, LegacyItem> = Object.fromEntries(
-  LEGACY_GROUPS.flatMap((g) => g.items).map((i) => [i.id, i]),
-);
+/** Shown only in the live demo: tools that are not part of a distributor's own account yet. */
+const PREVIEW: Record<string, string> = { books: 'Tally-style books', invoices: 'GST invoices', reminders: 'Payment reminders', returns: 'Damage returns', clearance: 'Near-expiry clearance' };
 
 export type OwnerPage = 'overview' | 'orders' | 'inventory' | 'shops' | 'purchases' | 'team' | 'tasks' | 'money' | 'reports' | 'settings' | 'forecast' | 'routes' | 'risk' | 'ask' | 'whatsapp' | 'history';
 
@@ -53,14 +52,34 @@ const LINK_TO_PAGE: Record<string, OwnerPage> = {
   whatsapp: 'whatsapp',
 };
 
-export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => void }> = ({ onExit, onOpenFullApp }) => {
-  const { view, logout } = useOwner();
-  const [page, setPage] = useState<OwnerPage>('overview');
+const TITLES: Record<OwnerPage, string> = {
+  overview: 'Overview',
+  orders: 'Orders',
+  inventory: 'Products & godowns',
+  shops: 'Retail shops',
+  purchases: 'Manufacturers',
+  team: 'Team & attendance',
+  tasks: 'Tasks',
+  money: 'Money & profit',
+  reports: 'Day reports',
+  settings: 'Settings & plan',
+  forecast: 'Forecast & reorder',
+  routes: 'Delivery routes',
+  risk: 'Risk alerts',
+  ask: 'Ask a question',
+  whatsapp: 'WhatsApp orders',
+  history: 'Change history',
+};
+
+export const OwnerConsole: React.FC = () => {
+  const { view } = useOwner();
+  // Every page has its own address: /app/orders, or /demo/orders in the live demo.
+  const { path } = useAddress();
+  const here = path[1] || 'overview';
+  const page = Object.keys(TITLES).includes(here) ? (here as OwnerPage) : 'overview';
+  const preview = view.tenant.isDemo && Object.keys(PREVIEW).includes(here) ? here : null;
   const [menu, setMenu] = useState(false);
-  // A classic ChannelPro screen (forecast, books, returns…) open inside the demo workspace.
-  const [legacy, setLegacy] = useState<LegacyItem | null>(null);
   const d = view.dashboard;
-  const showClassic = view.tenant.isDemo;
 
   const nav: { group: string; items: { id: OwnerPage; label: string; icon: React.ReactNode; badge?: number }[] }[] = [
     { group: '', items: [{ id: 'overview', label: 'Overview', icon: <Home size={16} /> }] },
@@ -101,17 +120,9 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
     },
   ];
 
-  const go = (p: OwnerPage) => {
-    setLegacy(null);
-    setPage(p);
+  const go = (p: string) => {
+    goTo(`/${path[0] || 'app'}${p === 'overview' ? '' : `/${p}`}`);
     setMenu(false);
-    window.scrollTo({ top: 0 });
-  };
-
-  const openLegacy = (id: string) => {
-    setLegacy(LEGACY_BY_ID[id] ?? { id, label: id, role: 'distributor' });
-    setMenu(false);
-    window.scrollTo({ top: 0 });
   };
 
   const t = view.tenant;
@@ -125,7 +136,9 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
     <nav className="flex flex-col h-full">
       <div className="px-4 pt-5 pb-4 border-b border-[var(--line)]">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 border-[1.5px] border-[var(--accent)] flex items-center justify-center mono text-[11px] font-bold text-[var(--accent)]">C</div>
+          <Link href="/" title="ChannelPro home" aria-label="ChannelPro home" className="w-7 h-7 border-[1.5px] border-[var(--accent)] flex items-center justify-center mono text-[11px] font-bold text-[var(--accent)]">
+            C
+          </Link>
           <div className="min-w-0">
             <div className="font-semibold text-[13.5px] truncate">{t.companyName}</div>
             <div className="text-[11px] ws-muted truncate">{t.planInfo.name} plan{t.status === 'trial' && !t.isDemo ? ' · trial' : ''}{t.isDemo ? ' · demo' : ''}</div>
@@ -138,42 +151,29 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
             {g.group && <div className="px-2.5 pb-1.5 text-[10.5px] uppercase tracking-wider ws-faint font-semibold">{g.group}</div>}
             <div className="space-y-0.5">
               {g.items.map((i) => (
-                <button key={i.id} onClick={() => go(i.id)} className={`ws-nav-item ${!legacy && page === i.id ? 'is-active' : ''}`}>
+                <button key={i.id} onClick={() => go(i.id)} className={`ws-nav-item ${!preview && page === i.id ? 'is-active' : ''}`} aria-current={!preview && page === i.id ? 'page' : undefined}>
                   {i.icon}
                   <span className="flex-1 text-left">{i.label}</span>
-                  {i.badge ? <span className={`text-[11px] px-1.5 rounded-full ${page === i.id ? 'bg-[var(--paper)] text-[var(--ink)]' : 'bg-[var(--amber-soft)] text-[var(--amber)]'}`}>{i.badge}</span> : null}
+                  {i.badge ? <span className={`text-[11px] px-1.5 rounded-full ${!preview && page === i.id ? 'bg-[var(--paper)] text-[var(--ink)]' : 'bg-[var(--amber-soft)] text-[var(--amber)]'}`}>{i.badge}</span> : null}
                 </button>
               ))}
             </div>
           </div>
         ))}
-        {showClassic && (
-          <div className="pt-2 border-t border-[var(--line)] space-y-4">
-            <div className="px-2.5 pt-2 text-[10.5px] uppercase tracking-wider font-semibold text-[var(--accent)]">All ChannelPro tools</div>
-            {LEGACY_GROUPS.map((g) => (
-              <div key={g.group}>
-                <div className="px-2.5 pb-1.5 text-[10.5px] uppercase tracking-wider ws-faint font-semibold">{g.group}</div>
-                <div className="space-y-0.5">
-                  {g.items.map((i) => (
-                    <button key={i.id} onClick={() => openLegacy(i.id)} className={`ws-nav-item ${legacy?.id === i.id ? 'is-active' : ''}`}>
-                      <span className="w-4 flex justify-center"><span className="w-1.5 h-1.5 rounded-full bg-current opacity-50" /></span>
-                      <span className="flex-1 text-left">{i.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
+        {view.tenant.isDemo && (
+          <div className="pt-4 border-t border-[var(--line)]">
+            <div className="px-2.5 pb-1.5 text-[10.5px] uppercase tracking-wider ws-faint font-semibold">Coming next</div>
+            <div className="space-y-0.5">
+              {Object.entries(PREVIEW).map(([id, label]) => (
+                <button key={id} onClick={() => go(id)} className={`ws-nav-item ${preview === id ? 'is-active' : ''}`} aria-current={preview === id ? 'page' : undefined}>
+                  <span className="w-4 flex justify-center"><span className="w-1.5 h-1.5 rounded-full bg-current opacity-50" /></span>
+                  <span className="flex-1 text-left">{label}</span>
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>
-      {onOpenFullApp && !showClassic && (
-        <div className="px-3 pt-3">
-          <button onClick={onOpenFullApp} className="w-full text-left rounded-md border border-[var(--line)] px-3 py-2.5 hover:bg-[var(--panel-2)] transition-colors">
-            <div className="text-[12.5px] font-medium flex items-center gap-1.5"><LayoutGrid size={14} /> All ChannelPro tools</div>
-            <div className="text-[11px] ws-muted mt-0.5 leading-snug">Forecast, auto-reorder, WhatsApp orders, clearance, receivables, Tally-style books</div>
-          </button>
-        </div>
-      )}
       <div className="p-3 border-t border-[var(--line)]">
         <div className="flex items-center gap-2.5 px-1.5">
           <Avatar name={view.me.name} />
@@ -181,36 +181,15 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
             <div className="text-[13px] font-medium truncate">{view.me.name}</div>
             <div className="text-[11px] ws-muted truncate">Owner · {t.code}</div>
           </div>
-          <button onClick={logout} className="ws-btn ws-btn-ghost ws-btn-sm" title="Log out" aria-label="Log out">
-            <LogOut size={15} />
-          </button>
+          <LogOutButton />
         </div>
       </div>
     </nav>
   );
 
-  const titles: Record<OwnerPage, string> = {
-    overview: 'Overview',
-    orders: 'Orders',
-    inventory: 'Products & godowns',
-    shops: 'Retail shops',
-    purchases: 'Manufacturers',
-    team: 'Team & attendance',
-    tasks: 'Tasks',
-    money: 'Money & profit',
-    reports: 'Day reports',
-    settings: 'Settings & plan',
-    forecast: 'Forecast & reorder',
-    routes: 'Delivery routes',
-    risk: 'Risk alerts',
-    ask: 'Ask a question',
-    whatsapp: 'WhatsApp orders',
-    history: 'Change history',
-  };
-
-  const consoleUi = (
+  return (
     <div className="min-h-screen md:grid md:grid-cols-[248px_1fr]">
-      <aside className="hidden md:block sticky top-0 h-screen bg-[var(--panel)] border-r border-[var(--line)]">{sidebar}</aside>
+      <aside className="hidden md:block sticky top-[var(--bar,0px)] h-[calc(100vh-var(--bar,0px))] bg-[var(--panel)] border-r border-[var(--line)]">{sidebar}</aside>
       {menu && (
         <div className="fixed inset-0 z-[70] md:hidden" onClick={() => setMenu(false)}>
           <div className="absolute inset-0 bg-black/40" />
@@ -223,19 +202,16 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
         </div>
       )}
       <div className="min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 h-14 px-3 sm:px-6 flex items-center justify-between gap-3 bg-[var(--panel)]/90 backdrop-blur border-b border-[var(--line)]">
+        <header className="sticky top-[var(--bar,0px)] z-30 h-14 px-3 sm:px-6 flex items-center justify-between gap-3 bg-[var(--panel)]/90 backdrop-blur border-b border-[var(--line)]">
           <div className="flex items-center gap-2 min-w-0">
             <button onClick={() => setMenu(true)} className="md:hidden ws-btn ws-btn-ghost ws-btn-sm" aria-label="Open menu">
               <Menu size={18} />
             </button>
-            <span className="font-medium text-[14px] truncate">{legacy ? legacy.label : titles[page]}</span>
+            <span className="font-medium text-[14px] truncate">{preview ? PREVIEW[preview] : TITLES[page]}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <button onClick={() => go('orders')} className="ws-btn ws-btn-sm hidden sm:inline-flex">
               <ShoppingCart size={14} /> New order
-            </button>
-            <button onClick={onExit} className="ws-btn ws-btn-ghost ws-btn-sm hidden sm:inline-flex" title="ChannelPro home">
-              <BarChart3 size={15} />
             </button>
             <ThemeToggle compact />
             <NotificationBell onOpenLink={(l) => LINK_TO_PAGE[l] && go(LINK_TO_PAGE[l])} />
@@ -247,48 +223,47 @@ export const OwnerConsole: React.FC<{ onExit: () => void; onOpenFullApp?: () => 
             <button onClick={() => go('settings')} className="underline font-medium">See plans</button>
           </div>
         )}
-        {legacy ? (
-          <main className="flex-1 w-full max-w-[1240px] mx-auto px-3 sm:px-6 py-5 sm:py-7 pb-28 ws-fade-in" key={legacy.id}>
-            <LegacyScreen view={legacy.id} role={legacy.role} onNavigate={openLegacy} />
-          </main>
-        ) : (
-        <main className="flex-1 w-full max-w-[1240px] mx-auto px-3 sm:px-6 py-5 sm:py-7 ws-fade-in" key={page}>
-          {page === 'overview' && <OverviewPage go={go} />}
-          {page === 'orders' && <OrdersPage />}
-          {page === 'inventory' && <InventoryPage />}
-          {page === 'shops' && <ShopsPage />}
-          {page === 'purchases' && <PurchasesPage />}
-          {page === 'team' && <TeamPage />}
-          {page === 'tasks' && <TasksPage />}
-          {page === 'money' && <MoneyPage />}
-          {page === 'reports' && <ReportsPage />}
-          {page === 'settings' && <SettingsPage />}
-          <ErrorBoundary compact>
-            <Suspense fallback={<Loading />}>
-              {page === 'forecast' && <ForecastPage />}
-              {page === 'routes' && <RoutesPage />}
-              {page === 'risk' && <RiskPage />}
-              {page === 'ask' && <AskPage />}
-              {page === 'whatsapp' && <WhatsAppPage goSettings={() => go('settings')} />}
-              {page === 'history' && <HistoryPage />}
-            </Suspense>
-          </ErrorBoundary>
+        <main className="flex-1 w-full max-w-[1240px] mx-auto px-3 sm:px-6 py-5 sm:py-7 ws-fade-in" key={preview || page}>
+          {preview && (
+            <ErrorBoundary compact>
+              <Suspense fallback={<Loading />}>
+                <PreviewPage tool={preview} />
+              </Suspense>
+            </ErrorBoundary>
+          )}
+          {!preview && <Page page={page} go={go} />}
         </main>
-        )}
       </div>
     </div>
   );
-
-  if (!showClassic) return consoleUi;
-  return (
-    <DistributorProvider activeRole={legacy?.role ?? 'distributor'}>
-      {consoleUi}
-      {legacy && (
-        <>
-          <ToastNotification />
-          <RagAssistantDrawer role={legacy.role} />
-        </>
-      )}
-    </DistributorProvider>
-  );
 };
+
+const Page: React.FC<{ page: OwnerPage; go: (p: OwnerPage) => void }> = ({ page, go }) => (
+  <>
+    {page === 'overview' && <OverviewPage go={go} />}
+    {page === 'orders' && <OrdersPage />}
+    {page === 'inventory' && <InventoryPage />}
+    {page === 'shops' && <ShopsPage />}
+    {page === 'purchases' && <PurchasesPage />}
+    {page === 'team' && <TeamPage />}
+    {page === 'tasks' && <TasksPage />}
+    {page === 'money' && <MoneyPage />}
+    {page === 'reports' && <ReportsPage />}
+    {page === 'settings' && <SettingsPage />}
+    {NEEDS_SERVER.includes(page) && (
+      <div className="empty:hidden max-w-md mb-5">
+        <WakingNote meanwhile="This page needs it and goes on by itself. All the others already work." />
+      </div>
+    )}
+    <ErrorBoundary compact>
+      <Suspense fallback={<Loading />}>
+        {page === 'forecast' && <ForecastPage />}
+        {page === 'routes' && <RoutesPage />}
+        {page === 'risk' && <RiskPage />}
+        {page === 'ask' && <AskPage />}
+        {page === 'whatsapp' && <WhatsAppPage goSettings={() => go('settings')} />}
+        {page === 'history' && <HistoryPage />}
+      </Suspense>
+    </ErrorBoundary>
+  </>
+);

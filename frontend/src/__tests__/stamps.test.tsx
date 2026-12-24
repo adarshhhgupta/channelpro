@@ -1,33 +1,28 @@
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { moneyAfter, OrderRun, STORIES } from '../components/OrderRun';
 import { WHO_SEES, WhoSeesWhat, type DemoRole } from '../components/WhoSeesWhat';
-import { type Account, applyWsChanges, DEMO, emptyWsData, runWsCommand, type Tenant, viewFor, type WsCommand, type WsData } from '../workspace/engine';
+import type { WsCommand } from '../workspace/engine';
+import { sampleCompany } from '../workspace/sample';
 import { slipFor } from '../workspace/stamps';
+import { openCompany } from './company';
 
 const NOW = '2026-12-24T06:00:00.000Z';
 beforeEach(() => vi.stubGlobal('matchMedia', (q: string) => ({ matches: /reduce/.test(q), addEventListener() {}, removeEventListener() {} })));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  sessionStorage.clear();
-  localStorage.clear();
 });
 
-/** A real company run by the app's own rules, with amounts that appear nowhere else. */
+/** A company with amounts that appear nowhere else. Every action also gives the stamped slip that the app would show. */
 function company() {
-  const tenant: Tenant = { id: 't', code: 'TEST-1', companyName: 'Test Traders', ownerName: 'Owner', phone: '9876500000', city: 'Mysuru', state: '', gstin: null, plan: 'growth', status: 'active', trialEndsAt: '2030-01-01', isDemo: false, createdAt: NOW };
-  const owner: Account = { id: 'o', tenantId: 't', role: 'owner', name: 'Owner', email: 'o@x.in', phone: null, secretHash: '', staffCategory: null, refId: null, active: true, createdAt: NOW };
-  let data: WsData = emptyWsData(tenant, owner);
-  let n = 0;
+  const c = openCompany(NOW);
   const act = (name: WsCommand, input: object, who = 'o'): any => {
-    const before = viewFor(data, data.accounts.find((a) => a.id === who)!, NOW);
-    const r = runWsCommand(name, data, { now: NOW, actor: data.accounts.find((a) => a.id === who)!, newId: (p) => `${p}${++n}`, hashSecret: () => 'h', newPin: () => '123456' }, input);
-    data = applyWsChanges(data, r.changes);
-    const slip = slipFor(name, input, before, viewFor(data, data.accounts.find((a) => a.id === who)!, NOW));
-    return Object.assign(r.result as object, { slip });
+    const before = c.see(who);
+    const result = c.act(name, input, who);
+    return Object.assign(result, { slip: slipFor(name, input, before, c.see(who)) });
   };
   const wh = act('saveWarehouse', { name: 'Main', capacity: 5000 });
   const godrej = act('saveManufacturer', { name: 'Godrej', phone: '9876500090' });
@@ -45,7 +40,7 @@ function company() {
     retailer: act('grantLogin', { role: 'retailer', refId: shop.id }).account.id,
     manufacturer: act('grantLogin', { role: 'manufacturer', refId: godrej.id }).account.id,
   };
-  return { act, who, wh, godrej, soap, shop, see: (r: DemoRole) => viewFor(data, data.accounts.find((a) => a.id === who[r])!, NOW) };
+  return { act, who, wh, godrej, soap, shop, see: (r: DemoRole) => c.see(who[r]) };
 }
 
 describe('homepage: run one order', () => {
@@ -70,16 +65,14 @@ describe('homepage: run one order', () => {
   });
 
   it('goes from the manufacturer to the bank, then offers the real app', async () => {
-    const tryDemo = vi.fn();
-    render(<OrderRun onTryDemo={tryDemo} />);
+    render(<OrderRun />);
     for (const s of STORIES.usual.steps) {
       await userEvent.click(screen.getByRole('button', { name: s.action }));
       expect(screen.getByText(s.stamp)).toBeTruthy();
       expect(screen.getByText(s.says)).toBeTruthy();
     }
     expect(within(screen.getByText('In your bank').parentElement!).getByText('₹11,340')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Try the real app' }));
-    expect(tryDemo).toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: 'Try the real app' }).getAttribute('href')).toBe('/demo');
     await userEvent.click(screen.getByRole('button', { name: 'Try a shop over its limit' }));
     await userEvent.click(screen.getByRole('button', { name: 'Approve order' }));
     expect(screen.getByText('Held')).toBeTruthy();
@@ -91,7 +84,7 @@ describe('homepage: the two vehicles', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
     vi.useFakeTimers();
     try {
-      render(<OrderRun onTryDemo={() => {}} />);
+      render(<OrderRun />);
       const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
       const arrive = () => act(() => void vi.advanceTimersByTime(1700));
       press('Order 200 from Godrej');
@@ -113,7 +106,7 @@ describe('homepage: the two vehicles', () => {
       expect(screen.queryByText('In the bank')).toBeNull();
       arrive();
       expect(screen.getByText('In the bank')).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Try the real app' })).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Try the real app' })).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }
@@ -151,14 +144,13 @@ describe('homepage: who sees what', () => {
   });
 
   it('inks out the rest, and opens the demo as the chosen person', async () => {
-    const open = vi.fn();
-    render(<WhoSeesWhat onOpenAs={open} />);
+    render(<WhoSeesWhat />);
     expect(screen.queryAllByText('hidden')).toHaveLength(0);
     await userEvent.click(screen.getByRole('button', { name: /Godown labour/ }));
     expect(screen.getAllByText('hidden')).toHaveLength(8);
-    await userEvent.click(screen.getByRole('button', { name: 'Open the app as Manjunath' }));
-    expect(open).toHaveBeenCalledWith('labour');
-    expect(DEMO.logins.map((l) => l.role).sort()).toEqual(Object.keys(WHO_SEES).sort()); // everybody here has a demo login
+    expect(screen.getByRole('link', { name: 'Open the app as Manjunath' }).getAttribute('href')).toBe('/demo?as=labour');
+    const people = sampleCompany(NOW).accounts;
+    for (const role of Object.keys(WHO_SEES)) expect(people.some((a) => a.role === role || a.staffCategory === role), role).toBe(true); // everybody here works in the demo
   });
 });
 
@@ -185,29 +177,5 @@ describe('stamps inside the app', () => {
     expect(c.act('updatePurchaseOrder', { id: po.id, status: 'dispatched' }, c.who.manufacturer).slip).toMatchObject({ stamp: 'Dispatched' });
     // The godown stops seeing it once it is received, but the slip still knows its number.
     expect(c.act('updatePurchaseOrder', { id: po.id, status: 'received' }, c.who.labour).slip).toMatchObject({ stamp: 'Received', title: po.number, detail: 'Added to stock' });
-  });
-});
-
-describe('opening the demo as one person', () => {
-  it('logs in without another tap, and leaves the visitor’s own login alone', async () => {
-    const c = company();
-    const ravi = { ...c.see('delivery') } as any;
-    ravi.tenant = { ...ravi.tenant, isDemo: true };
-    const f = vi.fn(async (url: string) => {
-      const path = new URL(url, 'http://x').pathname;
-      return new Response(JSON.stringify(path.endsWith('pin-login') ? { token: 'demo-token', view: ravi } : path.endsWith('info') ? { demo: DEMO } : {}), { status: 200 });
-    });
-    vi.stubGlobal('fetch', f);
-    localStorage.setItem('channelpro-ws-token', 'my-own-business');
-    const { WorkspaceApp } = await import('../workspace/WorkspaceApp');
-    const { session } = await import('../workspace/api');
-    render(<React.StrictMode><WorkspaceApp start="demo" demoAs="delivery" onExit={() => {}} /></React.StrictMode>);
-    await screen.findByText(/, Ravi$/);
-    const logins = f.mock.calls.filter((x) => String(x[0]).endsWith('pin-login')) as unknown as [string, RequestInit][];
-    expect(logins).toHaveLength(1);
-    expect(JSON.parse(String(logins[0][1].body))).toMatchObject({ code: DEMO.code, phone: DEMO.logins.find((l) => l.role === 'delivery')!.phone });
-    expect(session.get()).toBe('demo-token');
-    await userEvent.click(screen.getByRole('button', { name: /log out/i }));
-    await waitFor(() => expect(session.get()).toBe('my-own-business'));
   });
 });

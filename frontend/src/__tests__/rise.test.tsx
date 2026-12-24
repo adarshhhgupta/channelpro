@@ -96,26 +96,18 @@ describe('on the page', () => {
 });
 
 describe('homepage', () => {
-  it('opens one answer at a time, and every main button still does its job', () => {
-    const calls = { trial: vi.fn(), demo: vi.fn(), app: vi.fn(), login: vi.fn() };
-    render(<LandingPage onStartTrial={calls.trial} onTryDemo={calls.demo} onEnterApp={calls.app} onLogin={calls.login} />);
+  it('opens one answer at a time, and every main button leads to its place', () => {
+    render(<LandingPage />);
     const answer = (q: RegExp) => screen.getByRole('button', { name: q }).nextElementSibling!.classList.contains('is-open');
     expect(answer(/see my prices/)).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: /How do staff log in/ }));
     expect(answer(/How do staff log in/)).toBe(true);
     expect(answer(/see my prices/)).toBe(false);
 
-    fireEvent.click(screen.getByRole('button', { name: /14-day free trial/ }));
-    const plans = screen.getAllByRole('button', { name: /^Start free trial$|then talk to us/ });
-    plans.forEach((b) => fireEvent.click(b));
-    expect(calls.trial.mock.calls.map((c) => c[0]).filter(Boolean)).toEqual(['starter', 'growth', 'enterprise']);
-    fireEvent.click(screen.getByRole('button', { name: 'Try the demo workspace' }));
-    expect(calls.demo).toHaveBeenCalledWith(); // no role: the visitor chooses
-    for (const [name, role] of [['Distributor', 'distributor'], ['Retailer', 'retailer'], ['Warehouse', 'warehouse_staff'], ['Manufacturer', 'manufacturer']]) {
-      fireEvent.click(screen.getByRole('button', { name: `${name} view` }));
-      expect(calls.app).toHaveBeenLastCalledWith(role);
-    }
-    fireEvent.click(screen.getAllByRole('button', { name: 'Log in' }).pop()!);
-    expect(calls.login).toHaveBeenCalled();
+    const to = (name: string | RegExp) => [...new Set(screen.getAllByRole('link', { name }).map((l) => l.getAttribute('href')))];
+    expect(to(/free trial$|then talk to us/)).toEqual(['/app/signup', '/app/signup?plan=starter', '/app/signup?plan=growth', '/app/signup?plan=enterprise']);
+    expect(to(/live demo/i)).toEqual(['/demo']); // there is only one demo, whichever button is pressed
+    for (const [name, as] of [['Owner', ''], ['Delivery agent', '?as=delivery'], ['Shop', '?as=retailer'], ['Manufacturer', '?as=manufacturer']]) expect(to(name), name).toEqual([`/demo${as}`]);
+    expect(to('Log in')).toEqual(['/app']);
   });
 });

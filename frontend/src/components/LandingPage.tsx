@@ -6,17 +6,9 @@ import { OrderRun } from './OrderRun';
 import { Key, Rise } from './Rise';
 import { Reveal, ScrollProgressBar, useScrolled } from './ScrollEffects';
 import { Stamp } from './Stamp';
-import { WhoSeesWhat, type DemoRole } from './WhoSeesWhat';
-import { PLANS, PlanId, TRIAL_DAYS } from '../workspace/engine';
-
-interface Props {
-  onEnterApp: (role?: string) => void;
-  onStartTrial: (plan?: PlanId) => void;
-  onLogin: () => void;
-  /** Opens the demo, straight in as one person when a role is given. */
-  onTryDemo: (as?: DemoRole) => void;
-  hasSession?: boolean;
-}
+import { WhoSeesWhat } from './WhoSeesWhat';
+import { Link } from '../lib/address';
+import { PLANS, TRIAL_DAYS } from '../workspace/plans';
 
 const COMPARE: [string, string, string][] = [
   ['Taking orders', 'Phone calls and WhatsApp messages, copied into a notebook', 'Shops and salespeople book orders; you approve in one tap'],
@@ -49,13 +41,13 @@ const FAQ = [
   ['How do staff log in?', 'You add them with their mobile number and ChannelPro gives a 6-digit PIN. They log in with your workspace code, their number and the PIN. You can reset or switch off a login at any time.'],
   ['Is my data separate from other distributors?', 'Yes. Every distributor gets their own workspace. Your staff, shops and suppliers can only see your workspace, and only the parts meant for them.'],
   ['What happens after the free trial?', `The trial lasts ${TRIAL_DAYS} days with full access. After that your data stays safe and visible, and new entries are paused until you choose a plan.`],
-  ['Do I still need Tally or my CA?', 'ChannelPro runs daily operations and shows your profit. Keep your CA for GST filing and statutory accounts; ChannelPro’s books and exports make their work faster.'],
+  ['Do I still need Tally or my CA?', 'ChannelPro runs daily operations and shows your profit. Keep your CA for GST filing and statutory accounts. Tally-style books are coming next, and you can already try them in the live demo.'],
   ['Does it work on a slow connection?', 'Yes. Screens are light and work in any phone browser. A good connection is needed to save entries.'],
 ];
 
 const rupee = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN')}`;
 
-export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin, onTryDemo, hasSession }) => {
+export const LandingPage: React.FC<{ hasSession?: boolean }> = ({ hasSession }) => {
   const scrolled = useScrolled();
   const [menu, setMenu] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -82,15 +74,15 @@ export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin
         </div>
         <div className="flex items-center gap-2">
           <ThemeToggle compact />
-          <button onClick={() => onEnterApp('distributor')} className="hidden md:inline-flex px-3.5 py-2 text-[13px] font-medium hover:opacity-70">
+          <Link href="/demo" className="hidden md:inline-flex px-3.5 py-2 text-[13px] font-medium hover:opacity-70">
             Live demo
-          </button>
-          <button onClick={onLogin} className="hidden sm:inline-flex px-3.5 py-2 text-[13px] font-medium hover:opacity-70">
+          </Link>
+          <Link href="/app" className="hidden sm:inline-flex px-3.5 py-2 text-[13px] font-medium hover:opacity-70">
             {hasSession ? 'Open my workspace' : 'Log in'}
-          </button>
-          <button onClick={() => onStartTrial()} className="px-3.5 sm:px-[18px] py-2 bg-[var(--ink)] text-[var(--paper)] rounded-md text-[12.5px] sm:text-[13px] font-medium hover:opacity-90 whitespace-nowrap">
+          </Link>
+          <Link href="/app/signup" className="px-3.5 sm:px-[18px] py-2 bg-[var(--ink)] text-[var(--paper)] rounded-md text-[12.5px] sm:text-[13px] font-medium hover:opacity-90 whitespace-nowrap">
             Start free trial
-          </button>
+          </Link>
           <button className="lg:hidden p-1.5" onClick={() => setMenu(!menu)} aria-label="Menu">
             {menu ? <X size={18} /> : <Menu size={18} />}
           </button>
@@ -101,8 +93,8 @@ export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin
             {links.map(([href, label]) => (
               <a key={href} href={href} onClick={() => setMenu(false)} className="px-3 py-2.5 text-[14px]">{label}</a>
             ))}
-            <button onClick={onLogin} className="px-3 py-2.5 text-[14px] text-left">{hasSession ? 'Open my workspace' : 'Log in'}</button>
-            <button onClick={() => onEnterApp('distributor')} className="px-3 py-2.5 text-[14px] text-left">See the live demo</button>
+            <Link href="/demo" className="px-3 py-2.5 text-[14px]">See the live demo</Link>
+            <Link href="/app" className="px-3 py-2.5 text-[14px]">{hasSession ? 'Open my workspace' : 'Log in'}</Link>
           </div>
         )}
       </nav>
@@ -118,35 +110,35 @@ export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin
             Orders, stock, godown space, deliveries, collections and your team — in one place. Every staff member, retail shop and manufacturer gets their own login, and only you see the money.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 mt-6 sm:mt-8">
-            <Key tone="ink" order={1} onClick={() => onStartTrial()}>
+            <Key tone="ink" order={1} href="/app/signup">
               Start {TRIAL_DAYS}-day free trial <ArrowRight size={16} />
             </Key>
-            <Key order={2} onClick={() => onTryDemo()}>Try the demo workspace</Key>
+            <Key order={2} href="/demo">Try the live demo</Key>
           </div>
           <p className="mt-3 text-[12.5px] text-[var(--ink-faint)]">No card needed · set up in an afternoon · cancel any time</p>
         </Reveal>
         <Rise className="stand lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center">
-          <OrderRun onTryDemo={() => onTryDemo()} />
+          <OrderRun />
         </Rise>
         <Reveal delay={60} className="lg:self-start">
           <div className="pt-5 border-t border-[var(--line)]">
-            <div className="mono text-[10.5px] tracking-wider uppercase text-[var(--slate)] mb-2.5">Open the full live demo as</div>
+            <div className="mono text-[10.5px] tracking-wider uppercase text-[var(--slate)] mb-2.5">Look at the live demo as</div>
             <div className="flex flex-wrap gap-2">
               {([
-                ['distributor', 'Distributor'],
-                ['retailer', 'Retailer'],
-                ['warehouse_staff', 'Warehouse'],
-                ['manufacturer', 'Manufacturer'],
-              ] as const).map(([r, label], i) => (
-                <Key key={r} small order={3 + i} onClick={() => onEnterApp(r)}>{label} view</Key>
+                ['/demo', 'Owner'],
+                ['/demo?as=delivery', 'Delivery agent'],
+                ['/demo?as=retailer', 'Shop'],
+                ['/demo?as=manufacturer', 'Manufacturer'],
+              ] as const).map(([href, label], i) => (
+                <Key key={href} small order={3 + i} href={href}>{label}</Key>
               ))}
             </div>
-            <p className="mt-2 text-[12px] text-[var(--ink-faint)]">Every tool: forecast, auto-reorder, WhatsApp orders, clearance, receivables and Tally-style books.</p>
+            <p className="mt-2 text-[12px] text-[var(--ink-faint)]">The real app with a sample company, no sign-up. Approve an order, load a van, then look at it as the shop.</p>
           </div>
         </Reveal>
       </section>
 
-      <Journey onOpenDemo={() => onEnterApp('distributor')} />
+      <Journey />
 
       {/* How it works */}
       <section id="how" className="border-t border-[var(--line)] bg-[var(--panel)]">
@@ -182,7 +174,7 @@ export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin
             <div className="mono text-[11px] tracking-wider uppercase text-[var(--slate)] mb-3">Built for everyone in your business</div>
             <h2 className="display text-2xl sm:text-3xl font-semibold m-0 leading-snug">Each person sees their own work. Only you see cost and profit.</h2>
           </Rise>
-          <WhoSeesWhat onOpenAs={onTryDemo} />
+          <WhoSeesWhat />
         </div>
       </section>
 
@@ -258,7 +250,7 @@ export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin
                         <li key={f} className="flex gap-2"><Check size={16} className={`shrink-0 mt-0.5 ${featured ? 'text-[var(--accent)]' : 'text-[var(--green)]'}`} /> {f}</li>
                       ))}
                     </ul>
-                    <Key tone={featured ? 'gold' : 'paper'} className="mt-7" onClick={() => onStartTrial(p.id)}>
+                    <Key tone={featured ? 'gold' : 'paper'} className="mt-7" href={`/app/signup?plan=${p.id}`}>
                       {p.pricePerMonth ? 'Start free trial' : 'Start trial, then talk to us'}
                     </Key>
                   </div>
@@ -301,13 +293,13 @@ export const LandingPage: React.FC<Props> = ({ onEnterApp, onStartTrial, onLogin
             <p className="opacity-75 text-sm m-0 max-w-[440px]">Free for {TRIAL_DAYS} days. Add your first godown, a few products and one staff member, and see the difference by evening.</p>
           </div>
           <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
-            <Key tone="gold" onClick={() => onStartTrial()}>Start free trial</Key>
-            <Key tone="slab" order={1} onClick={onLogin}>Log in</Key>
+            <Key tone="gold" href="/app/signup">Start free trial</Key>
+            <Key tone="slab" order={1} href="/app">Log in</Key>
           </div>
         </Rise>
         <footer className="max-w-[1180px] mx-auto mt-10 flex flex-col sm:flex-row justify-between gap-2 text-[12px] text-[var(--ink-faint)]">
           <span>© {new Date().getFullYear()} ChannelPro · Made in Bengaluru for Indian distributors</span>
-          <button onClick={() => onEnterApp('distributor')} className="hover:text-[var(--ink)] text-left">Open the full live demo</button>
+          <Link href="/demo" className="hover:text-[var(--ink)]">Open the live demo</Link>
         </footer>
       </div>
     </div>

@@ -79,15 +79,13 @@ describe('the 3D road', () => {
 
 describe('the words beside it', () => {
   it('tell the whole story without the picture, and open the demo', () => {
-    const open = vi.fn();
-    render(<Journey onOpenDemo={open} />); // this test browser has no canvas and no animations
+    render(<Journey />); // this test browser has no canvas and no animations
     const words = document.body.textContent!;
     const order = ['purchase order', 'Your godown counts it in', 'credit limit', 'reaches your bank', 'One road, one record'].map((s) => words.indexOf(s));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(document.querySelector('.journey')!.classList.contains('is-still')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: /full live demo/i }));
-    expect(open).toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: /live demo/i }).getAttribute('href')).toBe('/demo');
   });
 });
 
