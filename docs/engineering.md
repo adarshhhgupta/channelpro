@@ -51,13 +51,29 @@ can be created in Singapore.
 ## The first visit
 
 The free server sleeps after 15 quiet minutes. The homepage wakes it on opening (`frontend/src/lib/wake.ts`),
-demo logins are offered before it is up, and a login chosen early goes through by itself. The homepage
-downloads 73 KB (it was 384 KB): the apps behind it load while people read, and CI fails if it grows past 110 KB.
+the demo does not need it at all, and a login entered early goes through by itself. The homepage downloads
+85 KB (it was 384 KB): the apps behind it load while people read, and CI fails if it grows past 110 KB.
 
-The demo workspace is made again each day, so its "today" is never empty and visitors' entries do not pile up.
-`.github/workflows/daily-check.yml` logs in to it every morning and emails you if anything is broken. That
+`.github/workflows/daily-check.yml` uses the live site every morning and emails you if anything is broken. That
 daily use should also stop Supabase pausing the free project after a quiet week. GitHub switches scheduled
 workflows off after 60 days without a commit, and emails first.
+
+## The live demo (`frontend/src/workspace/demo.ts`)
+
+The demo is the real app, not a copy of it. Every screen gets its data through one interface; for an account
+the server is behind it, for the demo the same rule engine runs in the browser.
+
+- **A visit is a start time and a list of steps.** The sample company is built from the start time by replaying real commands, so "today" is never empty. Ids and times come from the steps, so the same visit gives the same company everywhere: after a reload, in a second tab, and on the server.
+- **The server only thinks along.** Forecast, risk, routes and questions need it. The browser sends the visit, the server replays it in memory (at most 3,000 steps, 40 visits, two hours) and answers for that company. Nothing of it reaches the database, and a visit cannot connect payment or WhatsApp accounts.
+- **A visitor's own login is not touched**, so looking around never signs anybody out of their business.
+
+## The yard (`frontend/src/components/yard`)
+
+`board.ts` turns the owner's data into a list of what stands where. `motion.ts` compares it with what is there
+and plans the way: a checked-in truck throws its boxes on the rack and leaves, an approved slip is stamped and
+becomes a crate. Whatever happens, in whatever order and however fast, everything must end up where the list
+says, and nothing may jump. A test runs random working days through the real rules and checks both after every
+step; 4,500 of them (720,000 changes) pass. The canvas only draws. What can be pressed is a real button on top.
 
 ## Machine learning (`backend/src/ml`, no ML libraries)
 
@@ -74,8 +90,8 @@ English and Hinglish synonyms, quoting the passage). Neither uses paid AI, so th
 The bundled policies are samples: replace them in `backend/src/services/policy.ts`.
 
 To add a language model, set the same long random `ASSISTANT_KEY` on both Render services and
-`ANTHROPIC_API_KEY` on `channelpro-ml`. The AI service refuses anyone without that key, visitors to the
-classic demo never reach it, and `LLM_DAILY_MAX` (default 100) caps paid calls per day. The count
+`ANTHROPIC_API_KEY` on `channelpro-ml`. The AI service refuses anyone without that key, visitors to
+the demo never reach it, and `LLM_DAILY_MAX` (default 100) caps paid calls per day. The count
 restarts with the server, so set a monthly spend limit in the Anthropic console too.
 
 ## Delivery routes (`backend/src/optim/vrp.ts`)

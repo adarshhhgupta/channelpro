@@ -65,8 +65,11 @@ jobs:
           echo "Homepage: $kb KB"
           [ "$kb" -lt 110 ] || { echo "::error::The homepage now downloads $kb KB (limit 110). Something large is imported by App.tsx or LandingPage.tsx."; exit 1; }
 
-      - name: Check both copies of the workspace rules are the same
-        run: cmp backend/src/engines/workspace.engine.ts frontend/src/workspace/engine.ts
+      - name: Check both copies of the workspace rules and of the sample company are the same
+        run: |
+          cmp backend/src/engines/workspace.engine.ts frontend/src/workspace/engine.ts
+          cmp backend/src/engines/plans.ts frontend/src/workspace/plans.ts
+          sed "s#'./workspace.engine'#'./engine'#" backend/src/engines/workspace.sample.ts | cmp - frontend/src/workspace/sample.ts
 
       - name: Test frontend
         working-directory: frontend
@@ -102,7 +105,7 @@ jobs:
           server="${DATABASE_URL%/*}"
           psql "$DATABASE_URL" -q -c "CREATE DATABASE restore_1" -c "CREATE DATABASE restore_2" -c "CREATE DATABASE like_live" -c "CREATE ROLE backup_test SUPERUSER LOGIN PASSWORD 'p@ss:w%rd'"
           SOURCE_URL="$DATABASE_URL" RESTORE_URL="$server/restore_1" scripts/backup.sh
-          (cd backend && export DATABASE_URL="$server/like_live" && npm run -s db:migrate && node -e "require('./dist/services/workspace.demo').ensureDemoWorkspace().then(() => process.exit(0))")
+          (cd backend && export DATABASE_URL="$server/like_live" && npm run -s db:migrate && node -e "require('./dist/repositories/workspace.store').activeWsStore.createWorkspace(require('./dist/engines/workspace.sample').sampleCompany(new Date().toISOString(), 'tnt_backup')).then(() => process.exit(0))")
           SOURCE_URL="postgresql://backup_test:p@ss:w%25rd@localhost:5432/like_live?pgbouncer=true" RESTORE_URL="$server/restore_2" scripts/backup.sh
 
   deploy:
