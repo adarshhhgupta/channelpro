@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Journey } from '../components/Journey';
 import { drawRoad, type Palette } from '../components/road/draw';
 import { cameraAt, frameAt, isTall, PLACES, sceneAt } from '../components/road/story';
-import { ScrollProgressBar } from '../components/ScrollEffects';
+import { effort } from '../components/road/effort';
+import { SiteHeader } from '../components/SiteHeader';
 
 afterEach(() => {
   cleanup();
@@ -89,16 +90,36 @@ describe('the words beside it', () => {
   });
 });
 
-describe('reading-progress bar', () => {
-  it('follows the scroll by itself, without re-rendering the page', () => {
+describe('drawing on a slow device', () => {
+  it('saves only as much as it has to, and only while something moves', () => {
+    const frames = (device: ReturnType<typeof effort>, ms: number, ratio = 2) => Array.from({ length: 60 }, () => device.took(ms / 1000, ratio)).some(Boolean);
+    const quick = effort(2);
+    expect([frames(quick, 17), quick.thickest(2, true), quick.sharpness()]).toEqual([false, undefined, 2]);
+    const slow = effort(2);
+    expect([frames(slow, 27), slow.thickest(2, true), slow.sharpness()]).toEqual([false, 0.5, 2]); // thin lines are enough
+    expect(slow.thickest(2, false)).toBeUndefined();
+    const slower = effort(2);
+    expect([frames(slower, 45), slower.sharpness()]).toEqual([true, 1.5]);
+  });
+});
+
+describe('the header of the main page', () => {
+  it('shows how far one has read, and has a way to everything on a phone', () => {
     vi.stubGlobal('requestAnimationFrame', (f: () => void) => (f(), 0));
-    const page = vi.fn();
-    const Page = () => (page(), (<ScrollProgressBar />));
-    render(<Page />);
+    vi.stubGlobal('scrollTo', vi.fn());
+    render(<SiteHeader />);
+    const before = document.body.innerHTML;
     Object.defineProperty(document.documentElement, 'scrollHeight', { value: window.innerHeight + 1000, configurable: true });
     vi.stubGlobal('scrollY', 250);
     fireEvent.scroll(window);
-    expect((document.querySelector('.scroll-progress-fill') as HTMLElement).style.transform).toBe('scaleX(0.25)');
-    expect(page).toHaveBeenCalledTimes(1);
+    expect((document.querySelector('.site-road') as HTMLElement).style.getPropertyValue('--gone')).toBe('0.25');
+    expect(document.querySelector('.site-head')!.className).toContain('is-floating');
+    expect(document.body.innerHTML.length - before.length).toBeLessThan(60); // that, and nothing else
+
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const sheet = document.querySelector('.site-sheet') as HTMLElement;
+    expect([...sheet.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(expect.arrayContaining(['/demo', '/login', '/free-trial']));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.querySelector('.site-sheet')).toBeNull();
   });
 });

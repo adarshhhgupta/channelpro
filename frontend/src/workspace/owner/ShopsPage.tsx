@@ -35,7 +35,7 @@ export const ShopsPage: React.FC = () => {
               <input className="ws-input" style={{ maxWidth: 320, height: 34 }} placeholder="Search shop, area, owner or phone" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search shops" />
             </div>
             <div className="overflow-x-auto">
-              <table className="ws-table">
+              <table className="ws-table ws-cards">
                 <thead>
                   <tr>
                     <th>Shop</th>
@@ -50,23 +50,23 @@ export const ShopsPage: React.FC = () => {
                 <tbody>
                   {list.map((r) => (
                     <tr key={r.id} className="cursor-pointer" onClick={() => setOpen(r.id)}>
-                      <td>
+                      <td className="c-main">
                         <div className="font-medium">{r.shopName}</div>
                         <div className="text-[11.5px] ws-muted">{r.ownerName} · {r.phone}</div>
                       </td>
-                      <td className="text-[12.5px]">{r.area || '—'}</td>
-                      <td className="ws-num text-[12.5px]">
+                      <td data-l="Area" className="text-[12.5px]">{r.area || '—'}</td>
+                      <td data-l="Credit" className="ws-num text-[12.5px]">
                         {r.creditLimit ? rupees(r.creditLimit) : 'Cash'}
-                        <div className="ws-muted text-[11px]">{r.creditDays} days</div>
+                        <div className="ws-muted text-[11px] max-sm:inline max-sm:ml-1">{r.creditDays} days</div>
                       </td>
-                      <td className="ws-num">
+                      <td data-l="Owes" className="c-side ws-num">
                         <span className="font-medium">{rupees(r.outstanding)}</span>
                         {r.overdue > 0 && <div><Badge tone="bad">{rupees(r.overdue)} late</Badge></div>}
                         {r.advance > 0 && <div><Badge tone="good">{rupees(r.advance)} advance</Badge></div>}
                       </td>
-                      <td className="text-[12.5px]">{staffName(r.collectorId) || <span className="ws-faint">—</span>}</td>
-                      <td>{r.hasLogin ? <Badge tone="good">Active</Badge> : <span className="text-[12px] ws-faint">None</span>}</td>
-                      <td className="text-right">
+                      <td data-l="Collector" className="text-[12.5px]">{staffName(r.collectorId) || <span className="ws-faint">—</span>}</td>
+                      <td data-l="Login">{r.hasLogin ? <Badge tone="good">Active</Badge> : <span className="text-[12px] ws-faint">None</span>}</td>
+                      <td className="c-edit text-right">
                         <button className="ws-btn ws-btn-sm ws-btn-ghost" onClick={(e) => { e.stopPropagation(); setEdit(r); }} aria-label={`Edit ${r.shopName}`}>
                           <Edit3 size={13} />
                         </button>
@@ -85,7 +85,7 @@ export const ShopsPage: React.FC = () => {
   );
 };
 
-const ShopModal: React.FC<{ shop: Shop | null; onClose: () => void }> = ({ shop, onClose }) => {
+export const ShopModal: React.FC<{ shop: Shop | null; onClose: () => void }> = ({ shop, onClose }) => {
   const { view, run } = useOwner();
   const staff = (cats: string[]) => view.accounts.filter((a) => a.role === 'staff' && a.active && cats.includes(a.staffCategory || ''));
   const [f, setF] = useState({
@@ -157,7 +157,7 @@ const ShopModal: React.FC<{ shop: Shop | null; onClose: () => void }> = ({ shop,
   );
 };
 
-const ShopDetail: React.FC<{ id: string; onClose: () => void }> = ({ id, onClose }) => {
+export const ShopDetail: React.FC<{ id: string; onClose: () => void }> = ({ id, onClose }) => {
   const { view, run } = useOwner();
   const r = view.retailers.find((x) => x.id === id);
   const [pay, setPay] = useState({ amount: '', mode: 'upi', reference: '' });
@@ -219,7 +219,7 @@ const ShopDetail: React.FC<{ id: string; onClose: () => void }> = ({ id, onClose
           <div className="text-[13px] ws-muted">No bills yet.</div>
         ) : (
           <div className="ws-card overflow-x-auto">
-            <table className="ws-table">
+            <table className="ws-table ws-cards">
               <thead>
                 <tr>
                   <th>Bill</th>
@@ -233,15 +233,15 @@ const ShopDetail: React.FC<{ id: string; onClose: () => void }> = ({ id, onClose
               <tbody>
                 {invoices.map((i) => (
                   <tr key={i.id}>
-                    <td className="mono text-[12.5px]">{i.number}</td>
-                    <td className="text-[12.5px]">{fmtDate(i.date)}</td>
-                    <td className={`text-[12.5px] ${i.daysOverdue && i.outstanding ? 'text-[var(--red)]' : ''}`}>
+                    <td className="c-main mono text-[12.5px]">{i.number}</td>
+                    <td data-l="Date" className="text-[12.5px]">{fmtDate(i.date)}</td>
+                    <td data-l="Due" className={`text-[12.5px] ${i.daysOverdue && i.outstanding ? 'text-[var(--red)]' : ''}`}>
                       {fmtDate(i.dueDate)}
                       {i.daysOverdue > 0 && i.outstanding > 0 ? ` · ${i.daysOverdue}d late` : ''}
                     </td>
-                    <td className="ws-num">{rupees(i.amount)}</td>
-                    <td className="ws-num ws-muted">{rupees(i.paid)}</td>
-                    <td className="ws-num font-medium">{i.outstanding ? rupees(i.outstanding) : <Badge tone="good">Paid</Badge>}</td>
+                    <td data-l="Amount" className="ws-num">{rupees(i.amount)}</td>
+                    <td data-l="Paid" className="ws-num ws-muted">{rupees(i.paid)}</td>
+                    <td className="c-side ws-num font-medium">{i.outstanding ? rupees(i.outstanding) : <Badge tone="good">Paid</Badge>}</td>
                   </tr>
                 ))}
               </tbody>

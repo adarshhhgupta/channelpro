@@ -56,7 +56,7 @@ export const InventoryPage: React.FC = () => {
             <Empty icon={<Boxes size={18} />} title="No products yet" body="Add each item you sell with its selling price and your cost. Staff never see these prices." action={<button className="ws-btn ws-btn-primary ws-btn-sm" onClick={() => setEditing('new')}>Add product</button>} />
           ) : (
             <div className="overflow-x-auto">
-              <table className="ws-table">
+              <table className="ws-table ws-cards">
                 <thead>
                   <tr>
                     <th>Product</th>
@@ -75,22 +75,22 @@ export const InventoryPage: React.FC = () => {
                     const low = p.reorderLevel > 0 && p.stock <= p.reorderLevel;
                     return (
                       <tr key={p.id} className={p.active ? '' : 'opacity-50'}>
-                        <td>
+                        <td className="c-main">
                           <div className="font-medium">{p.name}</div>
                           <div className="text-[11.5px] ws-muted mono">{p.sku} · {p.unit} · GST {p.gstRate}%</div>
                         </td>
-                        <td className="text-[12.5px]">{mfr(p.manufacturerId)}</td>
-                        <td className="ws-num">{rupees(p.sellingPrice, true)}</td>
-                        <td className="ws-num ws-muted">{rupees(p.costPrice, true)}</td>
-                        <td className={`ws-num ${margin < 5 ? 'text-[var(--red)]' : ''}`}>{margin}%</td>
-                        <td className="ws-num">
+                        <td className="c-line text-[12.5px]">{mfr(p.manufacturerId)}</td>
+                        <td data-l="Sell" className="ws-num">{rupees(p.sellingPrice, true)}</td>
+                        <td data-l="Cost" className="ws-num ws-muted">{rupees(p.costPrice, true)}</td>
+                        <td data-l="Margin" className={`ws-num ${margin < 5 ? 'text-[var(--red)]' : ''}`}>{margin}%</td>
+                        <td data-l="In stock" className="c-side ws-num">
                           <span className="font-medium">{p.stock.toLocaleString('en-IN')}</span>
                           {low && <div><Badge tone="warn">Low · reorder {p.reorderLevel}</Badge></div>}
                         </td>
-                        <td className="text-[12px] ws-muted">
+                        <td className="c-line text-[12px] ws-muted">
                           {p.byWarehouse.map((s) => `${view.warehouses.find((w) => w.id === s.warehouseId)?.name}: ${s.qty}`).join(' · ') || '—'}
                         </td>
-                        <td className="text-right whitespace-nowrap space-x-1">
+                        <td className="c-acts text-right whitespace-nowrap space-x-1">
                           <button className="ws-btn ws-btn-sm" onClick={() => setStockIn(p.id)} disabled={!view.warehouses.length}>Stock in</button>
                           <button className="ws-btn ws-btn-sm ws-btn-ghost" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`}>
                             <Edit3 size={13} />
@@ -140,7 +140,7 @@ export const InventoryPage: React.FC = () => {
             <Empty title="No stock movements yet" />
           ) : (
             <div className="overflow-x-auto max-h-[560px]">
-              <table className="ws-table">
+              <table className="ws-table ws-cards">
                 <thead>
                   <tr>
                     <th>When</th>
@@ -155,11 +155,11 @@ export const InventoryPage: React.FC = () => {
                   {view.stockMoves.map((m) => (
                     <tr key={m.id}>
                       <td className="text-[12px] whitespace-nowrap">{fmtDateTime(m.at)}</td>
-                      <td>{view.products.find((p) => p.id === m.productId)?.name}</td>
+                      <td className="c-main">{view.products.find((p) => p.id === m.productId)?.name}</td>
                       <td className="text-[12.5px]">{view.warehouses.find((w) => w.id === m.warehouseId)?.name}</td>
-                      <td className={`ws-num font-medium ${m.delta < 0 ? 'text-[var(--red)]' : 'text-[var(--green)]'}`}>{m.delta > 0 ? `+${m.delta}` : m.delta}</td>
+                      <td className={`c-side ws-num font-medium ${m.delta < 0 ? 'text-[var(--red)]' : 'text-[var(--green)]'}`}>{m.delta > 0 ? `+${m.delta}` : m.delta}</td>
                       <td className="text-[12.5px] ws-muted">{m.reason}</td>
-                      <td className="text-[12.5px]">{m.by}</td>
+                      <td data-l="by" className="text-[12.5px]">{m.by}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -176,7 +176,7 @@ export const InventoryPage: React.FC = () => {
   );
 };
 
-const ProductModal: React.FC<{ product: ProductRow | null; onClose: () => void }> = ({ product, onClose }) => {
+export const ProductModal: React.FC<{ product: ProductRow | null; onClose: () => void }> = ({ product, onClose }) => {
   const { view, run } = useOwner();
   const [f, setF] = useState({
     sku: product?.sku || '',
@@ -254,7 +254,7 @@ const ProductModal: React.FC<{ product: ProductRow | null; onClose: () => void }
   );
 };
 
-const WarehouseModal: React.FC<{ warehouse: WarehouseRow | null; onClose: () => void }> = ({ warehouse, onClose }) => {
+export const WarehouseModal: React.FC<{ warehouse: WarehouseRow | null; onClose: () => void }> = ({ warehouse, onClose }) => {
   const { run } = useOwner();
   const [f, setF] = useState({ name: warehouse?.name || '', location: warehouse?.location || '', capacity: warehouse ? String(warehouse.capacity) : '' });
   const [at, setAt] = useState({ lat: warehouse?.lat ?? null, lng: warehouse?.lng ?? null });
@@ -277,7 +277,7 @@ const WarehouseModal: React.FC<{ warehouse: WarehouseRow | null; onClose: () => 
   );
 };
 
-const StockInModal: React.FC<{ productId: string; onClose: () => void }> = ({ productId, onClose }) => {
+export const StockInModal: React.FC<{ productId: string; onClose: () => void }> = ({ productId, onClose }) => {
   const { view, run } = useOwner();
   const [f, setF] = useState({ productId: productId || view.products[0]?.id || '', warehouseId: view.warehouses[0]?.id || '', qty: '', reason: 'Opening stock' });
   const w = view.warehouses.find((x) => x.id === f.warehouseId);
@@ -316,9 +316,11 @@ const StockInModal: React.FC<{ productId: string; onClose: () => void }> = ({ pr
   );
 };
 
-const TransferModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+/** What is filled in already when the form opens. */
+export type TransferStart = { productId?: string; fromId?: string; toId?: string; qty?: number };
+export const TransferModal: React.FC<{ start?: TransferStart; onClose: () => void }> = ({ start, onClose }) => {
   const { view, run } = useOwner();
-  const [f, setF] = useState({ productId: view.products[0]?.id || '', fromId: view.warehouses[0]?.id || '', toId: view.warehouses[1]?.id || '', qty: '' });
+  const [f, setF] = useState({ productId: start?.productId || view.products[0]?.id || '', fromId: start?.fromId || view.warehouses[0]?.id || '', toId: start?.toId || view.warehouses[1]?.id || '', qty: start?.qty ? String(start.qty) : '' });
   const have = view.products.find((p) => p.id === f.productId)?.byWarehouse.find((s) => s.warehouseId === f.fromId)?.qty || 0;
   return (
     <Modal

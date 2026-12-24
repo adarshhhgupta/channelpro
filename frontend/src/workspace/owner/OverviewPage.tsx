@@ -1,10 +1,13 @@
 import React from 'react';
 import { Banknote, IndianRupee, Package, Wallet } from 'lucide-react';
+import { Key } from '../../components/Rise';
+import { YardView } from '../../components/yard/YardView';
 import { Avatar, Badge, Bar, Card, CATEGORY_LABEL, Empty, fmtDate, fmtTime, greeting, Kpi, rupees, timeAgo } from '../ui';
 import { OwnerPage, useOwner } from './OwnerConsole';
-import { Yard } from './Yard';
+import { useYard, type Where, whereIs } from './useYard';
+import { SetupPanel, TodoPanel } from './YardPanels';
 
-export const OverviewPage: React.FC<{ go: (p: OwnerPage) => void }> = ({ go }) => {
+export const OverviewPage: React.FC<{ go: (p: OwnerPage) => void; open: (to: Where) => void }> = ({ go, open }) => {
   const { view } = useOwner();
   const d = view.dashboard;
   const present = d.staffToday.filter((x) => x.checkIn).length;
@@ -23,9 +26,43 @@ export const OverviewPage: React.FC<{ go: (p: OwnerPage) => void }> = ({ go }) =
         </p>
       </div>
 
-      <Yard go={go} />
+      <YardDoor open={open} />
 
       {trading && <Figures go={go} />}
+    </div>
+  );
+};
+
+/** The yard at a glance. Whatever is pressed here opens the yard's own page at that place. */
+const YardDoor: React.FC<{ open: (to: Where) => void }> = ({ open }) => {
+  const { view } = useOwner();
+  const yard = useYard();
+  const pick = (key: string) => open(yard.steps.find((s) => key === `plot:${s.step}`)?.to ?? whereIs(key, yard));
+  return (
+    <div>
+      {!yard.building && (
+        <div className="yard-keys" role="group" aria-label="Go to a place in the yard">
+          {yard.places.map((p, i) => (
+            <Key key={p.at} order={i} className="yard-key" aria-label={`${p.name}: ${p.count} ${p.text}`} onClick={() => open({ at: p.at })}>
+              <span key={p.count} className={`display yard-count ${p.count ? 'is-open' : ''}`}>
+                {p.count}
+              </span>
+              <span className="min-w-0 text-left">
+                <span className="block font-semibold">{p.name}</span>
+                <span className="yard-key-text">{p.text}</span>
+              </span>
+            </Key>
+          ))}
+        </div>
+      )}
+      <div className="yard-front">
+        <YardView data={yard.data} owner={view.tenant.id} station="all" missing={yard.missing} tagOf={(key) => yard.tagOf(key, 'all')} onPick={pick}>
+          <Key small tone="gold" onClick={() => open({ at: 'all' })}>
+            Open the yard
+          </Key>
+        </YardView>
+        {yard.building ? <SetupPanel steps={yard.steps} open={open} /> : <TodoPanel todos={yard.todos} open={open} />}
+      </div>
     </div>
   );
 };
@@ -90,7 +127,7 @@ const Figures: React.FC<{ go: (p: OwnerPage) => void }> = ({ go }) => {
             <Empty title="No staff yet" body="Add your delivery agents, salespeople, collectors and godown staff. Each gets their own phone login." action={<button className="ws-btn ws-btn-sm ws-btn-primary" onClick={() => go('team')}>Add staff</button>} />
           ) : (
             <div className="overflow-x-auto">
-              <table className="ws-table">
+              <table className="ws-table ws-cards">
                 <thead>
                   <tr>
                     <th>Staff</th>
@@ -103,7 +140,7 @@ const Figures: React.FC<{ go: (p: OwnerPage) => void }> = ({ go }) => {
                 <tbody>
                   {d.staffToday.map((x) => (
                     <tr key={x.id}>
-                      <td>
+                      <td className="c-main">
                         <div className="flex items-center gap-2.5">
                           <Avatar name={x.name} size={28} />
                           <div>
@@ -112,7 +149,7 @@ const Figures: React.FC<{ go: (p: OwnerPage) => void }> = ({ go }) => {
                           </div>
                         </div>
                       </td>
-                      <td>
+                      <td className="c-side">
                         {x.checkIn ? (
                           <span className="text-[12.5px]">
                             In {fmtTime(x.checkIn)}
@@ -122,14 +159,14 @@ const Figures: React.FC<{ go: (p: OwnerPage) => void }> = ({ go }) => {
                           <Badge tone="bad">Not in</Badge>
                         )}
                       </td>
-                      <td className="min-w-[120px]">
+                      <td data-l="Tasks done" className="c-bar min-w-[120px]">
                         <div className="text-[12px] ws-muted mb-1">
                           {x.tasksDone} of {x.tasksTotal}
                         </div>
                         <Bar value={x.tasksDone} max={Math.max(1, x.tasksTotal)} />
                       </td>
-                      <td className={`ws-num ${x.cashInHand ? 'text-[var(--amber)] font-medium' : 'ws-faint'}`}>{x.cashInHand ? rupees(x.cashInHand) : '—'}</td>
-                      <td>{x.reported ? <Badge tone="good">Sent</Badge> : <span className="text-[12px] ws-faint">Pending</span>}</td>
+                      <td data-l="Cash in hand" className={`ws-num ${x.cashInHand ? 'text-[var(--amber)] font-medium' : 'ws-faint'}`}>{x.cashInHand ? rupees(x.cashInHand) : '—'}</td>
+                      <td data-l="Day report">{x.reported ? <Badge tone="good">Sent</Badge> : <span className="text-[12px] ws-faint">Pending</span>}</td>
                     </tr>
                   ))}
                 </tbody>

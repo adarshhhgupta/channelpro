@@ -78,7 +78,7 @@ const ProfitLoss: React.FC = () => {
       </div>
       <div className="grid lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 ws-card overflow-x-auto">
-          <table className="ws-table">
+          <table className="ws-table ws-cards">
             <thead>
               <tr>
                 <th>Product</th>
@@ -96,11 +96,11 @@ const ProfitLoss: React.FC = () => {
               )}
               {p.rows.map((r) => (
                 <tr key={r.name}>
-                  <td>{r.name}</td>
-                  <td className="ws-num">{r.qty}</td>
-                  <td className="ws-num">{rupees(r.sales)}</td>
-                  <td className="ws-num ws-muted">{rupees(r.cost)}</td>
-                  <td className="ws-num font-medium">{rupees(r.sales - r.cost)}</td>
+                  <td className="c-main">{r.name}</td>
+                  <td data-l="Sold" className="ws-num">{r.qty}</td>
+                  <td data-l="Sales" className="ws-num">{rupees(r.sales)}</td>
+                  <td data-l="Cost" className="ws-num ws-muted">{rupees(r.cost)}</td>
+                  <td data-l="Profit" className="c-side ws-num font-medium">{rupees(r.sales - r.cost)}</td>
                 </tr>
               ))}
             </tbody>
@@ -142,7 +142,7 @@ const Collections: React.FC = () => {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="ws-table">
+              <table className="ws-table ws-cards">
                 <thead>
                   <tr>
                     <th />
@@ -156,14 +156,14 @@ const Collections: React.FC = () => {
                 <tbody>
                   {withStaff.map((p) => (
                     <tr key={p.id}>
-                      <td>
+                      <td className="c-pick">
                         <input type="checkbox" checked={sel.includes(p.id)} onChange={(e) => setSel(e.target.checked ? [...sel, p.id] : sel.filter((x) => x !== p.id))} aria-label={`Select ${p.number}`} />
                       </td>
-                      <td className="mono text-[12.5px]">{p.number}<div className="ws-muted text-[11px]">{fmtDate(p.date)}</div></td>
-                      <td>{shop(p.retailerId)}</td>
-                      <td>{p.collectedByName}</td>
-                      <td><Badge>{p.mode}</Badge></td>
-                      <td className="ws-num font-medium">{rupees(p.amount)}</td>
+                      <td className="c-sub mono text-[12.5px]">{p.number}<div className="ws-muted text-[11px]">{fmtDate(p.date)}</div></td>
+                      <td className="c-main">{shop(p.retailerId)}</td>
+                      <td data-l="Collected by">{p.collectedByName}</td>
+                      <td className="c-state"><Badge>{p.mode}</Badge></td>
+                      <td className="c-side ws-num font-medium">{rupees(p.amount)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -189,7 +189,7 @@ const Collections: React.FC = () => {
       </div>
       <div className="ws-card overflow-x-auto">
         <div className="ws-card-header"><span className="ws-card-title">All collections</span></div>
-        <table className="ws-table">
+        <table className="ws-table ws-cards">
           <thead>
             <tr>
               <th>Receipt</th>
@@ -203,15 +203,15 @@ const Collections: React.FC = () => {
           <tbody>
             {view.payments.slice(0, 60).map((p) => (
               <tr key={p.id}>
-                <td className="mono text-[12.5px]">{p.number}<div className="ws-muted text-[11px]">{fmtDate(p.date)}</div></td>
-                <td>{shop(p.retailerId)}</td>
-                <td>{p.collectedByName}</td>
+                <td className="c-sub mono text-[12.5px]">{p.number}<div className="ws-muted text-[11px]">{fmtDate(p.date)}</div></td>
+                <td className="c-main">{shop(p.retailerId)}</td>
+                <td data-l="Collected by">{p.collectedByName}</td>
                 <td><Badge>{p.mode}</Badge></td>
-                <td>
+                <td className="c-state">
                   <StatusBadge status={p.status} />
                   {p.depositRef && <div className="text-[11px] ws-muted mt-0.5">{p.depositRef}</div>}
                 </td>
-                <td className="ws-num font-medium">{rupees(p.amount)}</td>
+                <td className="c-side ws-num font-medium">{rupees(p.amount)}</td>
               </tr>
             ))}
           </tbody>
@@ -242,7 +242,7 @@ const Receivables: React.FC = () => {
         <Empty title="Nobody owes you anything" />
       ) : (
         <div className="ws-card overflow-x-auto">
-          <table className="ws-table">
+          <table className="ws-table ws-cards">
             <thead>
               <tr>
                 <th>Bill</th>
@@ -257,17 +257,17 @@ const Receivables: React.FC = () => {
                 const r = shop(i.retailerId);
                 return (
                   <tr key={i.id}>
-                    <td className="mono text-[12.5px]">{i.number}</td>
-                    <td>
+                    <td className="c-sub mono text-[12.5px]">{i.number}</td>
+                    <td className="c-main">
                       {r?.shopName}
                       <div className="text-[11.5px] ws-muted">{r?.phone}</div>
                     </td>
-                    <td className={i.daysOverdue ? 'text-[var(--red)]' : ''}>
+                    <td className={`c-state ${i.daysOverdue ? 'text-[var(--red)]' : ''}`}>
                       {fmtDate(i.dueDate)}
                       {i.daysOverdue ? <div className="text-[11.5px]">{i.daysOverdue} days late</div> : null}
                     </td>
-                    <td className="ws-num font-medium">{rupees(i.outstanding)}</td>
-                    <td className="text-[12.5px]">{view.accounts.find((a) => a.id === r?.collectorId)?.name || '—'}</td>
+                    <td className="c-side ws-num font-medium">{rupees(i.outstanding)}</td>
+                    <td data-l="Collector" className="text-[12.5px]">{view.accounts.find((a) => a.id === r?.collectorId)?.name || '—'}</td>
                   </tr>
                 );
               })}
@@ -293,7 +293,7 @@ const Expenses: React.FC = () => {
         <Empty title="No expenses recorded" body="Record rent, salaries, fuel and other costs to see your real profit." />
       ) : (
         <div className="ws-card overflow-x-auto">
-          <table className="ws-table">
+          <table className="ws-table ws-cards">
             <thead>
               <tr>
                 <th>Date</th>
@@ -306,9 +306,9 @@ const Expenses: React.FC = () => {
               {view.expenses.map((e) => (
                 <tr key={e.id}>
                   <td>{fmtDate(e.date)}</td>
-                  <td>{e.category}</td>
+                  <td className="c-main">{e.category}</td>
                   <td className="ws-muted">{e.note}</td>
-                  <td className="ws-num font-medium">{rupees(e.amount)}</td>
+                  <td className="c-side ws-num font-medium">{rupees(e.amount)}</td>
                 </tr>
               ))}
             </tbody>

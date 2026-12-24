@@ -1,12 +1,13 @@
 import { placing } from '../road/draw';
 import type { V } from '../road/models';
 import { between, clamp, mix } from '../road/story';
-import { isOut, LANE, nothingYet, onDesk, PAGE, type Piece, pieces, SHOP_AT, standing, type YardData } from './board';
+import { BANK_DOOR, isOut, LANE, nothingYet, onDesk, PAGE, type Piece, pieces, SHOP_AT, standing, type YardData } from './board';
 import { SLIP } from './models';
 
 /**
  * Moves the yard from what the data said before to what it says now. A truck that was checked in throws its
- * boxes onto the rack and drives off, an approved slip is stamped and becomes a crate, a loaded van leaves.
+ * boxes onto the rack and drives off, an approved slip is stamped and becomes a crate, a loaded van leaves,
+ * and the money of the shops goes into the bank.
  * Whatever happens, and in whatever order, everything ends up where `pieces` puts it.
  */
 
@@ -70,6 +71,8 @@ const STAMP = 0.75;
 const PRESSED = 0.62;
 /** Units per second. */
 const SPEED = 11.5;
+/** Where the shops pay. */
+const AT_THE_COUNTER: V = [SHOP_AT + 1.4, 1, -0.7];
 const isVehicle = (kind: Piece['kind']) => kind === 'truck' || kind === 'van';
 const same = (a: Spot, b: Spot) => a.rides === b.rides && a.at.every((v, i) => Math.abs(v - b.at[i]) < 0.001);
 const last = <T,>(list: T[]): T | undefined => list[list.length - 1];
@@ -128,6 +131,8 @@ export function openYard(data: YardData, still = false, known = false): Yard {
   let [stampedAt, boomGoal] = [-10, 0];
   let stamping: { t: Thing; at: V } | null = null;
   const memory = nothingYet();
+  /** The payments that were there before, to notice new ones. */
+  let paid = new Set(data.payments.map((p) => p.id));
   const held = new Map<string, V>();
   /** Every part of the yard that is there, and since when. */
   const parts = new Map<string, number>(standing(data).map((part) => [part, -10]));
@@ -255,6 +260,10 @@ export function openYard(data: YardData, still = false, known = false): Yard {
             const bed: Spot = { at: [-2.05 + (row % 3) * 0.68, 1.2, 1], rides: from.key };
             fresh.at = where(bed);
             fresh.hops.push({ start: now + 0.12 + row++ * 0.07, time: HOP + 0.1, from: bed, to: home, arc: 3.4 });
+          } else if (p.kind === 'cash') {
+            // Somebody was paid at a shop, and has to take it to the bank
+            fresh.at = AT_THE_COUNTER;
+            hop(fresh, home, now + 0.1 + row++ * 0.12, { arc: 2.4, time: 0.8, tall: [0.2, 1] });
           } else if (p.kind === 'carton') {
             fresh.at = [p.at[0], p.at[1] + 5, p.at[2] + 1.2];
             hop(fresh, home, now + row++ * 0.06, { arc: 0 });
@@ -299,7 +308,19 @@ export function openYard(data: YardData, still = false, known = false): Yard {
         t.leaving = true;
         const crate = t.kind === 'carton' ? packing.get(t.key.split(':')[1]) : undefined;
         if (crate) hop(t, { at: [crate.at[0] + 0.2, crate.at[1] + 0.5, crate.at[2] + 0.2] }, crate.start + leaves++ * 0.05, { arc: 2.6, time: HOP + 0.15, tall: [1, 0.4] });
+        else if (t.kind === 'cash') hop(t, { at: BANK_DOOR }, now + leaves++ * 0.14, { arc: 1.7, time: 0.85, tall: [1, 0.25] });
         else hop(t, t.home, now, { arc: 0, time: 0.3, tall: [1, 0] });
+      }
+
+      /* What was paid by phone never lies anywhere: it flies from the shop straight into the bank. */
+      const direct = next.payments.filter((p) => p.status === 'deposited' && !paid.has(p.id)).slice(0, 3);
+      paid = new Set(next.payments.map((p) => p.id));
+      if (!still) {
+        direct.forEach((p, n) => {
+          const t = enter({ key: `paid:${p.id}`, kind: 'cash', at: AT_THE_COUNTER, label: '₹' });
+          t.leaving = true;
+          hop(t, { at: BANK_DOOR }, now + 0.1 + n * 0.2, { arc: 3.2, time: 1, tall: [0.3, 0.3] });
+        });
       }
 
       /* A van whose driver has left, or that has no place in the picture any more, lies down when it is empty. */

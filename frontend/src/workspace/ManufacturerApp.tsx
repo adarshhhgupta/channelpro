@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Bell, Boxes, Truck } from 'lucide-react';
+import { LogoMark } from '../components/Logo';
 import { ThemeToggle } from '../components/ThemeToggle';
 import type { ManufacturerView } from './api';
 import { NotificationList } from './Notifications';
@@ -26,8 +27,9 @@ export const ManufacturerApp: React.FC = () => {
   ];
   return (
     <div className="min-h-screen pb-24 md:pb-10">
-      <header className="sticky top-[var(--bar,0px)] z-30 bg-[var(--panel)]/95 backdrop-blur border-b border-[var(--line)]">
+      <header className="sticky top-[var(--bar,0px)] z-30 bg-[var(--panel)] [--logo-back:var(--panel)] border-b border-[var(--line)]">
         <div className="max-w-5xl mx-auto px-4 h-14 flex items-center gap-3">
+          <LogoMark size={34} />
           <div className="flex-1 min-w-0">
             <div className="text-[14px] font-semibold truncate">{view.manufacturer.name}</div>
             <div className="text-[11.5px] ws-muted truncate">Supplier portal · {view.tenant.companyName}</div>
@@ -41,7 +43,7 @@ export const ManufacturerApp: React.FC = () => {
           ))}
         </div>
       </header>
-      <main className="max-w-5xl mx-auto px-4 py-5 space-y-4 ws-fade-in" key={tab}>
+      <main className="max-w-5xl mx-auto px-4 py-5 space-y-4 ws-page-in" key={tab}>
         {tab === 'pos' && <PosTab />}
         {tab === 'stock' && <StockTab />}
         {tab === 'alerts' && <Card title="Notifications"><NotificationList /></Card>}
@@ -143,7 +145,7 @@ const StockTab: React.FC = () => {
         <Empty title="No products linked to you yet" />
       ) : (
         <div className="overflow-x-auto">
-          <table className="ws-table">
+          <table className="ws-table ws-cards">
             <thead>
               <tr>
                 <th>Product</th>
@@ -157,12 +159,12 @@ const StockTab: React.FC = () => {
                 const low = p.reorderLevel > 0 && p.stock <= p.reorderLevel;
                 return (
                   <tr key={p.id}>
-                    <td>
+                    <td className="c-main">
                       <div className="font-medium">{p.name}</div>
                       <div className="text-[11.5px] ws-muted mono">{p.sku}</div>
                     </td>
-                    <td className="ws-num">{p.stock} {p.unit}</td>
-                    <td className="ws-num ws-muted">{p.reorderLevel || '—'}</td>
+                    <td data-l="In stock" className="c-side ws-num">{p.stock} {p.unit}</td>
+                    <td data-l="Reorder at" className="ws-num ws-muted">{p.reorderLevel || '—'}</td>
                     <td>{low ? <Badge tone="warn">Running low, an order is likely soon</Badge> : <Badge tone="good">Healthy</Badge>}</td>
                   </tr>
                 );

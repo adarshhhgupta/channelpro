@@ -36,17 +36,17 @@ export const RiskPage: React.FC = () => {
           <Empty title="No shop owes you money" />
         ) : (
           <div className="overflow-x-auto">
-            <table className="ws-table">
+            <table className="ws-table ws-cards">
               <thead>
                 <tr><th>Shop</th><th className="ws-num">Owes</th><th className="ws-num">Chance of paying late</th><th>Why</th></tr>
               </thead>
               <tbody>
                 {data.shops.map((s) => (
                   <tr key={s.shopId}>
-                    <td className="font-medium">{s.name}</td>
-                    <td className="ws-num">{rupees(s.outstanding)}</td>
-                    <td className="ws-num"><Badge tone={s.level === 'high' ? 'bad' : s.level === 'medium' ? 'warn' : 'good'}>{Math.round(s.lateChance * 100)}%</Badge></td>
-                    <td className="text-[12.5px] ws-muted">{s.why}</td>
+                    <td className="c-main font-medium">{s.name}</td>
+                    <td className="c-side ws-num">{rupees(s.outstanding)}</td>
+                    <td data-l="Chance of paying late" className="ws-num"><Badge tone={s.level === 'high' ? 'bad' : s.level === 'medium' ? 'warn' : 'good'}>{Math.round(s.lateChance * 100)}%</Badge></td>
+                    <td className="c-line text-[12.5px] ws-muted">{s.why}</td>
                   </tr>
                 ))}
               </tbody>

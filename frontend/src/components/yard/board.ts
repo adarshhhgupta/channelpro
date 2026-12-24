@@ -2,18 +2,20 @@ import type { OwnerView } from '../../workspace/api';
 import { istDate } from '../../workspace/engine';
 import { initials } from '../../workspace/ui';
 import { CARTON, type V } from '../road/models';
-import { CRATE, GODOWN, RACK } from './models';
+import { CASHBOX, CRATE, GODOWN, RACK } from './models';
 
 /**
  * Turns the owner's data into what stands in the yard, and where. Left to right, as goods move: trucks on the
- * road and at the gate, racks in the godown, the desk where orders wait, the loading bay, and the shops.
+ * road and at the gate, racks in the godown, the desk where orders wait, the loading bay, the shops, and the
+ * bank, where the money arrives.
  * The same data gives the same yard; only who came first has to be remembered (see `Memory`).
  */
 
-export type Station = 'all' | 'gate' | 'racks' | 'desk' | 'bay';
+/** Where the camera is: the whole yard, or one of its places. */
+export type Station = 'all' | 'gate' | 'racks' | 'desk' | 'bay' | 'shops' | 'bank';
 
 /** The part of the owner's view that stands in the yard. */
-export interface YardData extends Pick<OwnerView, 'today' | 'warehouses' | 'manufacturers' | 'products' | 'purchaseOrders' | 'orders' | 'accounts' | 'retailers'> {
+export interface YardData extends Pick<OwnerView, 'today' | 'warehouses' | 'manufacturers' | 'products' | 'purchaseOrders' | 'orders' | 'accounts' | 'retailers' | 'payments'> {
   /** The waiting orders in the order of the pile, the top one first. Without it, the oldest is on top. */
   pile?: string[];
   /** The product that was asked for. It always gets a rack. */
@@ -24,12 +26,13 @@ export type Order = YardData['orders'][number];
 export type PurchaseOrder = YardData['purchaseOrders'][number];
 export type Shop = YardData['retailers'][number];
 export type Person = YardData['accounts'][number];
+export type Payment = YardData['payments'][number];
 
 export interface Piece {
   key: string;
   /** What is written on it: the shop's initials on a crate, the driver's name on a van. */
   label?: string;
-  kind: 'carton' | 'crate' | 'slip' | 'truck' | 'van';
+  kind: 'carton' | 'crate' | 'slip' | 'truck' | 'van' | 'cash';
   /** Where it belongs. For something on a vehicle: its place on the vehicle. */
   at: V;
   /** The vehicle it travels on. */
@@ -43,12 +46,26 @@ export interface Piece {
 /** Vehicles drive on this line; their models are 1.3 deep around it. */
 export const LANE = 2.4;
 export const ROAD = { from: 2.75, to: 4.7 };
-export const PAGE = { x0: -26, x1: 33, z0: -9.4, z1: 7.4, thick: 0.45 };
+export const PAGE = { x0: -26, x1: 36.6, z0: -9.4, z1: 7.4, thick: 0.45 };
 export const DESK_AT: V = [-1.6, 0, -1.7];
 export const PLATFORM_AT: V = [8.3, 0, -6.6];
-export const SHOP_AT = 26.6;
+export const SHOP_AT = 23.4;
+/** The bank of the homepage, a little smaller. */
+export const BANK = { x: 29.8, size: 0.8, width: 5.3, depth: 4.5, tall: 4.3 };
+/** In front of its door, up the steps. */
+export const BANK_DOOR: V = [BANK.x + 2, 0.6, -1.5];
 export const BOOM_AT = -9.1;
 export const RACK_Z = -6.9;
+
+/** The ground belongs to the places that stand on it, from left to right. `word` is where its name is written. */
+export const ZONES: { at: Station; name: string; word: number; x0: number; x1: number }[] = [
+  { at: 'gate', name: 'Gate', word: -12.4, x0: PAGE.x0, x1: GODOWN.x0 - 0.4 },
+  { at: 'racks', name: 'Godown', word: 0, x0: GODOWN.x0 - 0.4, x1: GODOWN.x1 + 0.45 },
+  { at: 'bay', name: 'Loading bay', word: 13.4, x0: GODOWN.x1 + 0.45, x1: SHOP_AT - 1.1 },
+  { at: 'shops', name: 'Shops', word: 25.4, x0: SHOP_AT - 1.1, x1: BANK.x - 1.4 },
+  { at: 'bank', name: 'Bank', word: 32.4, x0: BANK.x - 1.4, x1: PAGE.x1 },
+];
+export const zoneAt = ([x, , z]: V): Station | null => (z < PAGE.z0 || z > PAGE.z1 ? null : ZONES.find((zone) => x >= zone.x0 && x < zone.x1)?.at ?? null);
 
 /* ---------- What a new owner still has to build ---------- */
 
@@ -69,7 +86,7 @@ export const standing = (data: YardData): string[] => [
   'desk',
   ...(data.warehouses.length ? ['godown'] : []),
   ...(data.manufacturers.length ? ['gate'] : []),
-  ...(data.retailers.length ? ['shop'] : []),
+  ...(data.retailers.length ? ['shop', 'bank'] : []),
   ...racks(data).map((r) => `rack:${r.product.id}`),
 ];
 
@@ -78,8 +95,9 @@ export const standing = (data: YardData): string[] => [
 export interface RackInfo {
   product: Product;
   x: number;
-  /** How many of its 12 places are filled. */
+  /** How many of its 12 places are filled, and how many more will be when everything on order has come. */
   shown: number;
+  coming: number;
   /** The reorder level, as a height on the rack. */
   mark: number;
   low: boolean;
@@ -106,10 +124,13 @@ export function racks(data: YardData): RackInfo[] {
     chosen = sold.filter((p) => first.includes(p));
   }
   const gap = Math.min(3.3, 14.16 / chosen.length);
+  const ordered = new Map<string, number>();
+  for (const po of data.purchaseOrders) if (isOpen(po)) for (const i of po.items) ordered.set(i.productId, (ordered.get(i.productId) ?? 0) + i.qty);
   return chosen.map((product, i) => ({
     product,
     x: (i - (chosen.length - 1) / 2) * gap - RACK.width / 2,
     shown: filled(product, product.stock, holds(product)),
+    coming: moreBoxes(product, ordered.get(product.id) ?? 0),
     mark: (product.reorderLevel / holds(product)) * RACK.levels * RACK.step,
     low: isLow(product),
   }));
@@ -139,10 +160,32 @@ export function drivers(data: YardData): Person[] {
   return all.filter((a) => first.includes(a));
 }
 
+/** Two trucks can stand at the gate. */
 const gate = (n: number): V => [-11.8 - n * 5.4, 0, 0.3];
+export const TRUCK_BAYS = [0, 1].map(gate);
 const ON_THE_WAY: V = [-21.4, 0, LANE];
 const parked = (n: number): V => [15.3, 0, -6.3 + n * 2.9];
-const atTheShop = (n: number): V => [23.6 - n * 5.4, 0, 0.8];
+const atTheShop = (n: number): V => [SHOP_AT - 3 - n * 5.4, 0, 0.8];
+
+/* ---------- Money ---------- */
+
+/** Cash and cheques that have not reached the bank yet, and who has them. Whoever has had some the longest comes first. */
+export interface Holder {
+  id: string;
+  name: string;
+  amount: number;
+  payments: Payment[];
+}
+export function holders({ payments }: Pick<YardData, 'payments'>): Holder[] {
+  const list = new Map<string, Holder>();
+  for (const p of [...payments].sort((a, b) => a.at.localeCompare(b.at) || (a.id < b.id ? -1 : 1))) {
+    if (p.status !== 'with_staff') continue;
+    const h = list.get(p.collectedBy) ?? { id: p.collectedBy, name: p.collectedByName, amount: 0, payments: [] };
+    list.set(p.collectedBy, { ...h, amount: h.amount + p.amount, payments: [...h.payments, p] });
+  }
+  return [...list.values()];
+}
+const MOST_BOXES = 4;
 
 /* ---------- Everything ---------- */
 
@@ -195,6 +238,8 @@ export function pieces(data: YardData, memory = nothingYet()): Piece[] {
     if (n < 3 && list.some((x) => x.key === van)) list.push({ key: `order:${o.id}`, kind: 'crate', rides: van, at: [-2.1 + (n % 2) * (CRATE + 0.06), 1.2 + Math.floor(n / 2) * 0.85, 0.8], label: shop(o) });
   });
   deliveredToday(data).slice(-3).forEach((o, n) => list.push({ key: `order:${o.id}`, kind: 'crate', at: [SHOP_AT + 0.5 + n * (CRATE + 0.25), 0, 0.5], label: shop(o) }));
+  // A cash box in front of the bank for everybody who still has money of the shops
+  holders(data).slice(0, MOST_BOXES).forEach((h, n) => list.push({ key: `cash:${h.id}`, kind: 'cash', at: [BANK.x + 0.1 + n * (CASHBOX.width + 0.35), 0, 0.75], label: initials(h.name) }));
   return list;
 }
 

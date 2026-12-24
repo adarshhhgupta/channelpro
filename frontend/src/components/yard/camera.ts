@@ -1,6 +1,6 @@
 import type { V } from '../road/models';
-import type { Camera } from '../road/story';
-import { type RackInfo, RACK_Z, SHOP_AT, type Station } from './board';
+import { type Camera, clamp, mix } from '../road/story';
+import { BANK, type RackInfo, RACK_Z, SHOP_AT, type Station } from './board';
 import { RACK } from './models';
 
 /**
@@ -10,12 +10,13 @@ import { RACK } from './models';
 
 interface View {
   points: V[];
-  /** Degrees. On a narrow picture the camera looks more along the road, because there is more height than width. */
-  yaw: [wide: number, narrow: number];
-  pitch: [wide: number, narrow: number];
+  /** Degrees, for a wide and for an upright picture. The more upright it is, the more the camera looks along the road. */
+  yaw: [wide: number, upright: number];
+  pitch: [wide: number, upright: number];
 }
 const corners = (x0: number, x1: number, y1: number, z0: number, z1: number): V[] => [x0, x1].flatMap((x) => [[x, 0, z1], [x, y1, z0]] as V[]);
 
+/** A `narrow` picture shows only the heart of a place, so that it is not too small. */
 function viewOf(station: Station, chosen: string | null, racks: RackInfo[], narrow: boolean): View {
   const rack = station === 'racks' && racks.find((r) => chosen === `rack:${r.product.id}`);
   if (rack) return { points: corners(rack.x - (narrow ? 0.5 : 2.4), rack.x + RACK.width + (narrow ? 0.5 : 2.4), 4, RACK_Z, -4.6), yaw: [12, 12], pitch: [14, 14] };
@@ -27,12 +28,17 @@ function viewOf(station: Station, chosen: string | null, racks: RackInfo[], narr
     case 'desk':
       return { points: corners(-2, 2, 2.3, -1.7, 0.3), yaw: [20, 20], pitch: [36, 36] };
     case 'bay':
-      if (narrow) return { points: chosen === 'shop' ? corners(19.6, SHOP_AT + 4.6, 3.8, -4.4, 4.7) : corners(8, 18, 2.4, -6.6, 1), yaw: [18, 24], pitch: [30, 32] };
-      return { points: [...corners(8, SHOP_AT + 4.4, 2.2, -6.4, 5), [SHOP_AT + 2, 3.8, -4.4]], yaw: [18, 24], pitch: [30, 32] };
+      return { points: narrow ? corners(8, 18, 2.4, -6.6, 1) : corners(8, 23, 2.2, -6.4, 5), yaw: [18, 24], pitch: [30, 32] };
+    case 'shops':
+      return { points: narrow ? corners(SHOP_AT - 6.6, SHOP_AT + 4.6, 3.8, -4.4, 4.7) : corners(SHOP_AT - 11, SHOP_AT + 4.6, 3.8, -4.4, 5), yaw: [18, 28], pitch: [27, 30] };
+    case 'bank':
+      return { points: corners(BANK.x - (narrow ? 1.5 : 5.4), BANK.x + BANK.width + (narrow ? 0.7 : 1.4), BANK.tall, -BANK.depth, narrow ? 2.6 : 3), yaw: [20, 24], pitch: [20, 22] };
     default:
-      return { points: [...corners(narrow ? -13.4 : -15, 30.6, 0, -4, 6.8), [0, 5.7, -7.6], [SHOP_AT, 3.8, -4.4]], yaw: [29, 46], pitch: [34, 40] };
+      return { points: [...corners(narrow ? -13.4 : -15, BANK.x + BANK.width, 0, -4, 6.8), [0, 5.7, -7.6], [BANK.x + 2.4, BANK.tall, -BANK.depth]], yaw: [27, 46], pitch: [34, 40] };
   }
 }
+
+const ROOM_ABOVE: Record<Station, number> = { all: 40, gate: 60, racks: 58, desk: 26, bay: 54, shops: 54, bank: 54 };
 
 /** How strongly the picture magnifies: the same for every view, so that flying between them feels like one camera. */
 export const focalOf = (width: number, height: number) => Math.max(width, height) * 1.35;
@@ -67,14 +73,15 @@ export function fly(now: Camera, speed: Camera, goal: Camera, dt: number): boole
 }
 
 export function cameraFor(station: Station, chosen: string | null, racks: RackInfo[], width: number, height: number): Camera {
-  const narrow = width / height < 1.35;
-  const view = viewOf(station, chosen, racks, narrow);
-  const [yaw, pitch] = [view.yaw, view.pitch].map((a) => (a[narrow ? 1 : 0] * Math.PI) / 180);
+  const shape = width / height;
+  const view = viewOf(station, chosen, racks, width < 640 || shape < 1.2);
+  const upright = clamp((2.1 - shape) / 1.1);
+  const [yaw, pitch] = [view.yaw, view.pitch].map(([wide, tall]) => (mix(wide, tall, upright) * Math.PI) / 180);
   const [sy, cy, sp, cp] = [Math.sin(yaw), Math.cos(yaw), Math.sin(pitch), Math.cos(pitch)];
   const focal = focalOf(width, height);
   const c: Camera = { x: 0, y: 0, z: 0, yaw, pitch, dist: 60 };
-  // Room above for the buttons in the picture's corners, and for the labels over racks and trucks
-  const [above, below] = [station === 'racks' ? 72 : narrow ? (station === 'gate' ? 106 : 54) : 26, 16];
+  // Room for the labels over trucks, racks and crates
+  const [above, below] = [ROOM_ABOVE[station], 18];
   const [halfWidth, halfHeight] = [width / 2 - 14, (height - above - below) / 2];
   for (let i = 0; i < 40; i++) {
     const seen = view.points.map(([x, y, z]) => {

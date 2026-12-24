@@ -97,7 +97,7 @@ export const TeamPage: React.FC = () => {
 
           <Card title="Attendance · last 7 days">
             <div className="overflow-x-auto">
-              <table className="ws-table">
+              <table className="ws-table ws-days">
                 <thead>
                   <tr>
                     <th>Staff</th>
@@ -147,7 +147,7 @@ export const TeamPage: React.FC = () => {
   );
 };
 
-const AddStaffModal: React.FC<{ onClose: () => void; onAdded: (name: string, phone: string | null, pin: string) => void }> = ({ onClose, onAdded }) => {
+export const AddStaffModal: React.FC<{ onClose: () => void; onAdded: (name: string, phone: string | null, pin: string) => void }> = ({ onClose, onAdded }) => {
   const { view, run } = useOwner();
   const [f, setF] = useState({ name: '', phone: '', category: 'delivery' });
   const save = async () => {

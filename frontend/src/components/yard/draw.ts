@@ -1,8 +1,8 @@
 import { drawPage, drawWheels, type Frame, type Palette, placing, tools, type Tools } from '../road/draw';
 import { BUILDINGS, CARTON, carton, TRUCK, type V, VAN } from '../road/models';
 import { type Camera, mix } from '../road/story';
-import { BOOM_AT, DESK_AT, onShelf, PAGE, PLATFORM_AT, plotOf, RACK_Z, type RackInfo, ROAD, SHOP_AT, type Step } from './board';
-import { CRATE, crate, DESK, GATE_POST, GODOWN, GODOWN_BACK, GODOWN_SIDE, PLATFORM, RACK, RACK_BACK, RACK_FRONT, RACK_SIGN, RUBBER_STAMP, SHELF, SIGN, slip, SLIP_LINES, STAMP_MARK } from './models';
+import { BANK, BOOM_AT, DESK_AT, onShelf, PAGE, PLACES, PLATFORM_AT, plotOf, RACK_Z, type RackInfo, ROAD, SHOP_AT, type Step, TRUCK_BAYS, ZONES } from './board';
+import { CASHBOX, cashbox, CRATE, crate, DESK, GATE_POST, GODOWN, GODOWN_BACK, GODOWN_SIDE, PLATFORM, RACK, RACK_BACK, RACK_FRONT, RACK_SIGN, RUBBER_STAMP, SHELF, SIGN, slip, SLIP_LINES, STAMP_MARK } from './models';
 import type { Thing, Yard } from './motion';
 
 /** Draws one moment of the yard. Far things come first, so that nearer ones cover them. */
@@ -14,7 +14,7 @@ export interface Look {
   chosen: string | null;
   /** Crates that go with the next van. */
   picked: string[];
-  /** Boxes that would come if the order in the panel were sent. */
+  /** Boxes that would come if the order in the panel were sent, besides those that are on order already. */
   ghost: { product: string; more: number } | null;
   /** Vans that would take the crate that is being dragged. */
   open: string[];
@@ -27,15 +27,19 @@ export interface Place {
   y: number;
   width: number;
   height: number;
+  /** The corners of the box it stands in, as seen from here, and how far away it is. A place lies behind everything in it. */
+  corners: [number, number][];
+  far: number;
 }
 
-const SHOP = BUILDINGS[2];
+const [SHOP, BANK_HOUSE] = [BUILDINGS[2], BUILDINGS[3]];
+/** The bank is drawn smaller than it was modelled for the homepage. */
+const bankAt = (up: number) => ([x, y, z]: V): V => [BANK.x + x * BANK.size, y * BANK.size * up, z * BANK.size];
 const [WALL_LEFT, WALL_RIGHT] = [GODOWN_SIDE(GODOWN.x0), GODOWN_SIDE(GODOWN.x1 - 0.2)];
 const STAMP_MODEL = RUBBER_STAMP('green');
 /** The bed and the cab apart, because the load may be in front of the cab or behind it. */
 const HALVES = { truck: [TRUCK.slice(0, 2), TRUCK.slice(2)], van: [VAN.slice(0, 2), VAN.slice(2)] };
-const LEDGER = { ...PAGE, columns: [-24.6, GODOWN.x0 - 0.5, GODOWN.x1 + 0.35, SHOP_AT - 1.2, 31.8], road: [ROAD.from, ROAD.to] as const };
-const NAMES = [['Gate', -12.4], ['Godown', 0], ['Loading bay', 13.4], ['Shop', 28.4]] as const;
+const LEDGER = { ...PAGE, columns: [-24.6, GODOWN.x0 - 0.5, GODOWN.x1 + 0.35, SHOP_AT - 1.2, BANK.x - 1.5, PAGE.x1 - 1.1], road: [ROAD.from, ROAD.to] as const };
 const VEHICLE: [V, V] = [[-2.3, 0, 0.65], [2.35, 2.3, 2.05]];
 /** From this line on, things are in front of the godown. */
 const ON_THE_ROAD = 1.3;
@@ -51,7 +55,7 @@ export function drawYard(ctx: CanvasRenderingContext2D, frame: Frame, camera: Ca
   const { build, look, onScreen, stroke, fill, shadow, write } = tool;
   const far = (v: V) => look(v)[2];
   const all = [...yard.things.values()];
-  const [godown, gateway, shopUp] = [yard.risen(0, 'godown'), yard.risen(BOOM_AT, 'gate'), yard.risen(SHOP_AT, 'shop')];
+  const [godown, gateway, shopUp, bankUp] = [yard.risen(0, 'godown'), yard.risen(BOOM_AT, 'gate'), yard.risen(SHOP_AT, 'shop'), yard.risen(BANK.x, 'bank')];
   const height = (t: Thing) => Math.max(0.0001, t.up * yard.risen(t.at[0]));
 
   /** The gold frame around what the pointer is on or what is chosen. */
@@ -65,13 +69,21 @@ export function drawYard(ctx: CanvasRenderingContext2D, frame: Frame, camera: Ca
     frameOf(t.key, add(t.at, [-0.14, 0.01, -0.14]), add(t.at, [CRATE + 0.14, 0, CRATE + 0.14]));
     drawCrate(tool, t.label, placing(t.key === hot ? add(t.at, [0, 0.12, 0]) : t.at, height(t)), height(t));
   };
+  const cashAt = (t: Thing) => {
+    frameOf(t.key, add(t.at, [-0.13, 0.01, -0.13]), add(t.at, [CASHBOX.width + 0.13, 0, CASHBOX.depth + 0.13]));
+    drawCash(tool, t.label, t.key === hot ? add(t.at, [0, 0.1, 0]) : t.at, height(t));
+  };
 
   /* The page and everything that is painted on it */
   drawPage(tool, LEDGER);
+  for (const { at, name, word, x0, x1 } of ZONES) {
+    const lit = hot === `zone:${at}`;
+    if (lit) fill([[x0, 0.005, PAGE.z0], [x1, 0.005, PAGE.z0], [x1, 0.005, PAGE.z1], [x0, 0.005, PAGE.z1]], pal.gold, 0, 0.09);
+    write(name, word, 6.4, 1.15, lit ? pal.gold : pal.ink, 1);
+  }
   if (godown) fill(square([GODOWN.x0, 0.01, GODOWN.z0], [GODOWN.x1, 0, GODOWN.z1]), pal.roof, 0.03, godown);
-  if (gateway) for (const x of [-9.3, -14.7]) stroke([[x, 0.01, 0.7], [x, 0.01, 2.4]], pal.ink, 0.45, 1.6);
+  if (gateway) for (const [x] of TRUCK_BAYS) stroke([[x + 2.6, 0.01, 2.35], [x - 2.6, 0.01, 2.35], [x - 2.6, 0.01, 0.65], [x + 2.6, 0.01, 0.65]], pal.ink, 0.4, 1.4);
   if (godown) for (const n of [0, 1, 2, 3]) stroke([[12.75, 0.01, -6.4 + n * 2.9], [17.9, 0.01, -6.4 + n * 2.9]], pal.ink, 0.35, 1.2);
-  for (const [name, x] of NAMES) write(name, x, 6.4, 1.15, pal.ink, 1);
   // What is not there yet is only marked out on the page
   missing.forEach((step, i) => {
     for (const [a, b] of plotOf(step, racks)) {
@@ -110,10 +122,13 @@ export function drawYard(ctx: CanvasRenderingContext2D, frame: Frame, camera: Ca
   const bay = () => {
     if (godown) build(PLATFORM, PLATFORM_AT, godown);
     if (shopUp) shadow(SHOP_AT, SHOP_AT + 4.4, -4.4, -1, 3.2, shopUp);
+    if (bankUp) shadow(BANK.x - 0.5, BANK.x + BANK.width, -BANK.depth, 0, 3.4, bankUp);
     area([
       ...standing.filter((t) => t.kind === 'van' && !onRoad(t)).map(vehicle),
       ...standing.filter((t) => t.kind === 'crate' && t.up >= 0.2).map((t) => ({ at: add(t.at, [0.5, 0.4, 0.5]), draw: () => crateAt(t) })),
       { at: [SHOP_AT + 2.2, 1.5, -2.7], draw: () => shopUp > 0 && build(SHOP, [SHOP_AT, 0, 0], shopUp) },
+      { at: [BANK.x + 2.4, 1.5, -2.2], draw: () => bankUp > 0 && drawBank(tool, bankUp) },
+      ...standing.filter((t) => t.kind === 'cash').map((t) => ({ at: add(t.at, [0.5, 0.3, 0.3]), draw: () => cashAt(t) })),
     ]);
   };
   const eye = camera.x - camera.dist * Math.sin(camera.yaw) * Math.cos(camera.pitch);
@@ -130,6 +145,7 @@ export function drawYard(ctx: CanvasRenderingContext2D, frame: Frame, camera: Ca
       at: t.at,
       draw: () => {
         if (t.kind === 'carton') build(carton, t.at, Math.max(0.05, t.up));
+        else if (t.kind === 'cash') drawCash(tool, t.label, t.at, Math.max(0.05, t.up));
         else if (t.kind === 'slip' || t.up < 0.06) drawSlip(tool, t);
         else drawCrate(tool, t.label, placing(t.at, t.up), t.up);
       },
@@ -138,23 +154,34 @@ export function drawYard(ctx: CanvasRenderingContext2D, frame: Frame, camera: Ca
 
   /* What can be pressed */
   const places = new Map<string, Place>();
-  const press = (key: string, a: V, b: V, put: (p: V) => V = (p) => p) => {
-    const seen = [a[0], b[0]].flatMap((x) => [a[1], b[1]].flatMap((y) => [a[2], b[2]].map((z) => onScreen(look(put([x, y, z]))))));
-    const [xs, ys] = [seen.map((p) => p[0]), seen.map((p) => p[1])];
+  const press = (key: string, points: V[]) => {
+    const seen = points.map(look);
+    if (seen.some((p) => p[2] < 1)) return; // behind the camera
+    const corners = seen.map(onScreen);
+    const [xs, ys] = [corners.map((p) => p[0]), corners.map((p) => p[1])];
     const [x, y] = [Math.min(...xs), Math.min(...ys)];
-    places.set(key, { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y });
+    places.set(key, { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y, corners, far: key.startsWith('zone:') ? Infinity : seen.reduce((t, p) => t + p[2], 0) / seen.length });
   };
+  const box = (a: V, b: V): V[] => [a[0], b[0]].flatMap((x) => [a[1], b[1]].flatMap((y) => [a[2], b[2]].map((z): V => [x, y, z])));
+  // What is not a thing of its own leads to its place, like the ground around it
+  if (godown) press('zone:racks', [[GODOWN.x0, 0], [GODOWN.x1, 0], [GODOWN.x1, 4], [0, 5.7], [GODOWN.x0, 4]].map(([x, y]) => [x, y, GODOWN.z0 + 0.2]));
+  if (godown) press('zone:bay', box(PLATFORM_AT, add(PLATFORM_AT, [4.2, 0.35, 5.2])));
+  if (gateway) press('zone:gate', box([BOOM_AT - 0.25, 0, 0.2], [BOOM_AT + 0.25, 1.3, 2.7]));
+  if (shopUp) press('zone:shops', box([SHOP_AT, 0, -4.4], [SHOP_AT + 4.4, 3.8, -0.9]));
+  if (bankUp) press('zone:bank', [...box([BANK.x - 0.4, 0, -4.4], [BANK.x + 5.2, 3, 0]), [BANK.x + 2.4, BANK.tall, -0.4], [BANK.x + 2.4, BANK.tall, -4.3]]);
   for (const step of missing) {
     const plots = plotOf(step, racks);
-    if (plots.length) press(`plot:${step}`, plots[0][0], add(plots[plots.length - 1][1], [0, step === 'stock' ? SIGN.y : 0, 0]));
+    if (plots.length) press(`plot:${step}`, box(plots[0][0], add(plots[plots.length - 1][1], [0, step === 'stock' ? SIGN.y : 0, 0])));
   }
-  for (const { x, product } of racks) press(`rack:${product.id}`, [x, 0, RACK_Z], [x + RACK.width, SIGN.y + SIGN.tall / 2, RACK_Z + RACK.depth]);
-  press('desk', DESK_AT, add(DESK_AT, [3.2, 1, 1.5]));
-  press('stamp', add(DESK_AT, [2.4, 0.9, 0.6]), add(DESK_AT, [2.9, 1.6, 1.1]));
-  if (shopUp) press('shop', [SHOP_AT, 0, -4.4], [SHOP_AT + 4.4, 3.8, 0.2]);
+  for (const { x, product } of racks) press(`rack:${product.id}`, box([x, 0, RACK_Z], [x + RACK.width, SIGN.y + SIGN.tall / 2, RACK_Z + RACK.depth]));
+  press('desk', box(DESK_AT, add(DESK_AT, [3.2, 1, 1.5])));
+  press('stamp', box(add(DESK_AT, [2.4, 0.9, 0.6]), add(DESK_AT, [2.9, 1.6, 1.1])));
+  const [onDesk, onTop] = [places.get('desk'), places.get('stamp')];
+  if (onDesk && onTop) onTop.far = onDesk.far - 1; // it stands on the desk
   for (const t of all) {
-    if (t.kind === 'truck' || t.kind === 'van') press(t.key, ...VEHICLE, placing(t.at, 1, t.turn));
-    else if (t.kind === 'crate' && !t.rides) press(t.key, t.at, add(t.at, [CRATE, 0.85, CRATE]));
+    if (t.kind === 'truck' || t.kind === 'van') press(t.key, box(...VEHICLE).map(placing(t.at, 1, t.turn)));
+    else if (t.kind === 'crate' && !t.rides) press(t.key, box(t.at, add(t.at, [CRATE, 0.85, CRATE])));
+    else if (t.kind === 'cash' && !t.leaving) press(t.key, box(t.at, add(t.at, [CASHBOX.width, CASHBOX.tall, CASHBOX.depth])));
   }
   return places;
 }
@@ -168,20 +195,38 @@ function drawCrate({ build, letter, pal }: Tools, label: string | undefined, put
   letter(label, o, way(a), way(b), 0.3, pal.ink);
 }
 
-function drawRack({ build, letter, stroke, fill, pal, look }: Tools, info: RackInfo, boxes: Thing[], up: number, ghost: Look['ghost']) {
+function drawBank({ build, letter, pal }: Tools, up: number) {
+  const put = bankAt(up);
+  build(BANK_HOUSE, put, up);
+  if (up < 0.9) return;
+  letter('BANK', put([3, 3.4, -0.58]), [1, 0, 0], [0, -1, 0], 0.3, pal.ink);
+  letter('₹', put([3, 4.22, -0.48]), [1, 0, 0], [0, -1, 0], 0.42, pal.ink);
+}
+
+/** A cash box with the initials of whoever has the money. */
+function drawCash({ build, letter, pal }: Tools, label: string | undefined, at: V, up: number) {
+  build(cashbox, at, up);
+  if (label && up > 0.6) letter(label, [at[0] + 0.475, at[1] + 0.17 * up, at[2] + CASHBOX.depth], [1, 0, 0], [0, -1, 0], 0.27, pal.ink, 1, 0.5);
+}
+
+function drawRack({ ctx, build, letter, stroke, fill, pal, look }: Tools, info: RackInfo, boxes: Thing[], up: number, ghost: Look['ghost']) {
   build(RACK_BACK, [info.x, 0, RACK_Z], up);
-  const more = ghost?.product === info.product.id ? ghost.more : 0;
+  /** Dashed places for what is on its way, gold ones for what would be ordered now. */
+  const coming = info.shown + info.coming;
+  const all = Math.min(PLACES, coming + (ghost?.product === info.product.id ? ghost.more : 0));
   for (let level = 0; level < RACK.levels; level++) {
     build(SHELF, [info.x, level * RACK.step * up, RACK_Z], up);
     boxes
       .filter((b) => Math.round((b.at[1] - 0.09) / RACK.step) === level)
       .sort((a, b) => look(b.at)[2] - look(a.at)[2])
       .forEach((b) => build(carton, [b.at[0], b.at[1] * up, b.at[2]], up * b.up));
-    for (let n = Math.max(info.shown, level * RACK.across); n < Math.min(info.shown + more, (level + 1) * RACK.across); n++) {
+    for (let n = Math.max(info.shown, level * RACK.across); up > 0.9 && n < Math.min(all, (level + 1) * RACK.across); n++) {
       const [x, y, z] = onShelf(info.x, n);
       const front: V[] = [[x, y, z + CARTON], [x + CARTON, y, z + CARTON], [x + CARTON, y + CARTON, z + CARTON], [x, y + CARTON, z + CARTON]];
-      fill(front, pal.gold, 0, 0.3);
-      stroke(front, pal.gold, 1, 1.3, true);
+      if (n >= coming) fill(front, pal.gold, 0, 0.3);
+      else ctx.setLineDash([4, 4]);
+      stroke(front, pal.gold, n >= coming ? 1 : 0.85, 1.3, true);
+      ctx.setLineDash([]);
     }
   }
   build(RACK_FRONT, [info.x, 0, RACK_Z], up);

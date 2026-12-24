@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { V } from '../components/road/models';
-import { DESK_AT, drivers, isDue, isOut, LANE, moreBoxes, nothingYet, PAGE, pieces, PLATFORM_AT, plotOf, racks, SHOP_AT, standing, type Station, type YardData } from '../components/yard/board';
+import { BANK, BANK_DOOR, BOOM_AT, DESK_AT, drivers, holders, isDue, isOut, LANE, moreBoxes, nothingYet, PAGE, pieces, PLATFORM_AT, plotOf, RACK_Z, racks, SHOP_AT, standing, type Station, type YardData, ZONES, zoneAt } from '../components/yard/board';
 import { cameraFor, focalOf, pointAt } from '../components/yard/camera';
+import { drawYard } from '../components/yard/draw';
+import { CRATE, RACK } from '../components/yard/models';
 import { openYard, type Yard } from '../components/yard/motion';
+import { beside, FINGER, MOUSE, outline, under } from '../components/yard/pick';
+import { readPalette } from '../components/road/palette';
 import { openCompany } from './company';
 
 /** 24 December 2026, half past eight in the morning. */
@@ -149,7 +153,7 @@ describe('The yard', () => {
     expect(at(yard, van)).toEqual(home); // it waits until the crate is on it
     settle(yard);
     expect(yard.things.get(`order:${c.o2}`)!.rides).toBe(van);
-    expect(at(yard, van)[0]).toBeGreaterThan(home[0] + 2);
+    expect(at(yard, van)).toEqual([SHOP_AT - 8.4, 0, 0.8]); // on the road, behind Ravi, who was first
     expect(at(yard, van)).not.toEqual(at(yard, `van:${c.ravi}`));
     c.act('markDelivered', { id: c.o2 }, c.irfan);
     yard.update(c.view());
@@ -157,6 +161,44 @@ describe('The yard', () => {
     expect(at(yard, `order:${c.o2}`)[0]).toBeGreaterThan(SHOP_AT);
     expect(at(yard, van)).toEqual(home);
     expect(yard.things.get(van)!.turn).toBeCloseTo(0);
+  });
+
+  it('puts a cash box before the bank for everybody who has money of the shops, until it is deposited', () => {
+    const c = company();
+    const yard = openYard(c.view());
+    settle(yard);
+    const pay = (amount: number, mode: string, who: string) => c.act('recordPayment', { retailerId: c.shop, amount, mode }, who).id as string;
+    const cash = [pay(50_000, 'cash', c.ravi), pay(20_000, 'cheque', c.ravi)];
+    expect(holders(c.view()).map((h) => [h.name, h.amount, h.payments.length])).toEqual([['Ravi Kumar', 70_000, 2]]);
+    yard.update(c.view());
+    for (let i = 0; i < 12; i++) yard.step(0.02);
+    const box = yard.things.get(`cash:${c.ravi}`)!;
+    expect(box).toMatchObject({ kind: 'cash', label: 'RK', flying: true });
+    expect(box.at[0]).toBeLessThan(BANK.x - 1); // it comes from the shop
+    settle(yard);
+    expect(box.at[0]).toBeGreaterThan(BANK.x);
+
+    // Part of it goes to the bank: the box stays. All of it: the box goes in at the door.
+    c.act('depositPayments', { paymentIds: [cash[0]], reference: 'SBI 1' });
+    yard.update(c.view());
+    expect(box.leaving).toBeFalsy();
+    c.act('depositPayments', { paymentIds: [cash[1]], reference: 'SBI 2' });
+    yard.update(c.view());
+    let nearest = Infinity;
+    for (let i = 0; i < 80; i++) {
+      yard.step(0.02);
+      if (yard.things.has(box.key)) nearest = Math.min(nearest, Math.hypot(box.at[0] - BANK_DOOR[0], box.at[2] - BANK_DOOR[2]));
+    }
+    expect(nearest).toBeLessThan(0.3);
+    settle(yard);
+    expect(yard.things.has(box.key)).toBe(false);
+
+    // Money by phone never lies anywhere: it flies into the bank and is gone
+    pay(30_000, 'upi', c.ravi);
+    yard.update(c.view());
+    expect([...yard.things.keys()].filter((k) => k.startsWith('paid:'))).toHaveLength(1);
+    settle(yard);
+    expect([...yard.things.keys()].filter((k) => /^(paid|cash):/.test(k))).toEqual([]);
   });
 
   it('lets go of a dragged crate where it belongs', () => {
@@ -192,7 +234,7 @@ describe('The yard', () => {
       const something = () => {
         const { orders, purchaseOrders, accounts, products } = c.view();
         const [o, po, staff, p] = [pick(orders.filter((x) => x.status !== 'cancelled' && x.status !== 'delivered')), pick(purchaseOrders), pick(accounts.filter((a) => a.role === 'staff')), pick(products)];
-        const what = Math.floor(random() * 24);
+        const what = Math.floor(random() * 29);
         const some = (list: string[]) => list[Math.floor(random() * list.length)];
         const [name, input]: [Parameters<typeof c.act>[0], object] =
           what < 5 ? ['createOrder', { retailerId: c.shop, items: [{ productId: p!.id, qty: 1 + Math.floor(random() * 60) }, ...(random() < 0.3 ? [{ productId: c.oil, qty: 5 }] : [])] }]
@@ -204,11 +246,14 @@ describe('The yard', () => {
           : what === 20 ? ['cancelOrder', { id: o?.id }]
           : what === 21 ? ['adjustStock', { productId: p!.id, warehouseId: c.wh, delta: random() < 0.5 ? 60 : -40, reason: 'Counted again' }]
           : what === 22 ? ['updateStaff', { id: staff?.id, active: random() < 0.6 }]
+          : what < 26 ? ['recordPayment', { retailerId: c.shop, amount: 100 + Math.floor(random() * 90_000), mode: some(['cash', 'cheque', 'upi']) }]
+          : what < 28 ? ['depositPayments', { paymentIds: c.view().payments.filter((x) => x.status === 'with_staff' && random() < 0.7).map((x) => x.id), reference: 'SBI 1' }]
           : random() < 0.5
             ? ['addStaff', { name: `Driver ${accounts.length}`, category: 'delivery', phone: `98765${10000 + accounts.length}` }]
             : ['saveProduct', { sku: `N${products.length}`, name: `Thing ${products.length}`, sellingPrice: 100, costPrice: 80, manufacturerId: c.godrej, reorderLevel: 20 }];
         try {
-          c.act(name, input);
+          // Whoever delivers may be paid as well: then the money is with that person
+          c.act(name, input, name === 'recordPayment' && staff?.active && random() < 0.5 ? staff.id : 'o');
           happened.add(name);
         } catch (e) {
           if (!(e as { code?: string }).code) throw e;
@@ -284,14 +329,18 @@ describe('The yard', () => {
   });
 });
 
+/** Where a point of the yard is in a picture of this size. */
+const project = ([x, y, z]: V, c: ReturnType<typeof cameraFor>, w: number, h: number): [x: number, y: number] => {
+  const [sy, cy, sp, cp] = [Math.sin(c.yaw), Math.cos(c.yaw), Math.sin(c.pitch), Math.cos(c.pitch)];
+  const [dx, dy, dz] = [x - c.x, y - c.y, z - c.z];
+  const d = c.dist + dx * sy * cp - dy * sp - dz * cy * cp;
+  const f = focalOf(w, h);
+  return [w / 2 + (f * (dx * cy + dz * sy)) / d, h / 2 - (f * (dx * sy * sp + dy * cp - dz * cy * sp)) / d];
+};
+/** Pictures on a large screen, a laptop, tablets both ways, and phones upright and on their side. */
+const SIZES: [w: number, h: number][] = [[1892, 1194], [1252, 844], [888, 624], [712, 514], [642, 674], [572, 437], [510, 360], [476, 594], [390, 288], [360, 200], [350, 494], [296, 290]];
+
 describe('The camera', () => {
-  const project = ([x, y, z]: V, c: ReturnType<typeof cameraFor>, w: number, h: number) => {
-    const [sy, cy, sp, cp] = [Math.sin(c.yaw), Math.cos(c.yaw), Math.sin(c.pitch), Math.cos(c.pitch)];
-    const [dx, dy, dz] = [x - c.x, y - c.y, z - c.z];
-    const d = c.dist + dx * sy * cp - dy * sp - dz * cy * cp;
-    const f = focalOf(w, h);
-    return [w / 2 + (f * (dx * cy + dz * sy)) / d, h / 2 - (f * (dx * sy * sp + dy * cp - dz * cy * sp)) / d];
-  };
   const c = company();
   const shelves = racks(c.view());
   const must: [Station, string | null, V[]][] = [
@@ -301,10 +350,10 @@ describe('The camera', () => {
     ['racks', `rack:${c.oil}`, [[shelves[1].x, 0, -6], [shelves[1].x + 2.3, 3.6, -6]]],
     ['desk', null, [DESK_AT, [DESK_AT[0] + 3.2, 1.5, DESK_AT[2] + 1.5]]],
     ['bay', null, [[PLATFORM_AT[0], 0.3, PLATFORM_AT[2]], [17.6, 2.3, -5]]],
-    ['bay', 'shop', [[SHOP_AT, 0, -1], [SHOP_AT + 4, 3.5, -3], [22, 1, 1]]],
+    ['shops', null, [[SHOP_AT, 0, -1], [SHOP_AT + 4, 3.5, -3], [22, 1, 1]]],
   ];
 
-  it.each([[1040, 560], [760, 445], [470, 440], [540, 420], [360, 340], [296, 290]])('has what matters in the picture at %i x %i', (w, h) => {
+  it.each(SIZES)('has what matters in the picture at %i x %i', (w, h) => {
     for (const [station, chosen, points] of must) {
       const cam = cameraFor(station, chosen, shelves, w, h);
       for (const p of points) {
@@ -326,5 +375,67 @@ describe('The camera', () => {
       const [x, y] = project(p, cam, 760, 445);
       pointAt(x, y, 1.5, cam, 760, 445).forEach((v, i) => expect(v).toBeCloseTo(p[i], 4));
     }
+  });
+});
+
+describe('Pressing something in the picture', () => {
+  const nothing = new Proxy({}, { get: (_, name) => (name === 'measureText' ? () => ({ width: 40 }) : () => undefined), set: () => true }) as CanvasRenderingContext2D;
+  const c = company();
+  for (let i = 0; i < 4; i++) c.thing(`X${i}`, `Thing ${i}`, 500, 10);
+  const [data, shelves] = [c.view(), racks(c.view())];
+  const yard = openYard(data);
+  settle(yard);
+  const placesAt = (station: Station, w: number, h: number) => {
+    const cam = cameraFor(station, null, shelves, w, h);
+    const places = drawYard(nothing, { width: w, height: h, ratio: 1, cx: w / 2, cy: h / 2, focal: focalOf(w, h) }, cam, readPalette(), yard, { racks: shelves, hot: null, chosen: null, picked: [], ghost: null, open: [], missing: [] });
+    return { cam, places };
+  };
+
+  it.each(SIZES)('takes exactly what is under the pointer at %i x %i, also where things stand behind one another', (w, h) => {
+    const [sx, sy] = [[0.08, 0.3, 0.5, 0.7, 0.92], [0.06, 0.3, 0.6, 0.94]];
+    const [front, crate] = [RACK_Z + RACK.depth, yard.things.get(`order:${c.o2}`)!.at];
+    let checked = 0;
+    for (const station of ['all', 'gate', 'racks', 'desk', 'bay'] as Station[]) {
+      const { cam, places } = placesAt(station, w, h);
+      const expectAt = (p: V, want: string) => {
+        const [x, y] = project(p, cam, w, h);
+        if (x < 0 || y < 0 || x > w || y > h) return;
+        expect(under(places, x, y, MOUSE, () => true), `${station}: ${want} at ${p}`).toBe(want);
+        checked++;
+      };
+      // Six racks next to each other. The desk may stand in front of them.
+      const [desk, stamp] = ['desk', 'stamp'].map((key) => outline(places.get(key)!.corners));
+      for (const r of shelves) {
+        for (const u of sx) for (const v of sy) {
+          const p: V = [r.x + RACK.width * u, 3.6 * v, front];
+          const at = project(p, cam, w, h);
+          if ([desk, stamp].every((shape) => beside(shape, at) > 9)) expectAt(p, `rack:${r.product.id}`);
+        }
+      }
+      expectAt([DESK_AT[0] + 0.6, 0.92, DESK_AT[2] + 1.2], 'desk');
+      expectAt([DESK_AT[0] + 2.65, 1.3, DESK_AT[2] + 0.85], 'stamp');
+      expectAt([crate[0] + CRATE / 2, crate[1] + 0.4, crate[2] + CRATE], `order:${c.o2}`);
+      // Whatever is not a thing of its own is a part of its place
+      expectAt([0, 5, -7.4], 'zone:racks');
+      if (w > 400 || station === 'bay') expectAt([PLATFORM_AT[0] + 3.6, 0.35, PLATFORM_AT[2] + 0.5], 'zone:bay'); // on a small picture this is still the crate
+    }
+    expect(checked).toBeGreaterThan(90);
+  });
+
+  it('is generous to a finger beside a small thing, and exact with a mouse', () => {
+    const [w, h] = [390, 288];
+    const { places } = placesAt('all', w, h);
+    const crate = places.get(`order:${c.o2}`)!;
+    const [x, y] = [crate.x + crate.width + 9, crate.y + crate.height / 2];
+    expect(under(places, x, y, FINGER, () => true)).toBe(`order:${c.o2}`);
+    expect(under(places, crate.x + crate.width + 14, y, MOUSE, () => true)).not.toBe(`order:${c.o2}`);
+    // what may not be pressed now lets the press through to what is behind it
+    expect(under(places, crate.x + crate.width / 2, y, MOUSE, (key) => !key.startsWith('order:'))).toBe('zone:bay');
+  });
+
+  it('gives every piece of ground to the place that stands on it', () => {
+    expect(ZONES.map((z) => zoneAt([z.word, 0, 5]))).toEqual(['gate', 'racks', 'bay', 'shops', 'bank']);
+    expect([zoneAt([BOOM_AT, 0, 3]), zoneAt([0, 0, 9]), zoneAt([40, 0, 3])]).toEqual(['gate', null, null]);
+    for (let i = 1; i < ZONES.length; i++) expect(ZONES[i].x0).toBe(ZONES[i - 1].x1);
   });
 });

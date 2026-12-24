@@ -105,9 +105,9 @@ describe('homepage', () => {
     expect(answer(/see my prices/)).toBe(false);
 
     const to = (name: string | RegExp) => [...new Set(screen.getAllByRole('link', { name }).map((l) => l.getAttribute('href')))];
-    expect(to(/free trial$|then talk to us/)).toEqual(['/app/signup', '/app/signup?plan=starter', '/app/signup?plan=growth', '/app/signup?plan=enterprise']);
+    expect(to(/free trial$|then talk to us/)).toEqual(['/free-trial', '/free-trial?plan=starter', '/free-trial?plan=growth', '/free-trial?plan=enterprise']);
     expect(to(/live demo/i)).toEqual(['/demo']); // there is only one demo, whichever button is pressed
     for (const [name, as] of [['Owner', ''], ['Delivery agent', '?as=delivery'], ['Shop', '?as=retailer'], ['Manufacturer', '?as=manufacturer']]) expect(to(name), name).toEqual([`/demo${as}`]);
-    expect(to('Log in')).toEqual(['/app']);
+    expect(to('Log in')).toEqual(['/login']);
   });
 });

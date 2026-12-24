@@ -73,7 +73,7 @@ export const OrdersPage: React.FC = () => {
           <Empty icon={<ShoppingCart size={18} />} title="No orders here" body={tab === 'placed' ? 'Orders booked by your salespeople or by shops themselves appear here for approval.' : undefined} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="ws-table">
+            <table className="ws-table ws-cards">
               <thead>
                 <tr>
                   <th>Order</th>
@@ -87,24 +87,24 @@ export const OrdersPage: React.FC = () => {
               <tbody>
                 {list.map((o) => (
                   <tr key={o.id}>
-                    <td>
-                      <div className="font-medium mono text-[12.5px]">{o.number}</div>
+                    <td className="c-sub">
+                      <div className="font-medium mono text-[12.5px] whitespace-nowrap">{o.number}</div>
                       <div className="text-[11.5px] ws-muted">{fmtDateTime(o.createdAt)}</div>
                     </td>
-                    <td>
+                    <td className="c-main">
                       <div className="font-medium">{shop(o.retailerId)?.shopName}</div>
                       <div className="text-[11.5px] ws-muted">by {o.createdByName}</div>
                     </td>
-                    <td className="text-[12.5px] max-w-[260px]">
+                    <td className="c-line text-[12.5px] sm:max-w-[260px]">
                       {o.items.map((i) => `${product(i.productId)?.name} × ${i.qty}`).join(', ')}
                       {o.note && <div className="text-[11.5px] ws-muted italic mt-0.5">“{o.note}”</div>}
                     </td>
-                    <td className="ws-num font-medium">{rupees(o.total)}</td>
-                    <td>
+                    <td className="c-side ws-num font-medium">{rupees(o.total)}</td>
+                    <td className="c-state">
                       <StatusBadge status={o.status} />
                       {o.deliveryStaffId && <div className="text-[11.5px] ws-muted mt-1">{staffName(o.deliveryStaffId)}</div>}
                     </td>
-                    <td className="text-right whitespace-nowrap space-x-1.5">
+                    <td className="c-acts text-right whitespace-nowrap space-x-1.5">
                       {o.status === 'placed' && (
                         <button className="ws-btn ws-btn-sm ws-btn-primary" onClick={() => void approve(o.id)}>
                           <Check size={13} /> Approve
@@ -156,7 +156,7 @@ export const OrdersPage: React.FC = () => {
   );
 };
 
-const NewOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+export const NewOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { view, run, attempt, toast } = useOwner();
   const [retailerId, setRetailerId] = useState(view.retailers[0]?.id || '');
   const [lines, setLines] = useState<Line[]>([]);

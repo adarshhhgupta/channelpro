@@ -53,30 +53,48 @@ let memoryToken: string | null = null;
 
 /** The login of a person's own account. The live demo has none and leaves this one alone. */
 export const session = {
+  key: TOKEN_KEY,
   get(): string | null {
     try {
-      return localStorage.getItem(TOKEN_KEY) || memoryToken;
+      return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || memoryToken;
     } catch {
       return memoryToken;
     }
   },
-  set(token: string) {
+  /** A login that is not to be remembered ends with the browser tab. */
+  set(token: string, remember = true) {
     memoryToken = token;
     try {
-      localStorage.setItem(TOKEN_KEY, token);
+      const [here, there] = remember ? [localStorage, sessionStorage] : [sessionStorage, localStorage];
+      there.removeItem(TOKEN_KEY);
+      here.setItem(TOKEN_KEY, token);
     } catch {
       /* storage blocked: keep it in memory for this tab */
     }
+  },
+  /** The server gave a newer token for the same login. It goes to where the old one was. */
+  renew(old: string, token: string) {
+    if (session.get() !== old) return; // somebody else has logged in or out meanwhile
+    let forGood = true;
+    try {
+      forGood = localStorage.getItem(TOKEN_KEY) === old;
+    } catch {
+      /* it stays in memory */
+    }
+    session.set(token, forGood);
   },
   clear() {
     memoryToken = null;
     try {
       localStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
     } catch {
       /* nothing was stored */
     }
   },
 };
+/** What the login page was just shown. The workspace opens with it instead of asking for it again. */
+export const handover: { shown: Shown | null } = { shown: null };
 
 /** How a request says who is asking. While the live demo is open, it answers here for the visitor's sample company. */
 type Login = () => string | null | Promise<string>;
@@ -105,6 +123,8 @@ async function send(path: string, init: RequestInit = {}, timeoutMs = 70000, log
   }
   if (!res.ok && res.status !== 304) throw new ApiError(res.status, body.error || `Request failed (${res.status})`);
   serverAnswered();
+  const newer = res.headers.get('x-session');
+  if (newer && token && login === session.get) session.renew(token, newer);
   return { status: res.status, body, tag: res.headers.get('etag') };
 }
 
@@ -162,8 +182,14 @@ export const wsApi = {
   /** Tells the server what happened in a visit to the live demo. Returns a login for the sample company's owner. */
   openVisit: async (visit: DemoVisit): Promise<string> => (await send('/api/ws/demo', { method: 'POST', body: JSON.stringify(visit) }, 70000, () => null)).body.token,
   signup: (body: Record<string, string>) => withTag<SignedIn>('/api/ws/signup', body),
-  login: (email: string, password: string) => withTag<SignedIn>('/api/ws/login', { email, password }),
-  pinLogin: (code: string, phone: string, pin: string) => withTag<SignedIn>('/api/ws/pin-login', { code, phone, pin }),
+  login: (email: string, password: string, remember = true) => withTag<SignedIn>('/api/ws/login', { email, password, remember }),
+  pinLogin: (code: string, phone: string, pin: string, remember = true) => withTag<SignedIn>('/api/ws/pin-login', { code, phone, pin, remember }),
+  /** A new password for somebody who forgot the old one. The recovery code is used up; `newRecoveryCode` takes its place. */
+  reset: (body: { email: string; recoveryCode: string; password: string; newRecoveryCode: string }) => withTag<SignedIn>('/api/ws/reset', body),
+  /** Changes how the owner logs in: one of these, and always the present password. */
+  myLogin: (body: { password: string; newPassword?: string; email?: string; recoveryCode?: string; logOutOthers?: true }) => withTag<SignedIn>('/api/ws/my-login', body),
+  /** Where accounts made on this server are kept: only a test server says `this computer`. */
+  info: () => call<{ keptIn?: 'cloud' | 'this computer' | 'nowhere' }>('/api/ws/info'),
   /** Null when `have` is still the latest, so tabs left open cost almost nothing. */
   state: async (have?: string | null): Promise<Shown | null> => {
     const r = await send('/api/ws/state', have ? { headers: { 'If-None-Match': have } } : {}, 20000);

@@ -10,10 +10,14 @@ import { type WorkspaceCtx, WsContext } from './ui';
 /** Carries out what somebody pressed, and gives what they see afterwards. Throws what stands against it. */
 export type Act = (name: WsCommand, body: unknown) => Promise<{ result: unknown; view: WsView }>;
 
+/** The same thing asked for again this soon is the second half of a double press, not a second wish. */
+const TOO_SOON = 700;
+
+const never = () => false;
 const why = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong');
 
 /** What every screen of a workspace needs: the view, a way to act, and the messages that follow. */
-export function useWorkspace(view: WsView | null, act: Act, refresh: () => Promise<void>, logout: () => void) {
+export function useWorkspace(view: WsView | null, send: Act, refresh: () => Promise<void>, logout: () => void, foreseen: WorkspaceCtx['foreseen'] = never) {
   const [message, setMessage] = useState<{ id: number; text: string; error: boolean; slip?: Slip } | null>(null);
   const timer = useRef<number | null>(null);
   const latest = useRef(view);
@@ -25,6 +29,24 @@ export function useWorkspace(view: WsView | null, act: Act, refresh: () => Promi
     timer.current = window.setTimeout(() => setMessage(null), error ? 6000 : slip ? 2800 : 3500);
   }, []);
   const toast = useCallback((text: string, error = false) => say(text, error), [say]);
+
+  /** Whoever presses "Save payment" twice wants one payment: the second press gets the answer to the first. */
+  const last = useRef<{ what: string; until: number; answer: ReturnType<Act> } | null>(null);
+  const act = useCallback<Act>(
+    (name, body) => {
+      const what = name + JSON.stringify(body);
+      const before = last.current;
+      if (before?.what === what && Date.now() < before.until) return before.answer;
+      const now = { what, until: Infinity, answer: send(name, body) };
+      last.current = now;
+      now.answer.then(
+        () => (now.until = Date.now() + TOO_SOON),
+        () => (now.until = 0) // it was refused, so it may be tried again
+      );
+      return now.answer;
+    },
+    [send]
+  );
 
   const attempt = useCallback<WorkspaceCtx['attempt']>(
     async <T,>(name: WsCommand, body: unknown, quiet = false) => {
@@ -56,7 +78,7 @@ export function useWorkspace(view: WsView | null, act: Act, refresh: () => Promi
     [act, say, toast]
   );
 
-  const ctx = useMemo<WorkspaceCtx | null>(() => (view ? { view, run, attempt, toast, refresh, logout } : null), [view, run, attempt, toast, refresh, logout]);
+  const ctx = useMemo<WorkspaceCtx | null>(() => (view ? { view, run, attempt, toast, refresh, logout, foreseen } : null), [view, run, attempt, toast, refresh, logout, foreseen]);
   const note = message?.slip ? (
     <StampedSlip key={message.id} slip={message.slip} message={message.text} />
   ) : message ? (

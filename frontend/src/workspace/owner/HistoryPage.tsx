@@ -5,7 +5,7 @@ import { Card, Empty, fmtDateTime, PageHeader, rupees, useWs } from '../ui';
 import { LoadError, Loading, useReport } from './useReport';
 
 const MONEY = new Set(['sellingPrice', 'costPrice', 'amount', 'total', 'creditLimit']);
-const LABEL: Record<string, string> = { sellingPrice: 'Selling price', costPrice: 'Cost price', creditLimit: 'Credit limit', creditDays: 'Days to pay', reorderLevel: 'Reorder level', qty: 'Quantity', status: 'Status', active: 'Active', secretHash: 'PIN', name: 'Name', shopName: 'Shop name', amount: 'Amount', total: 'Total', phone: 'Phone' };
+const LABEL: Record<string, string> = { sellingPrice: 'Selling price', costPrice: 'Cost price', creditLimit: 'Credit limit', creditDays: 'Days to pay', reorderLevel: 'Reorder level', qty: 'Quantity', status: 'Status', active: 'Active', secretHash: 'PIN or password', recoveryHash: 'Recovery code', email: 'Email', name: 'Name', shopName: 'Shop name', amount: 'Amount', total: 'Total', phone: 'Phone' };
 const words = (s: string) => s.replace(/([A-Z])/g, ' $1').toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
 /** "Selling price ₹140 → ₹150". Internal ids are left out because they mean nothing to people. */

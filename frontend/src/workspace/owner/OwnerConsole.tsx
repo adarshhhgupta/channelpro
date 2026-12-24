@@ -1,17 +1,18 @@
-import React, { lazy, Suspense, useState } from 'react';
-import {
-  Boxes, ClipboardList, FileText, HelpCircle, History, Home, Map as MapIcon, Menu, MessageCircle, Settings, ShieldAlert, ShoppingCart, Store, TrendingUp, Truck, Users, Wallet, X,
-} from 'lucide-react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
-import { ThemeToggle } from '../../components/ThemeToggle';
+import { LogoMark } from '../../components/Logo';
 import { go as goTo, Link, useAddress } from '../../lib/address';
 import type { OwnerView } from '../api';
-import { NotificationBell } from '../Notifications';
 import { Avatar, LogOutButton, useWs } from '../ui';
 import { WakingNote } from '../WakingNote';
+import { CommandBar, useSearchKey } from './CommandBar';
+import { useForms } from './Forms';
 import { OverviewPage } from './OverviewPage';
 import { OrdersPage } from './OrdersPage';
+import { GROUPS, type OwnerPage, PAGES } from './pages';
 import { InventoryPage } from './InventoryPage';
+import { CodeReminder } from './MyLogin';
 import { ShopsPage } from './ShopsPage';
 import { PurchasesPage } from './PurchasesPage';
 import { TeamPage } from './TeamPage';
@@ -19,7 +20,10 @@ import { TasksPage } from './TasksPage';
 import { MoneyPage } from './MoneyPage';
 import { ReportsPage } from './ReportsPage';
 import { SettingsPage } from './SettingsPage';
+import { TopBar } from './TopBar';
+import { YardPage } from './YardPage';
 import { Loading } from './useReport';
+import { type Where, yardAddress } from './useYard';
 
 // Loaded only when opened, so the console starts quickly. These pages also need the server to think.
 const NEEDS_SERVER: OwnerPage[] = ['forecast', 'routes', 'risk', 'ask', 'whatsapp', 'history'];
@@ -34,7 +38,7 @@ const PreviewPage = lazy(() => import('./PreviewPage').then((m) => ({ default: m
 /** Shown only in the live demo: tools that are not part of a distributor's own account yet. */
 const PREVIEW: Record<string, string> = { books: 'Tally-style books', invoices: 'GST invoices', reminders: 'Payment reminders', returns: 'Damage returns', clearance: 'Near-expiry clearance' };
 
-export type OwnerPage = 'overview' | 'orders' | 'inventory' | 'shops' | 'purchases' | 'team' | 'tasks' | 'money' | 'reports' | 'settings' | 'forecast' | 'routes' | 'risk' | 'ask' | 'whatsapp' | 'history';
+export type { OwnerPage };
 
 export const useOwner = () => {
   const ws = useWs();
@@ -52,78 +56,40 @@ const LINK_TO_PAGE: Record<string, OwnerPage> = {
   whatsapp: 'whatsapp',
 };
 
-const TITLES: Record<OwnerPage, string> = {
-  overview: 'Overview',
-  orders: 'Orders',
-  inventory: 'Products & godowns',
-  shops: 'Retail shops',
-  purchases: 'Manufacturers',
-  team: 'Team & attendance',
-  tasks: 'Tasks',
-  money: 'Money & profit',
-  reports: 'Day reports',
-  settings: 'Settings & plan',
-  forecast: 'Forecast & reorder',
-  routes: 'Delivery routes',
-  risk: 'Risk alerts',
-  ask: 'Ask a question',
-  whatsapp: 'WhatsApp orders',
-  history: 'Change history',
-};
-
 export const OwnerConsole: React.FC = () => {
   const { view } = useOwner();
   // Every page has its own address: /app/orders, or /demo/orders in the live demo.
   const { path } = useAddress();
   const here = path[1] || 'overview';
-  const page = Object.keys(TITLES).includes(here) ? (here as OwnerPage) : 'overview';
+  const page = PAGES.find((p) => p.id === here)?.id ?? 'overview';
   const preview = view.tenant.isDemo && Object.keys(PREVIEW).includes(here) ? here : null;
   const [menu, setMenu] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const find = useCallback(() => setFinding(true), []);
+  useSearchKey(find);
+  const forms = useForms();
+  const inYard = page === 'yard' && !preview;
+  // Something pressed in one page can open another. The keyboard goes along, instead of starting at the top again.
+  const main = useRef<HTMLElement>(null);
+  const shown = useRef(here);
+  useEffect(() => {
+    if (shown.current !== here && document.activeElement === document.body) main.current?.focus({ preventScroll: true });
+    shown.current = here;
+  }, [here]);
   const d = view.dashboard;
 
-  const nav: { group: string; items: { id: OwnerPage; label: string; icon: React.ReactNode; badge?: number }[] }[] = [
-    { group: '', items: [{ id: 'overview', label: 'Overview', icon: <Home size={16} /> }] },
-    {
-      group: 'Sell',
-      items: [
-        { id: 'orders', label: 'Orders', icon: <ShoppingCart size={16} />, badge: d.ordersToApprove },
-        { id: 'whatsapp', label: 'WhatsApp orders', icon: <MessageCircle size={16} />, badge: view.messages.filter((m) => m.status === 'needs_review' || m.status === 'unknown_sender').length },
-        { id: 'routes', label: 'Delivery routes', icon: <MapIcon size={16} /> },
-        { id: 'shops', label: 'Retail shops', icon: <Store size={16} /> },
-      ],
-    },
-    {
-      group: 'Stock',
-      items: [
-        { id: 'inventory', label: 'Products & godowns', icon: <Boxes size={16} />, badge: d.lowStock.length },
-        { id: 'forecast', label: 'Forecast & reorder', icon: <TrendingUp size={16} /> },
-        { id: 'purchases', label: 'Manufacturers', icon: <Truck size={16} /> },
-      ],
-    },
-    {
-      group: 'People',
-      items: [
-        { id: 'team', label: 'Team & attendance', icon: <Users size={16} /> },
-        { id: 'tasks', label: 'Tasks', icon: <ClipboardList size={16} /> },
-        { id: 'reports', label: 'Day reports', icon: <FileText size={16} /> },
-      ],
-    },
-    {
-      group: 'Owner only',
-      items: [
-        { id: 'money', label: 'Money & profit', icon: <Wallet size={16} /> },
-        { id: 'risk', label: 'Risk alerts', icon: <ShieldAlert size={16} /> },
-        { id: 'ask', label: 'Ask a question', icon: <HelpCircle size={16} /> },
-        { id: 'history', label: 'Change history', icon: <History size={16} /> },
-        { id: 'settings', label: 'Settings & plan', icon: <Settings size={16} /> },
-      ],
-    },
-  ];
+  const badges: Partial<Record<OwnerPage, number>> = {
+    orders: d.ordersToApprove,
+    whatsapp: view.messages.filter((m) => m.status === 'needs_review' || m.status === 'unknown_sender').length,
+    inventory: d.lowStock.length,
+  };
 
-  const go = (p: string) => {
-    goTo(`/${path[0] || 'app'}${p === 'overview' ? '' : `/${p}`}`);
+  const go = (p: string, replace = false) => {
+    goTo(`/${path[0] || 'app'}${p === 'overview' ? '' : `/${p}`}`, replace);
     setMenu(false);
   };
+  /** Wherever a task is done: in a form that opens right here, on a page, or at a place in the yard. */
+  const open = (to: Where) => ('form' in to ? forms.show(to.form) : go('page' in to ? to.page : yardAddress(to.at, to.on)));
 
   const t = view.tenant;
   const banner = t.trialExpired
@@ -136,8 +102,8 @@ export const OwnerConsole: React.FC = () => {
     <nav className="flex flex-col h-full">
       <div className="px-4 pt-5 pb-4 border-b border-[var(--line)]">
         <div className="flex items-center gap-2">
-          <Link href="/" title="ChannelPro home" aria-label="ChannelPro home" className="w-7 h-7 border-[1.5px] border-[var(--accent)] flex items-center justify-center mono text-[11px] font-bold text-[var(--accent)]">
-            C
+          <Link href="/" title="ChannelPro home" aria-label="ChannelPro home" className="[--logo-back:var(--panel)]">
+            <LogoMark size={36} />
           </Link>
           <div className="min-w-0">
             <div className="font-semibold text-[13.5px] truncate">{t.companyName}</div>
@@ -146,15 +112,15 @@ export const OwnerConsole: React.FC = () => {
         </div>
       </div>
       <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
-        {nav.map((g) => (
+        {GROUPS.map((g) => (
           <div key={g.group || 'top'}>
             {g.group && <div className="px-2.5 pb-1.5 text-[10.5px] uppercase tracking-wider ws-faint font-semibold">{g.group}</div>}
             <div className="space-y-0.5">
-              {g.items.map((i) => (
+              {g.pages.map((i) => (
                 <button key={i.id} onClick={() => go(i.id)} className={`ws-nav-item ${!preview && page === i.id ? 'is-active' : ''}`} aria-current={!preview && page === i.id ? 'page' : undefined}>
                   {i.icon}
                   <span className="flex-1 text-left">{i.label}</span>
-                  {i.badge ? <span className={`text-[11px] px-1.5 rounded-full ${!preview && page === i.id ? 'bg-[var(--paper)] text-[var(--ink)]' : 'bg-[var(--amber-soft)] text-[var(--amber)]'}`}>{i.badge}</span> : null}
+                  {badges[i.id] ? <span className={`text-[11px] px-1.5 rounded-full ${!preview && page === i.id ? 'bg-[var(--paper)] text-[var(--ink)]' : 'bg-[var(--amber-soft)] text-[var(--amber)]'}`}>{badges[i.id]}</span> : null}
                 </button>
               ))}
             </div>
@@ -188,7 +154,7 @@ export const OwnerConsole: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[248px_1fr]">
+    <div className={`${inYard ? 'yard-shell' : 'min-h-[calc(100vh-var(--bar,0px))]'} md:grid md:grid-cols-[248px_1fr]`}>
       <aside className="hidden md:block sticky top-[var(--bar,0px)] h-[calc(100vh-var(--bar,0px))] bg-[var(--panel)] border-r border-[var(--line)]">{sidebar}</aside>
       {menu && (
         <div className="fixed inset-0 z-[70] md:hidden" onClick={() => setMenu(false)}>
@@ -201,46 +167,49 @@ export const OwnerConsole: React.FC = () => {
           </aside>
         </div>
       )}
-      <div className="min-w-0 flex flex-col">
-        <header className="sticky top-[var(--bar,0px)] z-30 h-14 px-3 sm:px-6 flex items-center justify-between gap-3 bg-[var(--panel)]/90 backdrop-blur border-b border-[var(--line)]">
-          <div className="flex items-center gap-2 min-w-0">
-            <button onClick={() => setMenu(true)} className="md:hidden ws-btn ws-btn-ghost ws-btn-sm" aria-label="Open menu">
-              <Menu size={18} />
-            </button>
-            <span className="font-medium text-[14px] truncate">{preview ? PREVIEW[preview] : TITLES[page]}</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button onClick={() => go('orders')} className="ws-btn ws-btn-sm hidden sm:inline-flex">
-              <ShoppingCart size={14} /> New order
-            </button>
-            <ThemeToggle compact />
-            <NotificationBell onOpenLink={(l) => LINK_TO_PAGE[l] && go(LINK_TO_PAGE[l])} />
-          </div>
-        </header>
+      <div className={`min-w-0 flex flex-col ${inYard ? 'yard-column' : ''}`}>
+        <TopBar
+          title={preview ? PREVIEW[preview] : PAGES.find((p) => p.id === page)!.label}
+          group={preview ? 'Coming next' : GROUPS.find((g) => g.pages.some((p) => p.id === page))!.group}
+          onMenu={() => setMenu(true)}
+          onSearch={find}
+          open={open}
+          go={go}
+          onLink={(l) => LINK_TO_PAGE[l] && go(LINK_TO_PAGE[l])}
+        />
         {banner && (
           <div className={`px-4 sm:px-6 py-2 text-[12.5px] border-b ${banner.tone === 'bad' ? 'bg-[var(--red-soft)] text-[var(--red)] border-[var(--red-soft)]' : 'bg-[var(--amber-soft)] text-[var(--amber)] border-[var(--amber-soft)]'}`}>
             {banner.text}{' '}
             <button onClick={() => go('settings')} className="underline font-medium">See plans</button>
           </div>
         )}
-        <main className="flex-1 w-full max-w-[1240px] mx-auto px-3 sm:px-6 py-5 sm:py-7 ws-fade-in" key={preview || page}>
-          {preview && (
-            <ErrorBoundary compact>
-              <Suspense fallback={<Loading />}>
-                <PreviewPage tool={preview} />
-              </Suspense>
-            </ErrorBoundary>
-          )}
-          {!preview && <Page page={page} go={go} />}
-        </main>
+        {!banner && <CodeReminder />}
+        {inYard ? (
+          <main ref={main} tabIndex={-1} className="flex flex-1 min-h-0 outline-none ws-page-in">
+            <YardPage go={go} open={open} />
+          </main>
+        ) : (
+          <main ref={main} tabIndex={-1} className={`flex-1 w-full outline-none ${page === 'overview' ? 'max-w-[1560px]' : 'max-w-[1240px]'} mx-auto px-3 sm:px-6 py-5 sm:py-7 ws-page-in`} key={preview || page}>
+            {preview && (
+              <ErrorBoundary compact>
+                <Suspense fallback={<Loading />}>
+                  <PreviewPage tool={preview} />
+                </Suspense>
+              </ErrorBoundary>
+            )}
+            {!preview && <Page page={page} go={go} open={open} />}
+          </main>
+        )}
       </div>
+      {forms.node}
+      {finding && <CommandBar onClose={() => setFinding(false)} open={open} />}
     </div>
   );
 };
 
-const Page: React.FC<{ page: OwnerPage; go: (p: OwnerPage) => void }> = ({ page, go }) => (
+const Page: React.FC<{ page: OwnerPage; go: (p: OwnerPage) => void; open: (to: Where) => void }> = ({ page, go, open }) => (
   <>
-    {page === 'overview' && <OverviewPage go={go} />}
+    {page === 'overview' && <OverviewPage go={go} open={open} />}
     {page === 'orders' && <OrdersPage />}
     {page === 'inventory' && <InventoryPage />}
     {page === 'shops' && <ShopsPage />}

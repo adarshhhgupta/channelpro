@@ -45,6 +45,14 @@ export const crate: Part[] = [
   ], [line([0, 0.14, 0], [0, 0.14, CRATE]), line([0, 0.71, 0], [0, 0.71, CRATE])]),
 ];
 
+/** Money of the shops that is on its way to the bank. */
+export const CASHBOX = { width: 0.95, depth: 0.62, tall: 0.66 };
+export const cashbox: Part[] = [
+  box(0, 'green', [0, 0, 0], [CASHBOX.width, 0.5, CASHBOX.depth], [pane(CASHBOX.depth, 'wall', 0.2, 0.09, 0.75, 0.43)]),
+  box(1, 'green', [-0.04, 0.5, -0.04], [CASHBOX.width + 0.04, CASHBOX.tall, CASHBOX.depth + 0.04]),
+  box(2, 'gold', [0.33, CASHBOX.tall, 0.24], [0.62, CASHBOX.tall + 0.08, 0.38]),
+];
+
 /** An order slip lying flat, with a few written lines. */
 export const SLIP = { width: 0.95, depth: 1.2 };
 export const slip: Part[] = [box(0, 'wall', [0, 0, 0], [SLIP.width, 0.03, SLIP.depth])];

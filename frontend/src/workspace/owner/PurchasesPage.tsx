@@ -66,7 +66,7 @@ export const PurchasesPage: React.FC = () => {
             <Empty title="No manufacturers yet" body="Add the companies you buy from. You can give them a login to accept your orders and update dispatch." action={<button className="ws-btn ws-btn-primary ws-btn-sm" onClick={() => setEdit('new')}>Add manufacturer</button>} />
           ) : (
             <div className="overflow-x-auto">
-              <table className="ws-table">
+              <table className="ws-table ws-cards">
                 <thead>
                   <tr>
                     <th>Manufacturer</th>
@@ -80,12 +80,12 @@ export const PurchasesPage: React.FC = () => {
                 <tbody>
                   {view.manufacturers.map((m) => (
                     <tr key={m.id}>
-                      <td className="font-medium">{m.name}</td>
-                      <td className="text-[12.5px]">{m.contactName || '—'}{m.phone ? ` · ${m.phone}` : ''}</td>
-                      <td className="ws-num">{m.leadDays} days</td>
-                      <td className="ws-num">{view.products.filter((p) => p.manufacturerId === m.id).length}</td>
-                      <td>{hasLogin(m.id) ? <Badge tone="good">Active</Badge> : <span className="text-[12px] ws-faint">None</span>}</td>
-                      <td className="text-right whitespace-nowrap space-x-1">
+                      <td className="c-main font-medium">{m.name}</td>
+                      <td className="c-line text-[12.5px]">{m.contactName || '—'}{m.phone ? ` · ${m.phone}` : ''}</td>
+                      <td data-l="Lead time" className="ws-num">{m.leadDays} days</td>
+                      <td data-l="Products" className="ws-num">{view.products.filter((p) => p.manufacturerId === m.id).length}</td>
+                      <td data-l="Login">{hasLogin(m.id) ? <Badge tone="good">Active</Badge> : <span className="text-[12px] ws-faint">None</span>}</td>
+                      <td className="c-acts text-right whitespace-nowrap space-x-1">
                         <button className="ws-btn ws-btn-sm" onClick={() => setNewPo(m.id)}>Order</button>
                         <button className="ws-btn ws-btn-sm" onClick={() => void login(m)} disabled={!m.phone} title={m.phone ? '' : 'Add a phone number first'}>
                           <KeyRound size={13} /> {hasLogin(m.id) ? 'New PIN' : 'Login'}
@@ -105,7 +105,7 @@ export const PurchasesPage: React.FC = () => {
             <Empty icon={<Truck size={18} />} title="No purchase orders yet" />
           ) : (
             <div className="overflow-x-auto">
-              <table className="ws-table">
+              <table className="ws-table ws-cards">
                 <thead>
                   <tr>
                     <th>PO</th>
@@ -120,19 +120,19 @@ export const PurchasesPage: React.FC = () => {
                 <tbody>
                   {view.purchaseOrders.map((po) => (
                     <tr key={po.id}>
-                      <td>
-                        <div className="mono text-[12.5px] font-medium">{po.number}</div>
+                      <td className="c-sub">
+                        <div className="mono text-[12.5px] font-medium whitespace-nowrap">{po.number}</div>
                         <div className="text-[11.5px] ws-muted">{fmtDate(po.createdAt)}</div>
                       </td>
-                      <td>{name(po.manufacturerId)}</td>
-                      <td className="text-[12.5px]">{po.items.map((i) => `${product(i.productId)?.name} × ${i.qty}`).join(', ')}</td>
-                      <td className="ws-num">{rupees(po.total)}</td>
-                      <td className="text-[12.5px]">{fmtDate(po.expectedDate)}</td>
-                      <td>
+                      <td className="c-main">{name(po.manufacturerId)}</td>
+                      <td className="c-line text-[12.5px]">{po.items.map((i) => `${product(i.productId)?.name} × ${i.qty}`).join(', ')}</td>
+                      <td className="c-side ws-num">{rupees(po.total)}</td>
+                      <td data-l="Expected" className="c-line text-[12.5px]">{fmtDate(po.expectedDate)}</td>
+                      <td className="c-state">
                         <StatusBadge status={po.status} />
                         {po.note && <div className="text-[11px] ws-muted mt-1">{po.note}</div>}
                       </td>
-                      <td className="text-right whitespace-nowrap space-x-1">
+                      <td className="c-acts text-right whitespace-nowrap space-x-1">
                         {(po.status === 'dispatched' || po.status === 'accepted' || po.status === 'sent') && (
                           <button className="ws-btn ws-btn-sm ws-btn-primary" onClick={() => setReceive(po.id)}>
                             <PackageCheck size={13} /> Receive
@@ -163,7 +163,7 @@ export const PurchasesPage: React.FC = () => {
   );
 };
 
-const MfrModal: React.FC<{ mfr: Mfr | null; onClose: () => void }> = ({ mfr, onClose }) => {
+export const MfrModal: React.FC<{ mfr: Mfr | null; onClose: () => void }> = ({ mfr, onClose }) => {
   const { run } = useOwner();
   const [f, setF] = useState({ name: mfr?.name || '', contactName: mfr?.contactName || '', phone: mfr?.phone || '', email: mfr?.email || '', leadDays: String(mfr?.leadDays ?? 7) });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
@@ -237,7 +237,7 @@ const PoModal: React.FC<{ manufacturerId: string; onClose: () => void }> = ({ ma
   );
 };
 
-const ReceiveModal: React.FC<{ id: string; onClose: () => void }> = ({ id, onClose }) => {
+export const ReceiveModal: React.FC<{ id: string; onClose: () => void }> = ({ id, onClose }) => {
   const { view, run } = useOwner();
   const po = view.purchaseOrders.find((p) => p.id === id);
   const [wh, setWh] = useState(po?.warehouseId || view.warehouses[0]?.id || '');

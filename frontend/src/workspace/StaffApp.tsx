@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { Bell, Briefcase, CheckCircle2, Circle, Clock, FileText, LogIn, MapPin, Phone, PlayCircle, Sun } from 'lucide-react';
+import { LogoMark } from '../components/Logo';
 import { ThemeToggle } from '../components/ThemeToggle';
 import type { StaffView } from './api';
 import { NotificationList } from './Notifications';
 import { Line, OrderBuilder } from './OrderBuilder';
-import { Avatar, Badge, Card, CATEGORY_LABEL, Empty, Field, fmtDate, fmtTime, greeting, LogOutButton, Modal, rupees, StatusBadge, toPaise, useWs } from './ui';
+import { Badge, Card, CATEGORY_LABEL, Empty, Field, fmtDate, fmtTime, greeting, LogOutButton, Modal, rupees, StatusBadge, toPaise, useWs } from './ui';
 import { currentPosition } from './LocationField';
 
 const useStaff = () => {
@@ -39,9 +40,9 @@ export const StaffApp: React.FC = () => {
 
   return (
     <div className="min-h-screen pb-24">
-      <header className="sticky top-[var(--bar,0px)] z-30 bg-[var(--panel)]/95 backdrop-blur border-b border-[var(--line)]">
+      <header className="sticky top-[var(--bar,0px)] z-30 bg-[var(--panel)] [--logo-back:var(--panel)] border-b border-[var(--line)]">
         <div className="max-w-xl mx-auto px-4 h-14 flex items-center gap-3">
-          <Avatar name={view.me.name} size={32} />
+          <LogoMark size={34} />
           <div className="flex-1 min-w-0">
             <div className="text-[14px] font-semibold truncate">{view.me.name}</div>
             <div className="text-[11.5px] ws-muted truncate">
@@ -52,7 +53,7 @@ export const StaffApp: React.FC = () => {
           <LogOutButton />
         </div>
       </header>
-      <main className="max-w-xl mx-auto px-4 py-4 space-y-4 ws-fade-in" key={tab}>
+      <main className="max-w-xl mx-auto px-4 py-4 space-y-4 ws-page-in" key={tab}>
         {tab === 'today' && <TodayTab goWork={() => setTab('work')} />}
         {tab === 'work' && <WorkTab />}
         {tab === 'report' && <ReportTab />}

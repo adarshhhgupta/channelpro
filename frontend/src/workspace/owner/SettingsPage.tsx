@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
-import { Badge, Card, CATEGORY_LABEL, Field, fmtDate, PageHeader, PinReveal, rupees, useConfirm } from '../ui';
+import { Badge, Card, CATEGORY_LABEL, Field, fmtDate, loginLink, PageHeader, PinReveal, rupees, useConfirm } from '../ui';
 import { useOwner } from './OwnerConsole';
 import { Integrations } from './Integrations';
+import { MyLogin } from './MyLogin';
 
 export const SettingsPage: React.FC = () => {
   const { view, run, toast } = useOwner();
@@ -13,12 +14,12 @@ export const SettingsPage: React.FC = () => {
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const logins = view.accounts.filter((a) => a.role !== 'owner');
 
-  const copyCode = async () => {
+  const copy = async (text: string, what: string) => {
     try {
-      await navigator.clipboard.writeText(t.code);
-      toast('Workspace code copied');
+      await navigator.clipboard.writeText(text);
+      toast(`${what} copied`);
     } catch {
-      toast(t.code);
+      toast(text);
     }
   };
 
@@ -55,17 +56,22 @@ export const SettingsPage: React.FC = () => {
           <div className="text-[12px] ws-muted">Workspace code</div>
           <div className="flex items-center gap-2 mt-1">
             <span className="mono text-[20px] font-semibold tracking-wide">{t.code}</span>
-            <button className="ws-btn ws-btn-sm ws-btn-ghost" onClick={() => void copyCode()} aria-label="Copy code">
+            <button className="ws-btn ws-btn-sm ws-btn-ghost" onClick={() => void copy(t.code, 'Workspace code')} aria-label="Copy code">
               <Copy size={14} />
             </button>
           </div>
           <ol className="mt-4 space-y-2 text-[13px] list-decimal pl-4 ws-muted">
-            <li>Open ChannelPro and tap <b className="text-[var(--ink)]">Log in</b>.</li>
-            <li>Choose <b className="text-[var(--ink)]">Staff, shop or supplier</b>.</li>
-            <li>Enter this code, their mobile number and the PIN you gave them.</li>
+            <li>They open your <b className="text-[var(--ink)]">login link</b>. The code is filled in.</li>
+            <li>They enter their mobile number and the PIN you gave them.</li>
+            <li>Next time their phone knows them, and only asks for the PIN.</li>
           </ol>
+          <button className="ws-btn ws-btn-sm mt-4" onClick={() => void copy(loginLink(t.code), 'Login link')}>
+            <Copy size={14} /> Copy login link
+          </button>
         </Card>
       </div>
+
+      <MyLogin />
 
       <Card
         title="Plan"
@@ -115,7 +121,7 @@ export const SettingsPage: React.FC = () => {
 
       <Card title={`All logins · ${logins.filter((l) => l.active).length} active`}>
         <div className="overflow-x-auto">
-          <table className="ws-table">
+          <table className="ws-table ws-cards">
             <thead>
               <tr>
                 <th>Name</th>
@@ -133,11 +139,11 @@ export const SettingsPage: React.FC = () => {
               )}
               {logins.map((a) => (
                 <tr key={a.id} className={a.active ? '' : 'opacity-50'}>
-                  <td className="font-medium">{a.name}</td>
+                  <td className="c-main font-medium">{a.name}</td>
                   <td className="text-[12.5px]">{a.role === 'staff' ? CATEGORY_LABEL[a.staffCategory || ''] : a.role === 'retailer' ? 'Retail shop' : 'Manufacturer'}</td>
                   <td className="mono text-[12.5px]">{a.phone}</td>
-                  <td>{a.active ? <Badge tone="good">Active</Badge> : <Badge>Off</Badge>}</td>
-                  <td className="text-right whitespace-nowrap space-x-1">
+                  <td className="c-side">{a.active ? <Badge tone="good">Active</Badge> : <Badge>Off</Badge>}</td>
+                  <td className="c-acts text-right whitespace-nowrap space-x-1">
                     {a.active && (
                       <>
                         <button

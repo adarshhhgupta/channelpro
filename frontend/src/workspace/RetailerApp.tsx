@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Bell, Package, Phone, Receipt, ShoppingBag } from 'lucide-react';
+import { LogoMark } from '../components/Logo';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { RetailerView, smartApi } from './api';
 import { NotificationList } from './Notifications';
@@ -36,8 +37,9 @@ export const RetailerApp: React.FC = () => {
   ];
   return (
     <div className="min-h-screen pb-24 md:pb-10">
-      <header className="sticky top-[var(--bar,0px)] z-30 bg-[var(--panel)]/95 backdrop-blur border-b border-[var(--line)]">
+      <header className="sticky top-[var(--bar,0px)] z-30 bg-[var(--panel)] [--logo-back:var(--panel)] border-b border-[var(--line)]">
         <div className="max-w-4xl mx-auto px-4 h-14 flex items-center gap-3">
+          <LogoMark size={34} />
           <div className="flex-1 min-w-0">
             <div className="text-[14px] font-semibold truncate">{view.shop.shopName}</div>
             <div className="text-[11.5px] ws-muted truncate">Supplied by {view.tenant.companyName}</div>
@@ -52,7 +54,7 @@ export const RetailerApp: React.FC = () => {
           ))}
         </div>
       </header>
-      <main className="max-w-4xl mx-auto px-4 py-5 space-y-4 ws-fade-in" key={tab}>
+      <main className="max-w-4xl mx-auto px-4 py-5 space-y-4 ws-page-in" key={tab}>
         {tab === 'shop' && <OrderTab done={() => setTab('orders')} />}
         {tab === 'orders' && <OrdersTab />}
         {tab === 'bills' && <BillsTab />}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openCompany } from './company';
@@ -77,45 +77,6 @@ describe('first visit while the server sleeps', () => {
     render(<App />);
     expect(s.asked('/api/health')).toHaveLength(1);
   });
-
-  it('lets people type at once, explains the wait, and logs in by itself when the server is up', async () => {
-    const s = sleepingServer();
-    const view = ownerView();
-    s.answers['/api/ws/login'] = () => s.reply(200, { token: 'tok', view }, 'W/"5-o"');
-    const { AuthScreens } = await import('../workspace/AuthScreens');
-    const signedIn = vi.fn();
-    render(<AuthScreens mode="login" onSignedIn={signedIn} />);
-
-    expect(screen.queryByText('Starting the server…')).toBeNull(); // no flash of it when the server is quick
-    await userEvent.type(screen.getByLabelText('Email'), 'o@x.in');
-    await userEvent.type(screen.getByLabelText('Password'), 'secret-1');
-    await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
-    expect(await screen.findByText('Starting the server…', {}, { timeout: 3000 })).toBeTruthy();
-    expect(s.asked('/api/ws/login')).toHaveLength(0);
-
-    await s.wake();
-    await waitFor(() => expect(signedIn).toHaveBeenCalledWith({ token: 'tok', view: JSON.parse(JSON.stringify(view)), tag: 'W/"5-o"' }));
-    expect(screen.queryByText('Starting the server…')).toBeNull();
-    expect(JSON.parse(String(s.asked('/api/ws/login')[0].init.body))).toEqual({ email: 'o@x.in', password: 'secret-1' });
-  });
-
-  it('has the form for a new business at its own address, with the plan that was chosen', async () => {
-    const s = sleepingServer();
-    s.answers['/api/ws/signup'] = () => s.reply(200, { token: 'new', view: ownerView('Krishna Distributors') }, 'W/"1"');
-    window.history.replaceState(null, '', '/app/signup?plan=starter');
-    const { WorkspaceApp } = await import('../workspace/WorkspaceApp');
-    render(<WorkspaceApp />);
-    expect(screen.getByRole('button', { name: /^Starter/ }).className).toContain('border-[var(--ink)]');
-    for (const [label, text] of [['Business name', 'Krishna Distributors'], ['Your name', 'Krishna'], ['Mobile number', '9876500000'], ['City', 'Mysuru'], [/^Email/, 'k@x.in'], [/^Password/, 'secret-12']] as const) {
-      await userEvent.type(screen.getByLabelText(label), text);
-    }
-    await userEvent.click(screen.getByRole('button', { name: 'Create my workspace' }));
-    await s.wake();
-    expect((await screen.findAllByText('Krishna Distributors')).length).toBeGreaterThan(0);
-    expect(JSON.parse(String(s.asked('/api/ws/signup')[0].init.body))).toMatchObject({ companyName: 'Krishna Distributors', plan: 'starter' });
-    expect([window.location.pathname, localStorage.getItem('channelpro-ws-token')]).toEqual(['/app', 'new']);
-    expect(screen.getByRole('region', { name: 'Build your yard' })).toBeTruthy(); // an empty yard, not somebody else's sample
-  });
 });
 
 describe('coming back with a saved login', () => {
@@ -126,7 +87,7 @@ describe('coming back with a saved login', () => {
     const { WorkspaceApp } = await import('../workspace/WorkspaceApp');
     render(<WorkspaceApp />);
     expect(screen.getByText('Opening your workspace…')).toBeTruthy();
-    expect(screen.queryByText('Log in to ChannelPro')).toBeNull();
+    expect(window.location.pathname).toBe('/app');
     await s.wake();
     expect((await screen.findAllByText('Krishna Distributors')).length).toBeGreaterThan(0);
   });

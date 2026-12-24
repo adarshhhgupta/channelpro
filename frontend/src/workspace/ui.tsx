@@ -11,6 +11,8 @@ export interface WorkspaceCtx {
   /** Like run, but hands errors back instead of showing them (for "approve anyway?" style flows). `quiet` leaves out the stamped slip. */
   attempt: <T = unknown>(name: WsCommand, body: unknown, quiet?: boolean) => Promise<{ ok: true; result: T } | { ok: false; error: string }>;
   toast: (msg: string, error?: boolean) => void;
+  /** Will this be on the screen at once, before the server has answered? Then nobody has to wait for the answer. */
+  foreseen: (name: WsCommand, body: unknown) => boolean;
   refresh: () => Promise<void>;
   logout: () => void;
   /** Only in the live demo: its working day. */
@@ -150,8 +152,19 @@ export const Modal: React.FC<{ title: string; onClose: () => void; children: Rea
     if (!box.current?.contains(before)) box.current?.focus({ preventScroll: true });
     return () => before?.focus?.({ preventScroll: true });
   }, []);
+  // The second half of a double press on the button that opened this is not meant for it. It would close it, or save it.
+  const opened = useRef(Date.now());
+  const isEcho = (e: React.MouseEvent) => e.detail > 1 && Date.now() - opened.current < 600;
   return createPortal(
-    <div className="ws-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className="ws-overlay"
+      onMouseDown={(e) => e.target === e.currentTarget && !isEcho(e) && onClose()}
+      onClickCapture={(e) => {
+        if (!isEcho(e)) return;
+        e.stopPropagation();
+        e.preventDefault();
+      }}
+    >
       <div ref={box} tabIndex={-1} className={`ws-modal outline-none ${wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--line)] sticky top-0 bg-[var(--panel)] z-10">
           <h2 className="ws-card-title text-[15.5px]">{title}</h2>
@@ -199,10 +212,14 @@ export const LogOutButton: React.FC = () => {
   );
 };
 
+/** Opens the login page with the workspace code, and the number if it is for one person, filled in. */
+export const loginLink = (code: string, phone?: string | null) => `${window.location.origin}/login?${new URLSearchParams({ code, ...(phone && { phone }) })}`;
+
 /** A PIN shown once, with a ready-to-send message. */
 export const PinReveal: React.FC<{ name: string; phone: string | null; pin: string; code: string; onClose: () => void }> = ({ name, phone, pin, code, onClose }) => {
   const { toast, view } = useWs();
-  const msg = `Hello ${name}, your ChannelPro login:\nWorkspace code: ${code}\nPhone: ${phone}\nPIN: ${pin}\nOpen ${window.location.origin}/app and choose "Staff, shop or supplier".`;
+  // The link fills in the code and the number, so only the PIN is left to type
+  const msg = `Hello ${name}, your ChannelPro login:\n${loginLink(code, phone)}\nPIN: ${pin}\n\nIf it asks: workspace code ${code}, mobile ${phone}.`;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(msg);

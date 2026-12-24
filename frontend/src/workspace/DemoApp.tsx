@@ -1,5 +1,6 @@
 import React, { useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ArrowRight, Pause, Play, RotateCcw } from 'lucide-react';
+import { LogoMark } from '../components/Logo';
 import { go, Link, useAddress } from '../lib/address';
 import { asking, session } from './api';
 import { type Day, useDay } from './day';
@@ -65,6 +66,9 @@ export const DemoApp: React.FC = () => {
   return (
     <div className="has-bar">
       <header className="demo-bar" aria-label="Live demo">
+        <Link href="/" className="demo-bar-home" aria-label="ChannelPro, main page">
+          <LogoMark size={28} />
+        </Link>
         <span className="demo-bar-what">
           <b>Live demo</b> Sample data. Only you see your changes.
         </span>
@@ -86,7 +90,7 @@ export const DemoApp: React.FC = () => {
         <button type="button" className="demo-bar-key" onClick={startOver} title="Start over" aria-label="Start over">
           <RotateCcw size={14} aria-hidden="true" />
         </button>
-        <Link href="/app/signup" className="demo-bar-own">
+        <Link href="/free-trial" className="demo-bar-own">
           Start your own <ArrowRight size={14} aria-hidden="true" />
         </Link>
       </header>
