@@ -1,4 +1,5 @@
-import type { PlanInfo, StaffCategory, WsCommand, WsView } from './engine';
+import type { WsCommand, WsView } from './engine';
+import type { DemoVisit } from './sample';
 
 import { API_BASE } from '../lib/config';
 import { serverAnswered } from '../lib/wake';
@@ -8,12 +9,6 @@ export type OwnerView = Extract<WsView, { role: 'owner' }>;
 export type StaffView = Extract<WsView, { role: 'staff' }>;
 export type RetailerView = Extract<WsView, { role: 'retailer' }>;
 export type ManufacturerView = Extract<WsView, { role: 'manufacturer' }>;
-
-export interface PublicInfo {
-  plans: PlanInfo[];
-  staffCategories: { id: StaffCategory; label: string; does: string }[];
-  demo: { code: string; ownerEmail: string; ownerPassword: string; pin: string; logins: { role: string; label: string; phone: string }[] } | null;
-}
 
 export interface ProductForecast {
   productId: string; history: number[]; forecast: number[]; low: number[]; high: number[]; model: string;
@@ -56,38 +51,40 @@ export class ApiError extends Error {
 
 let memoryToken: string | null = null;
 
-/** A demo login belongs to one tab, so looking around never signs anybody out of their own workspace. */
+/** The login of a person's own account. The live demo has none and leaves this one alone. */
 export const session = {
   get(): string | null {
     try {
-      return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || memoryToken;
+      return localStorage.getItem(TOKEN_KEY) || memoryToken;
     } catch {
       return memoryToken;
     }
   },
-  set(token: string, thisTabOnly = false) {
+  set(token: string) {
     memoryToken = token;
     try {
-      sessionStorage.removeItem(TOKEN_KEY);
-      (thisTabOnly ? sessionStorage : localStorage).setItem(TOKEN_KEY, token);
+      localStorage.setItem(TOKEN_KEY, token);
     } catch {
       /* storage blocked: keep it in memory for this tab */
     }
   },
-  /** Signs out of what this tab shows: the demo if it is open, otherwise the person's own workspace. */
   clear() {
     memoryToken = null;
     try {
-      (sessionStorage.getItem(TOKEN_KEY) ? sessionStorage : localStorage).removeItem(TOKEN_KEY);
+      localStorage.removeItem(TOKEN_KEY);
     } catch {
       /* nothing was stored */
     }
   },
 };
 
-async function send(path: string, init: RequestInit = {}, timeoutMs = 70000): Promise<{ status: number; body: any; tag: string | null }> {
+/** How a request says who is asking. While the live demo is open, it answers here for the visitor's sample company. */
+type Login = () => string | null | Promise<string>;
+export const asking: { login: Login } = { login: session.get };
+
+async function send(path: string, init: RequestInit = {}, timeoutMs = 70000, login: Login = asking.login): Promise<{ status: number; body: any; tag: string | null }> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  const token = session.get();
+  const token = await login();
   if (token) headers.Authorization = `Bearer ${token}`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -162,7 +159,8 @@ export function reportError(message: string, stack = ''): void {
 }
 
 export const wsApi = {
-  info: () => call<PublicInfo>('/api/ws/info'),
+  /** Tells the server what happened in a visit to the live demo. Returns a login for the sample company's owner. */
+  openVisit: async (visit: DemoVisit): Promise<string> => (await send('/api/ws/demo', { method: 'POST', body: JSON.stringify(visit) }, 70000, () => null)).body.token,
   signup: (body: Record<string, string>) => withTag<SignedIn>('/api/ws/signup', body),
   login: (email: string, password: string) => withTag<SignedIn>('/api/ws/login', { email, password }),
   pinLogin: (code: string, phone: string, pin: string) => withTag<SignedIn>('/api/ws/pin-login', { code, phone, pin }),

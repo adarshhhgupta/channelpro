@@ -1,13 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
-import { useDistributor } from '../../context/DistributorContext';
 import type { mastersReport, VoucherView } from '../../lib/accounts.engine';
-import { booksClient, useBooks } from '../../lib/books';
+import { useBooks } from '../../lib/books';
+import { demoBooks } from '../../lib/demoBooks';
 
 export type Masters = ReturnType<typeof mastersReport>;
 
-/** ₹ from paise, whole rupees unless there are paise. */
 /** ₹ from paise. Whole rupees by default; pass decimals for exact figures (GST, ledgers). */
 export const inr = (paise: number, opts: { decimals?: boolean } = {}) => {
   const decimals = Boolean(opts.decimals);
@@ -43,16 +42,6 @@ export const PageHeader: React.FC<{ title: string; subtitle: string; actions?: R
     {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
   </div>
 );
-
-export const DemoBanner: React.FC = () => {
-  const { dataMode } = useDistributor();
-  if (dataMode === 'live') return null;
-  return (
-    <div className="border border-[#FDE68A] bg-[#FFFBEB] text-[#78350F] rounded-sm px-3 py-2 mono text-[11px]">
-      Demo books: sample data kept in this browser tab, using the same accounting rules as the server. Connect the backend for live books.
-    </div>
-  );
-};
 
 export const Panel: React.FC<{ title: React.ReactNode; right?: React.ReactNode; className?: string; children: React.ReactNode }> = ({
   title,
@@ -134,7 +123,6 @@ export const VoucherDrawer: React.FC<{ voucherId: string | null; onClose: () => 
   onClose,
   onChanged,
 }) => {
-  const { dataMode } = useDistributor();
   const { run } = useBooks();
   const [v, setV] = useState<VoucherView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -147,11 +135,12 @@ export const VoucherDrawer: React.FC<{ voucherId: string | null; onClose: () => 
     setError(null);
     setConfirming(false);
     setReason('');
-    booksClient(dataMode)
-      .report<VoucherView>('voucher', { id: voucherId })
-      .then(setV)
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
-  }, [voucherId, dataMode]);
+    try {
+      setV(demoBooks.report<VoucherView>('voucher', { id: voucherId }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [voucherId]);
 
   useEffect(() => {
     if (!voucherId) return;

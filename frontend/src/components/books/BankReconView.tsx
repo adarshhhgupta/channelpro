@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { CheckCircle2, FileUp, Wand2 } from 'lucide-react';
 import type { BankMatch } from '../../lib/accounts.engine';
 import { useBooks, useBooksReport } from '../../lib/books';
-import { btnCls, btnPrimaryCls, DemoBanner, fmtDate, inputCls, inr, Masters, PageHeader, Panel, todayIst } from './BooksUi';
+import { btnCls, btnPrimaryCls, fmtDate, inputCls, inr, Masters, PageHeader, Panel, todayIst } from './BooksUi';
 
 const STATUS_STYLE: Record<BankMatch['status'], string> = {
   matched: 'good',
@@ -97,7 +97,6 @@ export const BankReconView: React.FC = () => {
         title="Bank Reconciliation"
         subtitle="Paste or upload your bank statement (CSV). Money in is matched to parties and open bills; confirm to post receipts."
       />
-      <DemoBanner />
 
       <Panel title="Statement">
         <div className="p-4 space-y-3">

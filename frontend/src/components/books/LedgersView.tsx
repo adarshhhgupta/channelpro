@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import type { ledgerStatement, trialBalance } from '../../lib/accounts.engine';
 import { useBooksReport } from '../../lib/books';
-import { btnCls, DemoBanner, ErrorNote, fmtDate, inputCls, inr as inrWhole, Loading, PageHeader, Panel, VoucherDrawer } from './BooksUi';
+import { btnCls, ErrorNote, fmtDate, inputCls, inr as inrWhole, Loading, PageHeader, Panel, VoucherDrawer } from './BooksUi';
 
 type TB = ReturnType<typeof trialBalance>;
 const inr = (p: number) => inrWhole(p, { decimals: true });
@@ -30,7 +30,6 @@ export const LedgersView: React.FC<{ initialLedger?: string }> = ({ initialLedge
           </label>
         }
       />
-      <DemoBanner />
       <ErrorNote error={tb.error} onRetry={() => void tb.reload()} />
       {!tb.data ? (
         <Loading what="trial balance" />
@@ -103,7 +102,6 @@ const LedgerStatementView: React.FC<{ ledger: string; onBack: () => void }> = ({
           </button>
         }
       />
-      <DemoBanner />
       <div className="panel-card p-3 flex flex-wrap gap-3 items-end">
         <label className="space-y-1">
           <span className="mono text-[10px] uppercase text-slate-500">From</span>

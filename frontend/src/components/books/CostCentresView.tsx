@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { COST_CENTRE_CATEGORIES, costCentreReport, CostCentreCategory } from '../../lib/accounts.engine';
 import { useBooks, useBooksReport } from '../../lib/books';
-import { btnCls, btnPrimaryCls, DemoBanner, ErrorNote, Field, fmtDate, inputCls, inr, Loading, Masters, PageHeader, Panel } from './BooksUi';
+import { btnCls, btnPrimaryCls, ErrorNote, Field, fmtDate, inputCls, inr, Loading, Masters, PageHeader, Panel } from './BooksUi';
 
 type CCReport = ReturnType<typeof costCentreReport>;
 
@@ -50,7 +50,6 @@ export const CostCentresView: React.FC = () => {
           </div>
         }
       />
-      <DemoBanner />
       <ErrorNote error={report.error || masters.error} onRetry={reload} />
 
       <Panel title={`Profitability by ${category.toLowerCase()}`} right="sales are before GST">

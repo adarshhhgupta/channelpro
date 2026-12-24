@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, Package, Phone, Receipt, ShoppingBag, LogOut } from 'lucide-react';
+import { Bell, Package, Phone, Receipt, ShoppingBag } from 'lucide-react';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { RetailerView, smartApi } from './api';
 import { NotificationList } from './Notifications';
 import { Line, OrderBuilder } from './OrderBuilder';
-import { Badge, Card, Empty, Field, fmtDate, fmtDateTime, Kpi, rupees, StatusBadge, useConfirm, useWs } from './ui';
+import { Badge, Card, Empty, Field, fmtDate, fmtDateTime, Kpi, LogOutButton, rupees, StatusBadge, useConfirm, useWs } from './ui';
 
 const useRetailer = () => {
   const ws = useWs();
@@ -15,7 +15,7 @@ type Tab = 'shop' | 'orders' | 'bills' | 'alerts';
 
 /** Portal for a retail shop: order from the distributor, track orders, see bills and payments. */
 export const RetailerApp: React.FC = () => {
-  const { view, logout, toast, refresh } = useRetailer();
+  const { view, toast, refresh } = useRetailer();
   const back = new URLSearchParams(window.location.search).get('paid');
   const [tab, setTab] = useState<Tab>(back ? 'bills' : 'shop');
   useEffect(() => {
@@ -36,7 +36,7 @@ export const RetailerApp: React.FC = () => {
   ];
   return (
     <div className="min-h-screen pb-24 md:pb-10">
-      <header className="sticky top-0 z-30 bg-[var(--panel)]/95 backdrop-blur border-b border-[var(--line)]">
+      <header className="sticky top-[var(--bar,0px)] z-30 bg-[var(--panel)]/95 backdrop-blur border-b border-[var(--line)]">
         <div className="max-w-4xl mx-auto px-4 h-14 flex items-center gap-3">
           <div className="flex-1 min-w-0">
             <div className="text-[14px] font-semibold truncate">{view.shop.shopName}</div>
@@ -44,7 +44,7 @@ export const RetailerApp: React.FC = () => {
           </div>
           <a href={`tel:${view.tenant.phone}`} className="ws-btn ws-btn-sm hidden sm:inline-flex"><Phone size={13} /> Call distributor</a>
           <ThemeToggle compact />
-          <button className="ws-btn ws-btn-ghost ws-btn-sm" onClick={logout} aria-label="Log out"><LogOut size={16} /></button>
+          <LogOutButton />
         </div>
         <div className="max-w-4xl mx-auto px-4 hidden md:flex gap-1">
           {tabs.map((t) => (

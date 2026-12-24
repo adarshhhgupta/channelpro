@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type { billwiseReport, creditControlReport } from '../../lib/accounts.engine';
 import { useBooks, useBooksReport } from '../../lib/books';
-import { btnCls, DemoBanner, ErrorNote, fmtDate, inputBase, inr, Loading, PageHeader, Panel, Stat, VoucherDrawer } from './BooksUi';
+import { btnCls, ErrorNote, fmtDate, inputBase, inr, Loading, PageHeader, Panel, Stat, VoucherDrawer } from './BooksUi';
 
 type Billwise = ReturnType<typeof billwiseReport>;
 type Credit = ReturnType<typeof creditControlReport>;
@@ -46,7 +46,6 @@ export const BillwiseCreditView: React.FC = () => {
           </button>
         }
       />
-      <DemoBanner />
       <ErrorNote error={bw.error || cc.error} onRetry={reload} />
 
       {bw.data && cc.data && (

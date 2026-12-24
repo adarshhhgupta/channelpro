@@ -1,17 +1,15 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
 import { LandingPage } from './components/LandingPage';
-import type { Role } from './DistributorApp';
-import type { DemoRole } from './components/WhoSeesWhat';
+import { go, useAddress } from './lib/address';
 import { wakeServer } from './lib/wake';
 import { session } from './workspace/api';
-import type { PlanId } from './workspace/engine';
 
-// The homepage has to open fast on a phone, so the two apps behind it are separate downloads.
-const loadWorkspace = () => import('./workspace/WorkspaceApp').then((m) => ({ default: m.WorkspaceApp }));
-const loadDistributor = () => import('./DistributorApp').then((m) => ({ default: m.DistributorApp }));
-const WorkspaceApp = lazy(loadWorkspace);
-const DistributorApp = lazy(loadDistributor);
+// The homepage has to open fast on a phone, so the two places behind it are separate downloads.
+const loadAccount = () => import('./workspace/WorkspaceApp').then((m) => ({ default: m.WorkspaceApp }));
+const loadDemo = () => import('./workspace/DemoApp').then((m) => ({ default: m.DemoApp }));
+const WorkspaceApp = lazy(loadAccount);
+const DemoApp = lazy(loadDemo);
 
 const Opening = (
   <div className="ws-app flex items-center justify-center" role="status" aria-label="Opening">
@@ -19,50 +17,25 @@ const Opening = (
   </div>
 );
 
+/** The main page, the live demo, or a distributor's own account: the address says which. */
 export const App: React.FC = () => {
-  const [role, setRole] = useState<Role>('landing');
-  // A subscriber's own workspace (sign-up / log-in), separate from the live demo below.
-  const [workspace, setWorkspace] = useState<{ start: 'signup' | 'login' | 'demo'; plan?: PlanId; as?: DemoRole } | null>(() =>
-    // Coming back from the payment page: go straight to the shop's bills.
-    new URLSearchParams(window.location.search).has('paid') && session.get() ? { start: 'login' } : null
-  );
+  const { path, query } = useAddress();
 
   // While people read, wake the server and fetch what they are likely to open next.
   useEffect(() => {
     void wakeServer();
-    const t = window.setTimeout(() => void loadWorkspace().then(loadDistributor).catch(() => undefined), 1500);
+    const t = window.setTimeout(() => void loadDemo().then(loadAccount).catch(() => undefined), 1500);
     return () => window.clearTimeout(t);
   }, []);
+  // Coming back from the payment page: straight to the shop's bills.
+  const paid = !path.length && query.has('paid') && session.get() !== null;
+  useEffect(() => {
+    if (paid) go(`/app?paid=${encodeURIComponent(query.get('paid')!)}`, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paid]);
 
-  if (workspace) {
-    return (
-      <Suspense fallback={Opening}>
-        <WorkspaceApp
-          start={workspace.start}
-          plan={workspace.plan}
-          demoAs={workspace.as}
-          onExit={() => setWorkspace(null)}
-          onOpenFullApp={() => { setWorkspace(null); setRole('distributor'); }}
-        />
-      </Suspense>
-    );
+  if (path[0] === 'demo' || path[0] === 'app' || paid) {
+    return <Suspense fallback={Opening}>{path[0] === 'demo' ? <DemoApp /> : <WorkspaceApp />}</Suspense>;
   }
-
-  if (role === 'landing') {
-    return (
-      <LandingPage
-        onEnterApp={(r) => setRole((r as Role) || 'distributor')}
-        onStartTrial={(plan) => setWorkspace({ start: 'signup', plan })}
-        onLogin={() => setWorkspace({ start: 'login' })}
-        onTryDemo={(as) => setWorkspace({ start: 'demo', as })}
-        hasSession={Boolean(session.get())}
-      />
-    );
-  }
-
-  return (
-    <Suspense fallback={Opening}>
-      <DistributorApp role={role} setRole={setRole} />
-    </Suspense>
-  );
+  return <LandingPage hasSession={Boolean(session.get())} />;
 };

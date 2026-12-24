@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ApiError, wsApi, type ProductForecast } from '../workspace/api';
-import { type Account, applyWsChanges, emptyWsData, runWsCommand, type Tenant, viewFor, type WsCommand, type WsData } from '../workspace/engine';
+import { viewFor, type WsData } from '../workspace/engine';
 import { parseLocation } from '../workspace/LocationField';
 import { describe as describeEntry } from '../workspace/owner/HistoryPage';
 import { mapsLink } from '../workspace/owner/RoutesPage';
@@ -12,21 +12,15 @@ import { OwnerConsole } from '../workspace/owner/OwnerConsole';
 import { RetailerApp } from '../workspace/RetailerApp';
 import { StaffApp } from '../workspace/StaffApp';
 import { toPaise, WsContext } from '../workspace/ui';
+import { openCompany } from './company';
 
 afterEach(cleanup);
 const NOW = '2026-12-21T06:00:00.000Z';
 
-/** A small real workspace, built by the same rules the server uses. */
+/** One shop with an order that is ready to go. */
 function shopFloor() {
-  const tenant: Tenant = { id: 't', code: 'TEST-1', companyName: 'Test Traders', ownerName: 'Owner', phone: '9876500000', city: 'Mysuru', state: '', gstin: null, plan: 'growth', status: 'active', trialEndsAt: '2030-01-01', isDemo: false, createdAt: NOW };
-  const owner: Account = { id: 'o', tenantId: 't', role: 'owner', name: 'Owner', email: 'o@x.in', phone: null, secretHash: '', staffCategory: null, refId: null, active: true, createdAt: NOW };
-  let data: WsData = emptyWsData(tenant, owner);
-  let n = 0;
-  const act = (name: WsCommand, input: object, who = 'o'): any => {
-    const r = runWsCommand(name, data, { now: NOW, actor: data.accounts.find((a) => a.id === who)!, newId: (p) => `${p}${++n}`, hashSecret: () => 'h', newPin: () => '123456' }, input);
-    data = applyWsChanges(data, r.changes);
-    return r.result;
-  };
+  const c = openCompany(NOW);
+  const { act } = c;
   const wh = act('saveWarehouse', { name: 'Main', capacity: 1000, lat: 13, lng: 77.5 });
   const m = act('saveManufacturer', { name: 'Godrej' });
   const p = act('saveProduct', { sku: 'S', name: 'Cinthol Soap', sellingPrice: 14000, costPrice: 11200, manufacturerId: m.id });
@@ -36,7 +30,7 @@ function shopFloor() {
   const van = act('addStaff', { name: 'Ravi', category: 'delivery', phone: '9876500012' }).account;
   const o = act('createOrder', { retailerId: shop.id, items: [{ productId: p.id, qty: 5 }] });
   act('approveOrder', { id: o.id });
-  return { act, get: () => data, set: (d: WsData) => { data = d; }, p, shop, login, van, order: o };
+  return { act, get: () => c.data, p, shop, login, van, order: o };
 }
 const show = (data: WsData, who: string, ui: React.ReactElement, extra: object = {}) => {
   const ctx = { view: viewFor(data, data.accounts.find((a) => a.id === who)!, NOW), run: vi.fn(async () => ({})), attempt: vi.fn(), toast: vi.fn(), refresh: vi.fn(async () => {}), logout: vi.fn(), ...extra };
@@ -122,7 +116,7 @@ describe('screens', () => {
     const row: ProductForecast = { productId: w.p.id, history: [40, 42, 45], forecast: [46, 46, 46, 46], low: [30, 30, 30, 30], high: [60, 60, 60, 60], model: 'Exponential smoothing', errorPct: 18, naiveErrorPct: 25, confidence: 'good', weeksOfHistory: 20, dailyDemand: 6.6, daysOfCover: 3, safetyStock: 12, reorderPoint: 60, suggestedQty: 80, reason: 'Because.' };
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, { products: [row], overall: { errorPct: 18, naiveErrorPct: 25, backtests: 40 }, weeks: 20 })));
     vi.stubGlobal('scrollTo', vi.fn());
-    const ctx = show(w.get(), 'o', <OwnerConsole onExit={() => {}} />);
+    const ctx = show(w.get(), 'o', <OwnerConsole />);
     await userEvent.click(screen.getAllByRole('button', { name: 'Forecast & reorder' })[0]);
     await waitFor(() => screen.getByLabelText('Order quantity of Cinthol Soap'), { timeout: 5000 });
     await userEvent.click(screen.getByRole('button', { name: /Send purchase orders/ }));

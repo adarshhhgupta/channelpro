@@ -64,6 +64,7 @@ function seedSource(today: string): BooksSource {
 let state: BooksState | null = null;
 let source: BooksSource | null = null;
 let idSeq = 0;
+let owner = '';
 
 function ensure(): { state: BooksState; source: BooksSource } {
   const today = istToday();
@@ -123,8 +124,9 @@ export const demoBooks = {
     return { result: res.result as T, effects: res.effects.map((e) => e.kind) };
   },
 
-  reset(): void {
-    state = null;
-    source = null;
+  /** Another visit to the demo starts with new books. */
+  begin(visit: string): void {
+    if (visit === owner) return;
+    [owner, state, source] = [visit, null, null];
   },
 };

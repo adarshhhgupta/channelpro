@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Bell, Boxes, LogOut, Truck } from 'lucide-react';
+import { Bell, Boxes, Truck } from 'lucide-react';
 import { ThemeToggle } from '../components/ThemeToggle';
 import type { ManufacturerView } from './api';
 import { NotificationList } from './Notifications';
-import { Badge, Card, Empty, Field, fmtDate, Kpi, Modal, rupees, StatusBadge, useWs } from './ui';
+import { Badge, Card, Empty, Field, fmtDate, Kpi, LogOutButton, Modal, rupees, StatusBadge, useWs } from './ui';
 
 const useMfr = () => {
   const ws = useWs();
@@ -14,7 +14,7 @@ type Tab = 'pos' | 'stock' | 'alerts';
 
 /** Portal for a manufacturer: purchase orders from this distributor and how their products are stocked. */
 export const ManufacturerApp: React.FC = () => {
-  const { view, logout } = useMfr();
+  const { view } = useMfr();
   const [tab, setTab] = useState<Tab>('pos');
   const unread = view.notifications.filter((n) => !n.read).length;
   const open = view.purchaseOrders.filter((p) => p.status === 'sent' || p.status === 'accepted');
@@ -26,14 +26,14 @@ export const ManufacturerApp: React.FC = () => {
   ];
   return (
     <div className="min-h-screen pb-24 md:pb-10">
-      <header className="sticky top-0 z-30 bg-[var(--panel)]/95 backdrop-blur border-b border-[var(--line)]">
+      <header className="sticky top-[var(--bar,0px)] z-30 bg-[var(--panel)]/95 backdrop-blur border-b border-[var(--line)]">
         <div className="max-w-5xl mx-auto px-4 h-14 flex items-center gap-3">
           <div className="flex-1 min-w-0">
             <div className="text-[14px] font-semibold truncate">{view.manufacturer.name}</div>
             <div className="text-[11.5px] ws-muted truncate">Supplier portal · {view.tenant.companyName}</div>
           </div>
           <ThemeToggle compact />
-          <button className="ws-btn ws-btn-ghost ws-btn-sm" onClick={logout} aria-label="Log out"><LogOut size={16} /></button>
+          <LogOutButton />
         </div>
         <div className="max-w-5xl mx-auto px-4 hidden md:flex gap-1">
           {tabs.map((t) => (

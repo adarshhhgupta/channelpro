@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Download, FileUp, Upload } from 'lucide-react';
 import { ITEM_IMPORT_HEADER, ImportPreview, PARTY_IMPORT_HEADER } from '../../lib/accounts.engine';
 import { downloadText, useBooks, useBooksReport } from '../../lib/books';
-import { btnCls, btnPrimaryCls, DemoBanner, ErrorNote, Field, inputBase, inputCls, inr, Loading, Masters, PageHeader, Panel } from './BooksUi';
+import { btnCls, btnPrimaryCls, ErrorNote, Field, inputBase, inputCls, inr, Loading, Masters, PageHeader, Panel } from './BooksUi';
 
 export const MastersView: React.FC = () => {
   const masters = useBooksReport<Masters>('masters');
@@ -10,7 +10,6 @@ export const MastersView: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader title="Masters & Import" subtitle="Company GST details, item HSN and units, party GSTINs. Bring data in from Tally or Excel as CSV." />
-      <DemoBanner />
       <ErrorNote error={masters.error} onRetry={() => void masters.reload()} />
       {!m ? (
         <Loading what="masters" />

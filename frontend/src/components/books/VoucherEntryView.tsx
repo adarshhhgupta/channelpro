@@ -5,7 +5,6 @@ import { useBooks, useBooksReport } from '../../lib/books';
 import {
   btnCls,
   btnPrimaryCls,
-  DemoBanner,
   ErrorNote,
   Field,
   fmtDate,
@@ -32,16 +31,14 @@ const TABS: { id: Tab; label: string; key: string }[] = [
   { id: 'stock', label: 'Stock Journal', key: 'Alt+F7' },
 ];
 
-export const VoucherEntryView: React.FC<{ initialTab?: Tab; onlyStock?: boolean }> = ({ initialTab = 'receipt', onlyStock = false }) => {
-  const [tab, setTab] = useState<Tab>(onlyStock ? 'stock' : initialTab);
-  const tabs = onlyStock ? TABS.filter((t) => t.id === 'stock') : TABS;
+export const VoucherEntryView: React.FC<{ initialTab?: Tab }> = ({ initialTab = 'receipt' }) => {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [last, setLast] = useState<Voucher | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const masters = useBooksReport<Masters>('masters');
 
   // Tally's voucher keys. F5 normally reloads the page, so it is taken over only on this screen.
   useEffect(() => {
-    if (onlyStock) return;
     const onKey = (e: KeyboardEvent) => {
       const map: Record<string, Tab | undefined> = {
         F5: !e.ctrlKey && !e.altKey ? 'payment' : undefined,
@@ -58,7 +55,7 @@ export const VoucherEntryView: React.FC<{ initialTab?: Tab; onlyStock?: boolean 
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onlyStock]);
+  }, []);
 
   const done = (v: Voucher | null) => {
     if (v) setLast(v);
@@ -67,12 +64,11 @@ export const VoucherEntryView: React.FC<{ initialTab?: Tab; onlyStock?: boolean 
   return (
     <div className="space-y-6">
       <PageHeader
-        title={onlyStock ? 'Stock Journal' : 'Voucher Entry'}
-        subtitle={onlyStock ? 'Move stock between godowns or write off damaged and expired stock. Ctrl+Enter saves.' : 'Keyboard-first, like Tally: press F6 for a receipt, F5 payment, F7 journal. Ctrl+Enter saves.'}
+        title="Voucher Entry"
+        subtitle="Keyboard-first, like Tally: press F6 for a receipt, F5 payment, F7 journal. Ctrl+Enter saves."
       />
-      <DemoBanner />
       <div className="flex flex-wrap gap-1 border-b border-[var(--line)]">
-        {tabs.map((t) => (
+        {TABS.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
@@ -109,7 +105,6 @@ export const VoucherEntryView: React.FC<{ initialTab?: Tab; onlyStock?: boolean 
                 </div>
               </Panel>
             )}
-            {!onlyStock && (
             <Panel title="How each voucher posts">
               <div className="p-4 text-[11px] text-slate-600 space-y-2 leading-relaxed">
                 <p><b>Receipt:</b> Bank/Cash/UPI Dr, Party Cr, settled against bills.</p>
@@ -120,7 +115,6 @@ export const VoucherEntryView: React.FC<{ initialTab?: Tab; onlyStock?: boolean 
                 <p className="text-slate-400">Sales and purchases are posted automatically from invoices and goods receipts.</p>
               </div>
             </Panel>
-            )}
           </div>
         </div>
       )}
@@ -535,12 +529,8 @@ const NoteForm: React.FC<{ kind: 'credit' | 'debit'; m: Masters; onDone: (v: Vou
   useEffect(() => {
     setAgainst('');
     if (kind !== 'credit' || !partyId) return;
-    client
-      .report<Billwise>('billwise', { retailerId: partyId })
-      .then((r) => setBills(r.parties[0]?.bills || []))
-      .catch(() => setBills([]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [partyId, kind]);
+    setBills(client.report<Billwise>('billwise', { retailerId: partyId }).parties[0]?.bills || []);
+  }, [partyId, kind, client]);
 
   const items = kind === 'debit' ? m.items.filter((i) => !i.manufacturerId || i.manufacturerId === partyId) : m.items;
   const set = (i: number, patch: Partial<NLine>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));

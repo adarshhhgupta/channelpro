@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, Download } from 'lucide-react';
 import { gstr1Csv, gstReport } from '../../lib/accounts.engine';
 import { downloadText, useBooks, useBooksReport } from '../../lib/books';
-import { btnCls, DemoBanner, ErrorNote, fmtDate, inputBase, inr, Loading, PageHeader, Panel, Stat } from './BooksUi';
+import { btnCls, ErrorNote, fmtDate, inputBase, inr, Loading, PageHeader, Panel, Stat } from './BooksUi';
 
 type Gst = ReturnType<typeof gstReport>;
 
@@ -38,7 +38,6 @@ export const GstView: React.FC = () => {
           </>
         }
       />
-      <DemoBanner />
       <ErrorNote error={error} onRetry={() => void reload()} />
       {loading && !data && <Loading what="GST report" />}
       {data && (

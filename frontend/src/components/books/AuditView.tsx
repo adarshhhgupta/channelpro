@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Lock, Unlock } from 'lucide-react';
 import type { AuditEntry, BooksSettings } from '../../lib/accounts.engine';
 import { useBooks, useBooksReport } from '../../lib/books';
-import { btnCls, btnPrimaryCls, DemoBanner, ErrorNote, Field, fmtDate, inputBase, inputCls, Loading, PageHeader, Panel } from './BooksUi';
+import { btnCls, btnPrimaryCls, ErrorNote, Field, fmtDate, inputBase, inputCls, Loading, PageHeader, Panel } from './BooksUi';
 
 const ACTION_BADGE: Record<string, string> = {
   create: 'good',
@@ -36,7 +36,6 @@ export const AuditView: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader title="Audit Trail & Period Lock" subtitle="Every change to the books, who made it and when. The log cannot be edited or deleted." />
-      <DemoBanner />
       <ErrorNote error={error} onRetry={() => void reload()} />
 
       <Panel title="Period lock" right={data?.settings.lockedUntil ? `locked up to ${fmtDate(data.settings.lockedUntil)}` : 'all periods open'}>

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import { dayBook, VOUCHER_LABELS, VoucherType } from '../../lib/accounts.engine';
 import { downloadText, useBooks, useBooksReport } from '../../lib/books';
-import { btnCls, DemoBanner, ErrorNote, fmtDate, inputCls, inr, Loading, PageHeader, Panel, TypeBadge, VoucherDrawer } from './BooksUi';
+import { btnCls, ErrorNote, fmtDate, inputCls, inr, Loading, PageHeader, Panel, TypeBadge, VoucherDrawer } from './BooksUi';
 
 type DayBook = ReturnType<typeof dayBook>;
 
@@ -24,9 +24,9 @@ export const DayBookView: React.FC = () => {
   const [open, setOpen] = useState<string | null>(null);
   const { data, error, loading, reload } = useBooksReport<DayBook>('dayBook', { from, to, type, includeCancelled });
 
-  const exportFile = async (kind: 'tallyXml' | 'dayBookCsv') => {
+  const exportFile = (kind: 'tallyXml' | 'dayBookCsv') => {
     try {
-      const text = await client.text(kind, { from, to, type });
+      const text = client.report<string>(kind, { from, to, type });
       if (kind === 'tallyXml') downloadText('channelpro-tally-vouchers.xml', text, 'application/xml');
       else downloadText('channelpro-day-book.csv', text, 'text/csv');
       showToast(kind === 'tallyXml' ? 'Tally XML downloaded: import it in Tally via Import > Vouchers' : 'Day book CSV downloaded');
@@ -42,10 +42,10 @@ export const DayBookView: React.FC = () => {
         subtitle="All vouchers in date order. Click any row to see its debit and credit lines."
         actions={
           <>
-            <button onClick={() => void exportFile('dayBookCsv')} className={btnCls}>
+            <button onClick={() => exportFile('dayBookCsv')} className={btnCls}>
               <Download size={12} /> CSV
             </button>
-            <button onClick={() => void exportFile('tallyXml')} className={btnCls} title="Vouchers in Tally's XML import format">
+            <button onClick={() => exportFile('tallyXml')} className={btnCls} title="Vouchers in Tally's XML import format">
               <Download size={12} /> Tally XML
             </button>
             <button onClick={() => void reload()} className={btnCls}>
@@ -54,7 +54,6 @@ export const DayBookView: React.FC = () => {
           </>
         }
       />
-      <DemoBanner />
 
       <div className="panel-card p-3 grid grid-cols-2 sm:grid-cols-5 gap-2 items-end">
         <label className="space-y-1">

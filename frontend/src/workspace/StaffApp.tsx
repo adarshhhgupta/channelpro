@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Bell, Briefcase, CheckCircle2, Circle, Clock, FileText, LogIn, LogOut, MapPin, Phone, PlayCircle, Sun } from 'lucide-react';
+import { Bell, Briefcase, CheckCircle2, Circle, Clock, FileText, LogIn, MapPin, Phone, PlayCircle, Sun } from 'lucide-react';
 import { ThemeToggle } from '../components/ThemeToggle';
 import type { StaffView } from './api';
 import { NotificationList } from './Notifications';
 import { Line, OrderBuilder } from './OrderBuilder';
-import { Avatar, Badge, Card, CATEGORY_LABEL, Empty, Field, fmtDate, fmtTime, greeting, Modal, rupees, StatusBadge, toPaise, useWs } from './ui';
+import { Avatar, Badge, Card, CATEGORY_LABEL, Empty, Field, fmtDate, fmtTime, greeting, LogOutButton, Modal, rupees, StatusBadge, toPaise, useWs } from './ui';
 import { currentPosition } from './LocationField';
 
 const useStaff = () => {
@@ -25,7 +25,7 @@ const WORK_LABEL: Record<string, string> = {
 
 /** Phone-first app for staff: attendance, today's work, their category's job, and the day report. */
 export const StaffApp: React.FC = () => {
-  const { view, logout, run } = useStaff();
+  const { view, run } = useStaff();
   const [tab, setTab] = useState<Tab>('today');
   const unread = view.notifications.filter((n) => !n.read).length;
   const cat = view.category || 'labour';
@@ -39,7 +39,7 @@ export const StaffApp: React.FC = () => {
 
   return (
     <div className="min-h-screen pb-24">
-      <header className="sticky top-0 z-30 bg-[var(--panel)]/95 backdrop-blur border-b border-[var(--line)]">
+      <header className="sticky top-[var(--bar,0px)] z-30 bg-[var(--panel)]/95 backdrop-blur border-b border-[var(--line)]">
         <div className="max-w-xl mx-auto px-4 h-14 flex items-center gap-3">
           <Avatar name={view.me.name} size={32} />
           <div className="flex-1 min-w-0">
@@ -49,9 +49,7 @@ export const StaffApp: React.FC = () => {
             </div>
           </div>
           <ThemeToggle compact />
-          <button className="ws-btn ws-btn-ghost ws-btn-sm" onClick={logout} aria-label="Log out">
-            <LogOut size={16} />
-          </button>
+          <LogOutButton />
         </div>
       </header>
       <main className="max-w-xl mx-auto px-4 py-4 space-y-4 ws-fade-in" key={tab}>

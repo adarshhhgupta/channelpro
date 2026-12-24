@@ -1,7 +1,7 @@
 {
   "short_name": "ChannelPro",
-  "name": "ChannelPro — Supply Chain & Distributor Operations",
-  "description": "Distributor-centric supply chain, warehouse inventory, billing & live operational ledger platform",
+  "name": "ChannelPro",
+  "description": "Orders, godown, deliveries, collections and the team of a distribution business",
   "icons": [
     {
       "src": "/pwa-icon.svg",
@@ -10,7 +10,8 @@
       "purpose": "any maskable"
     }
   ],
-  "start_url": "/",
+  "id": "/",
+  "start_url": "/app",
   "background_color": "#FAFAF7",
   "theme_color": "#1C2624",
   "display": "standalone",

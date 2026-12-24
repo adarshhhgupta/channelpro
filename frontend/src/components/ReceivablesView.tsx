@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { BellRing, Copy, MessageCircle, RefreshCw } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { BellRing, Copy, MessageCircle } from 'lucide-react';
 import { useDistributor } from '../context/DistributorContext';
-import { api, ApiReceivableInvoice, ApiReceivables, ApiReminder } from '../lib/api';
 import { demoReceivables } from '../lib/demoInsights';
 import { AGEING_BUCKET_LABELS, AgeingBucket } from '../lib/insights.engine';
 
@@ -16,58 +15,18 @@ const BUCKET_COLORS: Record<AgeingBucket, string> = {
 
 const inr = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 
+type Bill = ReturnType<typeof demoReceivables>['invoices'][number];
+
 export const ReceivablesView: React.FC = () => {
-  const { retailers, invoices, dataMode, showToast } = useDistributor();
-  const [report, setReport] = useState<ApiReceivables | null>(null);
-  const [log, setLog] = useState<ApiReminder[]>([]);
-  const [preview, setPreview] = useState<ApiReceivableInvoice | null>(null);
+  const { retailers, invoices, showToast } = useDistributor();
+  const report = useMemo(() => demoReceivables(retailers, invoices), [retailers, invoices]);
+  const [log, setLog] = useState<{ bill: Bill; at: string }[]>([]);
+  const [preview, setPreview] = useState<Bill | null>(null);
 
-  const load = async () => {
-    if (dataMode !== 'live') {
-      setReport(demoReceivables(retailers, invoices));
-      return;
-    }
-    try {
-      const [r, l] = await Promise.all([api.getReceivables(), api.getReminders()]);
-      setReport(r);
-      setLog(l.reminders);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not load receivables');
-    }
-  };
-
-  useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataMode, invoices, retailers]);
-
-  const send = async (inv: ApiReceivableInvoice) => {
-    try {
-      if (dataMode === 'live') {
-        const res = await api.sendReminder(inv.id);
-        setLog((prev) => [res.reminder, ...prev]);
-      } else {
-        setLog((prev) => [
-          {
-            id: `REM-${prev.length + 1}`,
-            invoiceId: inv.id,
-            retailerId: inv.retailerId,
-            retailerName: inv.retailerName,
-            to: '+91 98450 ·····',
-            channel: 'whatsapp-simulated',
-            tier: inv.reminderTier,
-            message: inv.reminderPreview || '',
-            upiLink: inv.upiLink,
-            sentAt: new Date().toISOString(),
-          },
-          ...prev,
-        ]);
-      }
-      showToast(`Reminder for ${inv.id} logged (simulated WhatsApp)`);
-      setPreview(null);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Reminder failed');
-    }
+  const send = (bill: Bill) => {
+    setLog((all) => [{ bill, at: new Date().toISOString() }, ...all]);
+    showToast(`Reminder for ${bill.id} logged (simulated WhatsApp)`);
+    setPreview(null);
   };
 
   const copy = async (text: string, what: string) => {
@@ -79,30 +38,14 @@ export const ReceivablesView: React.FC = () => {
     }
   };
 
-  if (!report) return <div className="p-10 text-center mono text-xs text-slate-400">Loading receivables…</div>;
-
   const overdue = report.totalOutstanding - report.totals.not_due;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="display font-semibold text-lg">Receivables & Reminders</h2>
-          <p className="mono text-xs text-slate-500">Ageing by days past due · reminders escalate gentle → firm → final</p>
-        </div>
-        <button
-          onClick={() => void load()}
-          className="px-3 py-1.5 border border-[var(--line)] rounded-sm mono text-xs hover:bg-slate-100 inline-flex items-center gap-1.5 self-start"
-        >
-          <RefreshCw size={12} /> Refresh
-        </button>
+      <div>
+        <h2 className="display font-semibold text-lg">Receivables & Reminders</h2>
+        <p className="mono text-xs text-slate-500">Ageing by days past due · reminders escalate gentle → firm → final · nothing is really sent</p>
       </div>
-
-      {report.upiDemo && (
-        <div className="border border-[#FDE68A] bg-[#FFFBEB] text-[#78350F] rounded-sm px-3 py-2 mono text-[11px]">
-          Demo payments: UPI links point to a placeholder payee and WhatsApp sends are simulated. Set UPI_PAYEE_VPA on the backend to collect real payments.
-        </div>
-      )}
 
       <div className="panel-card overflow-hidden">
         <div className="panel-header">
@@ -230,13 +173,13 @@ export const ReceivablesView: React.FC = () => {
             </div>
             <div className="divide-y divide-[var(--line)] max-h-72 overflow-y-auto">
               {log.length === 0 && <div className="p-4 mono text-[11px] text-slate-400">No reminders sent yet.</div>}
-              {log.map((l) => (
-                <div key={l.id} className="p-3 text-xs space-y-0.5">
+              {log.map(({ bill, at }) => (
+                <div key={at} className="p-3 text-xs space-y-0.5">
                   <div className="flex justify-between mono text-[10.5px] text-slate-500">
-                    <span>{l.invoiceId} · {l.tier}</span>
-                    <span>{new Date(l.sentAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span>
+                    <span>{bill.id} · {bill.reminderTier}</span>
+                    <span>{new Date(at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span>
                   </div>
-                  <div className="font-medium">{l.retailerName}</div>
+                  <div className="font-medium">{bill.retailerName}</div>
                 </div>
               ))}
             </div>
@@ -262,7 +205,7 @@ export const ReceivablesView: React.FC = () => {
                 >
                   Copy text
                 </button>
-                <button onClick={() => void send(preview)} className="px-3 py-1.5 bg-emerald-700 text-white rounded-sm mono text-xs">
+                <button onClick={() => send(preview)} className="px-3 py-1.5 bg-emerald-700 text-white rounded-sm mono text-xs">
                   Send (simulated)
                 </button>
               </div>

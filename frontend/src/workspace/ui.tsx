@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { LogOut, X } from 'lucide-react';
 import type { WsCommand, WsView } from './engine';
 
 /* ------------------------------- Context -------------------------------- */
@@ -8,11 +8,13 @@ import type { WsCommand, WsView } from './engine';
 export interface WorkspaceCtx {
   view: WsView;
   run: <T = unknown>(name: WsCommand, body: unknown, success?: string | ((r: T) => string)) => Promise<T | null>;
-  /** Like run, but hands errors back instead of showing them (for "approve anyway?" style flows). */
-  attempt: <T = unknown>(name: WsCommand, body: unknown) => Promise<{ ok: true; result: T } | { ok: false; error: string }>;
+  /** Like run, but hands errors back instead of showing them (for "approve anyway?" style flows). `quiet` leaves out the stamped slip. */
+  attempt: <T = unknown>(name: WsCommand, body: unknown, quiet?: boolean) => Promise<{ ok: true; result: T } | { ok: false; error: string }>;
   toast: (msg: string, error?: boolean) => void;
   refresh: () => Promise<void>;
   logout: () => void;
+  /** Only in the live demo: its working day. */
+  day?: { state: 'before' | 'running' | 'paused' | 'over'; press: () => void };
 }
 
 export const WsContext = createContext<WorkspaceCtx | null>(null);
@@ -141,9 +143,16 @@ export const Modal: React.FC<{ title: string; onClose: () => void; children: Rea
       document.body.style.overflow = prev;
     };
   }, [onClose]);
+  // The keyboard goes into the dialog, and afterwards back to where it was.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    if (!box.current?.contains(before)) box.current?.focus({ preventScroll: true });
+    return () => before?.focus?.({ preventScroll: true });
+  }, []);
   return createPortal(
     <div className="ws-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`ws-modal ${wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'}`} role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={box} tabIndex={-1} className={`ws-modal outline-none ${wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--line)] sticky top-0 bg-[var(--panel)] z-10">
           <h2 className="ws-card-title text-[15.5px]">{title}</h2>
           <button onClick={onClose} className="ws-btn ws-btn-ghost ws-btn-sm" aria-label="Close">
@@ -179,10 +188,21 @@ export const PageHeader: React.FC<{ title: string; subtitle?: string; actions?: 
   </div>
 );
 
+/** Leaves the workspace. Nobody is logged in to the live demo, so there it goes back to the main page. */
+export const LogOutButton: React.FC = () => {
+  const { logout, view } = useWs();
+  const label = view.tenant.isDemo ? 'Leave the demo' : 'Log out';
+  return (
+    <button className="ws-btn ws-btn-ghost ws-btn-sm" onClick={logout} title={label} aria-label={label}>
+      <LogOut size={15} />
+    </button>
+  );
+};
+
 /** A PIN shown once, with a ready-to-send message. */
 export const PinReveal: React.FC<{ name: string; phone: string | null; pin: string; code: string; onClose: () => void }> = ({ name, phone, pin, code, onClose }) => {
-  const { toast } = useWs();
-  const msg = `Hello ${name}, your ChannelPro login:\nWorkspace code: ${code}\nPhone: ${phone}\nPIN: ${pin}\nOpen ${window.location.origin} and choose "Staff, shop or supplier login".`;
+  const { toast, view } = useWs();
+  const msg = `Hello ${name}, your ChannelPro login:\nWorkspace code: ${code}\nPhone: ${phone}\nPIN: ${pin}\nOpen ${window.location.origin}/app and choose "Staff, shop or supplier".`;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(msg);
@@ -193,7 +213,9 @@ export const PinReveal: React.FC<{ name: string; phone: string | null; pin: stri
   };
   return (
     <Modal title={`Login for ${name}`} onClose={onClose} footer={<button className="ws-btn ws-btn-primary" onClick={onClose}>Done</button>}>
-      <p className="text-[13px] ws-muted">Share these details with {name}. The PIN is shown only now; you can reset it later from Team or Settings.</p>
+      <p className="text-[13px] ws-muted">
+        {view.tenant.isDemo ? `In your own account you would send these details to ${name}. Here, choose ${name} under “See it as” at the top.` : `Share these details with ${name}. The PIN is shown only now; you can reset it later from Team or Settings.`}
+      </p>
       <div className="grid grid-cols-3 gap-3 text-center">
         <div className="ws-card p-3">
           <div className="text-[11px] ws-muted">Workspace code</div>

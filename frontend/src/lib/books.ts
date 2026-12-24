@@ -1,81 +1,45 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useDistributor } from '../context/DistributorContext';
-import { booksApi } from './api';
 import type { BooksCommandName, BooksReportName } from './accounts.engine';
 import { demoBooks } from './demoBooks';
 
-export type DataMode = 'live' | 'demo';
+const why = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-/** One client for the books: the backend in live mode, the in-browser engine in demo mode. */
-export function booksClient(mode: DataMode) {
-  return {
-    mode,
-    async report<T>(name: BooksReportName, params: Record<string, unknown> = {}): Promise<T> {
-      if (mode === 'live') {
-        return name === 'bankMatch' ? booksApi.reportPost<T>(name, params) : booksApi.report<T>(name, params);
-      }
-      return demoBooks.report<T>(name, params);
-    },
-    async text(name: 'tallyXml' | 'dayBookCsv', params: Record<string, unknown> = {}): Promise<string> {
-      if (mode === 'live') return booksApi.text(name, params);
-      return demoBooks.report<string>(name, params);
-    },
-    async command<T>(name: BooksCommandName, body: unknown): Promise<{ result: T; effects: string[] }> {
-      if (mode === 'live') return booksApi.command<T>(name, body);
-      return demoBooks.command<T>(name, body);
-    },
-  };
-}
-
-export type BooksClient = ReturnType<typeof booksClient>;
-
-/** Load a report, reload on demand or when the data mode changes. */
+/** A report from the sample books, made again on demand or when its parameters change. */
 export function useBooksReport<T>(name: BooksReportName, params: Record<string, unknown> = {}) {
-  const { dataMode } = useDistributor();
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const key = JSON.stringify(params);
-  const latest = useRef(0);
 
   const reload = useCallback(async () => {
-    const id = ++latest.current;
-    setLoading(true);
     try {
-      const res = await booksClient(dataMode).report<T>(name, JSON.parse(key));
-      if (id === latest.current) {
-        setData(res);
-        setError(null);
-      }
+      setData(demoBooks.report<T>(name, JSON.parse(key)));
+      setError(null);
     } catch (err) {
-      if (id === latest.current) setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      if (id === latest.current) setLoading(false);
+      setError(why(err));
     }
-  }, [dataMode, name, key]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+    setLoading(false);
+  }, [name, key]);
+  useEffect(() => void reload(), [reload]);
 
   return { data, error, loading, reload };
 }
 
 export function useBooks() {
-  const { dataMode, showToast } = useDistributor();
-  const client = booksClient(dataMode);
-  /** Run a command, toast the outcome, return the result (or null on failure). */
+  const { showToast } = useDistributor();
+  /** Runs a command, says how it went, and returns the result (or null on failure). */
   const run = async <T,>(name: BooksCommandName, body: unknown, success?: string | ((r: T) => string)): Promise<T | null> => {
     try {
-      const out = await client.command<T>(name, body);
-      if (success) showToast(typeof success === 'function' ? success(out.result) : success);
-      return out.result;
+      const { result } = demoBooks.command<T>(name, body);
+      if (success) showToast(typeof success === 'function' ? success(result) : success);
+      return result;
     } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err));
+      showToast(why(err));
       return null;
     }
   };
-  return { client, run, dataMode, showToast };
+  return { client: demoBooks, run, showToast };
 }
 
 /** Save text as a file in the browser. */

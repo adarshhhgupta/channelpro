@@ -1,7 +1,7 @@
 import React from 'react';
 import type { overviewReport } from '../../lib/accounts.engine';
 import { useBooksReport } from '../../lib/books';
-import { DemoBanner, ErrorNote, inr, Loading, PageHeader, Stat } from './BooksUi';
+import { ErrorNote, inr, Loading, PageHeader, Stat } from './BooksUi';
 
 type Overview = ReturnType<typeof overviewReport>;
 
@@ -24,7 +24,6 @@ export const BooksHomeView: React.FC<{ onNavigate: (view: string) => void }> = (
   return (
     <div className="space-y-6">
       <PageHeader title="Accounts" subtitle="Tally's accounting discipline, built into your distribution workflow" />
-      <DemoBanner />
       <ErrorNote error={error} onRetry={() => void reload()} />
       {loading && !data && <Loading />}
       {data && (

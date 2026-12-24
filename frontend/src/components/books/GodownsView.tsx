@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ArrowRightLeft, Plus } from 'lucide-react';
 import type { stockByGodown } from '../../lib/accounts.engine';
 import { useBooks, useBooksReport } from '../../lib/books';
-import { btnCls, btnPrimaryCls, DemoBanner, ErrorNote, Field, inputCls, inr, Loading, PageHeader, Panel } from './BooksUi';
+import { btnCls, btnPrimaryCls, ErrorNote, Field, inputCls, inr, Loading, PageHeader, Panel } from './BooksUi';
 
 type Stock = ReturnType<typeof stockByGodown>;
 
@@ -42,7 +42,6 @@ export const GodownsView: React.FC<{ onNavigate?: (view: string) => void; canMan
           </>
         }
       />
-      <DemoBanner />
       <ErrorNote error={error} onRetry={() => void reload()} />
       {loading && !data && <Loading what="stock" />}
       {data && (

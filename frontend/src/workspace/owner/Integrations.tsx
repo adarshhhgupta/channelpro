@@ -64,7 +64,7 @@ export const Integrations: React.FC = () => {
         })}
       </div>
       {error && <p className="px-4 pb-3 text-[12.5px] text-[var(--red)]">{error}</p>}
-      {demo && <p className="px-4 pb-3 text-[12px] ws-muted">Connecting accounts is turned off in the shared demo.</p>}
+      {demo && <p className="px-4 pb-3 text-[12px] ws-muted">Connecting accounts is not possible in the demo.</p>}
       {form && <ConnectForm provider={form} onClose={() => setForm(null)} onDone={(r) => { setForm(null); setDone(r); reload(); void refresh(); }} />}
       {done && <LastStep result={done} onClose={() => setDone(null)} />}
       {confirm.node}

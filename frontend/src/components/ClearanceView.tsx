@@ -1,91 +1,28 @@
-import React, { useEffect, useState } from 'react';
-import { Tag, Timer, RefreshCw } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { Tag, Timer } from 'lucide-react';
 import { useDistributor } from '../context/DistributorContext';
-import { api } from '../lib/api';
-import { demoBatches, demoClearance } from '../lib/demoInsights';
-import { BatchClearance, ClearanceOffer, DEFAULT_DISCOUNT_RULES, EXPIRY_DISCOUNT_RULES, priceLineWithClearance } from '../lib/insights.engine';
+import { demoClearance } from '../lib/demoInsights';
+import { DEFAULT_DISCOUNT_RULES, EXPIRY_DISCOUNT_RULES } from '../lib/insights.engine';
 
-type Offer = ClearanceOffer & { productName: string };
-
-export const ClearanceView: React.FC<{ mode: 'manage' | 'shop' }> = ({ mode }) => {
-  const { products, retailers, dataMode, showToast, placeOrder, refreshFromBackend } = useDistributor();
-  const [offers, setOffers] = useState<Offer[]>([]);
-  const [batches, setBatches] = useState<BatchClearance[]>([]);
-  const [qty, setQty] = useState<Record<string, number>>({});
-
-  const load = async () => {
-    if (dataMode !== 'live') {
-      const d = demoClearance(products);
-      setOffers(d.offers);
-      setBatches(d.batches);
-      return;
-    }
-    try {
-      const d = await api.getClearance();
-      setOffers(d.offers);
-      setBatches(d.batches);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not load clearance stock');
-    }
-  };
-
-  useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataMode, products]);
-
-  const orderOffer = async (o: Offer) => {
-    const q = Math.max(1, Math.min(o.quantity, qty[o.batchId] ?? Math.min(10, o.quantity)));
-    if (dataMode === 'live') {
-      try {
-        const res = await api.placeMultiOrder(retailers[0]?.id || '', [{ sku: o.sku, quantity: q }], true);
-        showToast(`${res.order.id} placed at clearance price — ₹${res.order.totalAmount.toLocaleString('en-IN')}`);
-        await refreshFromBackend();
-        await load();
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Order failed');
-      }
-      return;
-    }
-    const priced = priceLineWithClearance({
-      sku: o.sku,
-      quantity: q,
-      listUnitPrice: o.listUnitPrice,
-      batches: demoBatches(products),
-    });
-    placeOrder(retailers[0]?.id || 'RET-01', o.sku, q, priced.subtotalPaise / 100);
-  };
-
+export const ClearanceView: React.FC = () => {
+  const { products } = useDistributor();
+  const { offers, batches } = useMemo(() => demoClearance(products), [products]);
   const discounted = batches.filter((b) => b.discountPercent > 0);
   const expired = batches.filter((b) => b.daysToExpiry !== null && b.daysToExpiry < 0);
   const tiedUp = offers.reduce((s, o) => s + o.quantity * o.listUnitPrice, 0);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="display font-semibold text-lg">{mode === 'shop' ? 'Clearance Deals' : 'Aging Stock & Clearance'}</h2>
-          <p className="mono text-xs text-slate-500">
-            {mode === 'shop'
-              ? 'Discounts on older and short-dated batches. Prices apply automatically at checkout.'
-              : 'Batch age and expiry drive automatic discounts; the larger of the two rules applies.'}
-          </p>
-        </div>
-        <button
-          onClick={() => void load()}
-          className="px-3 py-1.5 border border-[var(--line)] rounded-sm mono text-xs hover:bg-slate-100 inline-flex items-center gap-1.5 self-start"
-        >
-          <RefreshCw size={12} /> Refresh
-        </button>
+      <div>
+        <h2 className="display font-semibold text-lg">Aging Stock & Clearance</h2>
+        <p className="mono text-xs text-slate-500">Batch age and expiry drive automatic discounts; the larger of the two rules applies.</p>
       </div>
 
-      {mode === 'manage' && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <Kpi label="Batches on clearance" value={String(discounted.length)} />
-          <Kpi label="Stock value on clearance (list)" value={`₹${tiedUp.toLocaleString('en-IN')}`} />
-          <Kpi label="Expired batches to quarantine" value={String(expired.length)} tone={expired.length ? 'bad' : undefined} />
-        </div>
-      )}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <Kpi label="Batches on clearance" value={String(discounted.length)} />
+        <Kpi label="Stock value on clearance (list)" value={`₹${tiedUp.toLocaleString('en-IN')}`} />
+        <Kpi label="Expired batches to quarantine" value={String(expired.length)} tone={expired.length ? 'bad' : undefined} />
+      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {offers.length === 0 && (
@@ -113,31 +50,10 @@ export const ClearanceView: React.FC<{ mode: 'manage' | 'shop' }> = ({ mode }) =
               </div>
               <div className="mono text-[11px] text-slate-500">{o.quantity} units available at this price</div>
             </div>
-            {mode === 'shop' && (
-              <div className="border-t border-[var(--line)] p-3 flex items-center gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  max={o.quantity}
-                  value={qty[o.batchId] ?? Math.min(10, o.quantity)}
-                  onChange={(e) => setQty((prev) => ({ ...prev, [o.batchId]: Number(e.target.value) }))}
-                  className="w-20 border border-[var(--line)] rounded-sm px-2 py-1 mono text-xs"
-                  aria-label={`Quantity of ${o.productName}`}
-                />
-                <button
-                  onClick={() => void orderOffer(o)}
-                  className="flex-1 px-3 py-1.5 bg-[var(--ink)] text-white rounded-sm mono text-xs"
-                >
-                  Order at clearance price
-                </button>
-              </div>
-            )}
           </div>
         ))}
       </div>
 
-      {mode === 'manage' && (
-        <>
           <div className="panel-card overflow-hidden">
             <div className="panel-header">
               <span className="display font-semibold text-sm">All batches (FEFO view)</span>
@@ -189,12 +105,7 @@ export const ClearanceView: React.FC<{ mode: 'manage' | 'shop' }> = ({ mode }) =
                 Expires within {r.maxDaysToExpiry} days → {r.discountPercent}%
               </div>
             ))}
-            <div className="text-slate-500">
-              {dataMode === 'live' ? 'Age rules are read from the discount_rules table.' : 'Demo mode uses the default rules.'}
-            </div>
           </div>
-        </>
-      )}
     </div>
   );
 };
