@@ -1,8 +1,9 @@
 import { NextFunction, Request, Response } from 'express';
 import { Account, isWsCommand, PLANS, STAFF_CATEGORIES } from '../engines/workspace.engine';
 import { handleRouteError, NotFoundError } from '../repositories/errors';
+import { activeWsStore } from '../repositories/workspace.store';
 import { openVisit } from '../services/demo.service';
-import { currentAccount, ownerLogin, pinLogin, runAction, signup, stateFor, verifyWsToken, WsClaims } from '../services/workspace.service';
+import { changeLogin, currentAccount, ownerLogin, pinLogin, renewed, resetPassword, runAction, signup, stateFor, verifyWsToken, WsClaims } from '../services/workspace.service';
 
 declare global {
   namespace Express {
@@ -43,9 +44,11 @@ export function requireWorkspace(req: Request, res: Response, next: NextFunction
 }
 
 /** Sends a view with its tag, which the app returns when it asks again. */
-const reply = (res: Response, { tag, ...body }: { tag: string } & Record<string, unknown>) => res.set('ETag', tag).json(body);
+const reply = (res: Response, { tag, ...body }: { tag: string } & Record<string, unknown>) => res.set({ ETag: tag, 'Cache-Control': 'no-store' }).json(body);
 
-export const wsPublicInfo = (_req: Request, res: Response) => res.json({ plans: PLANS, staffCategories: STAFF_CATEGORIES });
+/** Where accounts made on this server are kept. The login pages say so when that is only this computer. */
+const KEPT_IN = { postgres: 'cloud', file: 'this computer', memory: 'nowhere' };
+export const wsPublicInfo = (_req: Request, res: Response) => res.json({ plans: PLANS, staffCategories: STAFF_CATEGORIES, keptIn: KEPT_IN[activeWsStore.mode] });
 
 /** Brings the server up to date with what a visitor did in the live demo. */
 export const wsDemo = async (req: Request, res: Response) => {
@@ -66,7 +69,23 @@ export const wsSignup = async (req: Request, res: Response) => {
 
 export const wsLogin = async (req: Request, res: Response) => {
   try {
-    return reply(res, { ...(await ownerLogin(req.body?.email, req.body?.password)) });
+    return reply(res, { ...(await ownerLogin(req.body?.email, req.body?.password, req.body?.remember)) });
+  } catch (err) {
+    return handleRouteError(res, err);
+  }
+};
+
+export const wsReset = async (req: Request, res: Response) => {
+  try {
+    return reply(res, { ...(await resetPassword(req.body)) });
+  } catch (err) {
+    return handleRouteError(res, err);
+  }
+};
+
+export const wsChangeLogin = async (req: Request, res: Response) => {
+  try {
+    return reply(res, { ...(await changeLogin(req.wsClaims as WsClaims, req.body)) });
   } catch (err) {
     return handleRouteError(res, err);
   }
@@ -74,7 +93,7 @@ export const wsLogin = async (req: Request, res: Response) => {
 
 export const wsPinLogin = async (req: Request, res: Response) => {
   try {
-    return reply(res, { ...(await pinLogin(req.body?.code, req.body?.phone, req.body?.pin)) });
+    return reply(res, { ...(await pinLogin(req.body?.code, req.body?.phone, req.body?.pin, req.body?.remember)) });
   } catch (err) {
     return handleRouteError(res, err);
   }
@@ -83,7 +102,10 @@ export const wsPinLogin = async (req: Request, res: Response) => {
 export const wsState = async (req: Request, res: Response) => {
   try {
     // Open tabs ask every 25 seconds, and nearly always nothing has changed.
-    const now = await stateFor(req.wsClaims as WsClaims, req.get('if-none-match'));
+    const claims = req.wsClaims as WsClaims;
+    const now = await stateFor(claims, req.get('if-none-match'));
+    const token = await renewed(claims);
+    if (token) res.set('X-Session', token);
     return now ? reply(res, { tag: now.tag, ...now.view }) : res.status(304).end();
   } catch (err) {
     return handleRouteError(res, err);

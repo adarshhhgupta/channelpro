@@ -80,7 +80,7 @@ describe(`Workspace API (${hasPg ? 'PostgreSQL' : 'Memory'})`, () => {
     expect(ok.status).toBe(200);
     const bad = await request(app).post('/api/ws/login').send({ email, password: 'nope12345' });
     expect(bad.status).toBe(401);
-    const dup = await request(app).post('/api/ws/signup').send({ companyName: 'X', ownerName: 'Y', email, password: 'Secret123', phone: phone(5), city: 'Z' });
+    const dup = await request(app).post('/api/ws/signup').send({ companyName: 'X', ownerName: 'Y', email, password: 'Somebody1', phone: phone(5), city: 'Z' });
     expect(dup.status).toBe(409);
     const weak = await request(app).post('/api/ws/signup').send({ companyName: 'X', ownerName: 'Y', email: `w-${tag}@e.com`, password: 'short', phone: phone(6), city: 'Z' });
     expect(weak.status).toBe(400);

@@ -1,7 +1,8 @@
 import { NextFunction, Request, Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
 import type { UserRecord, UserRole } from '../db';
+import { emailOf, phoneOf } from '../engines/logins';
 
 export interface AuthClaims {
   id: string;
@@ -30,7 +31,7 @@ export function getJwtSecret(): string {
   }
   if (!warnedMissingSecret) {
     warnedMissingSecret = true;
-    console.warn('[auth] JWT_SECRET not set; using ephemeral development fallback secret');
+    console.warn('[auth] JWT_SECRET not set; using the development secret');
   }
   return 'dev_only_channelpro_jwt_fallback_not_for_prod';
 }
@@ -100,6 +101,21 @@ export const loginRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many login attempts, please try again shortly.' },
+});
+
+/** Guessing a PIN or a password. Only wrong tries count, and only against the login being guessed. */
+export const guessLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.WRONG_TRIES_MAX || 10),
+  skipSuccessfulRequests: true,
+  standardHeaders: false,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const { email, code, phone } = (req.body || {}) as Record<string, unknown>;
+    // A PIN is short, so it is protected from everywhere together. A password would let strangers lock its owner out.
+    return code ? `pin ${String(code).toUpperCase()} ${phoneOf(phone)}` : `mail ${emailOf(email)} ${ipKeyGenerator(req.ip || '')}`;
+  },
+  message: { error: 'Too many wrong tries. Please wait 15 minutes and try again.' },
 });
 
 /** Each data question costs an LLM call and a DB query: cap them per signed-in account. */

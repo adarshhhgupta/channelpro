@@ -179,11 +179,14 @@ describe('workspace engine', () => {
     expect(owner.purchaseOrders.map((p: any) => [p.status, p.expectedDate])).toEqual(expect.arrayContaining([['dispatched', '2026-12-17']]));
     expect(['approved', 'out_for_delivery'].map((s) => owner.orders.filter((o: any) => o.status === s).length)).toEqual([1, 1]);
   });
-  it('never shows something in the sample that has not happened yet, whatever the hour', () => {
-    for (const now of ['2026-12-23T18:50:00.000Z', '2026-12-24T01:00:00.000Z', '2026-12-24T05:10:00.000Z', '2026-12-24T17:00:00.000Z']) {
+  it('never shows something in the sample that has not happened yet, and everything in the same order, whatever the hour', () => {
+    for (let minute = 1; minute < 1440; minute += 29) {
+      const now = new Date(Date.parse('2026-12-24T00:00:00+05:30') + minute * 60_000).toISOString();
       const d = sampleCompany(now);
       expect((JSON.stringify(d).match(/20\d\d-\d\d-\d\dT[\d:.]+Z/g) || []).filter((t) => t > now)).toEqual([]);
       expect(d.attendance.every((a) => a.date === istDate(now))).toBe(true);
+      const waiting = d.orders.filter((o) => o.status === 'placed').sort((x, y) => x.createdAt.localeCompare(y.createdAt));
+      expect(waiting.map((o) => o.number), now).toEqual(['ORD-0147', 'ORD-0148', 'ORD-0149', 'ORD-0150']);
     }
   });
 });

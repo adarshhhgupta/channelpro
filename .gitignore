@@ -45,3 +45,6 @@ frontend/android/.gradle/
 *.apk
 *.aab
 
+
+# Accounts made on a computer without a database (backend/src/repositories/workspace.store.ts)
+backend/.data/

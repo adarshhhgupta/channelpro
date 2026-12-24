@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import { demoLogin } from './controllers/auth.controller';
-import { askDataRateLimiter, clientErrorLimiter, loginRateLimiter, requireAuth, requireRole } from './middleware/auth';
+import { askDataRateLimiter, clientErrorLimiter, guessLimiter, loginRateLimiter, requireAuth, requireRole } from './middleware/auth';
 import { ask, askAssistant, askPolicy } from './controllers/assistant.controller';
 import * as ops from './controllers/ops.controller';
 import { askData } from './controllers/textsql.controller';
@@ -41,13 +41,13 @@ import {
   sendReminderHandler,
 } from './controllers/insights.controller';
 import { booksCommand, booksReport } from './controllers/books.controller';
-import { requireToken, requireWorkspace, wsAction, wsDemo, wsLogin, wsPinLogin, wsPublicInfo, wsSignup, wsState } from './controllers/workspace.controller';
+import { requireToken, requireWorkspace, wsAction, wsChangeLogin, wsDemo, wsLogin, wsPinLogin, wsPublicInfo, wsReset, wsSignup, wsState } from './controllers/workspace.controller';
 import { forecastFor, planDeliveries, riskFor } from './services/smart.service';
 import { ForbiddenError } from './repositories/errors';
 import { logger } from './lib/logger';
 import { probeStore, runLifecycle, startUp, startup } from './lifecycle';
 import { eventLoopLagMs, installErrorHandler, installSafety, safe } from './middleware/safety';
-import { loadWorkspace } from './repositories/workspace.store';
+import { activeWsStore, FileWsStore, loadWorkspace } from './repositories/workspace.store';
 import { handleRouteError } from './repositories/errors';
 import { activeStore } from './repositories/store';
 
@@ -152,8 +152,10 @@ app.post('/api/books/commands/:name', requireAuth, requireRole('distributor', 'w
 app.get('/api/ws/info', wsPublicInfo);
 app.post('/api/ws/demo', wsDemo);
 app.post('/api/ws/signup', loginRateLimiter, wsSignup);
-app.post('/api/ws/login', loginRateLimiter, wsLogin);
-app.post('/api/ws/pin-login', loginRateLimiter, wsPinLogin);
+app.post('/api/ws/login', loginRateLimiter, guessLimiter, wsLogin);
+app.post('/api/ws/pin-login', loginRateLimiter, guessLimiter, wsPinLogin);
+app.post('/api/ws/reset', loginRateLimiter, guessLimiter, wsReset);
+app.post('/api/ws/my-login', loginRateLimiter, requireToken, wsChangeLogin);
 app.get('/api/ws/state', requireToken, wsState);
 app.post('/api/ws/actions/:name', requireToken, wsAction);
 app.post('/api/ws/assistant/ask', requireWorkspace, askDataRateLimiter, safe(askAssistant));
@@ -231,7 +233,10 @@ app.post('/api/manufacturer/update-status', requireAuth, requireRole('manufactur
 installErrorHandler(app);
 
 if (require.main === module) {
-  const server = app.listen(PORT, () => logger.info({ port: PORT, store: activeStore.mode }, 'ChannelPro backend listening'));
+  const server = app.listen(PORT, () => {
+    logger.info({ port: PORT, store: activeWsStore.mode }, 'ChannelPro backend listening');
+    if (activeWsStore instanceof FileWsStore) logger.info({ distributors: activeWsStore.found, folder: activeWsStore.folder }, 'No database is set, so accounts are kept on this computer');
+  });
   // Longer than Render's proxy keeps connections, so we never close one it is about to reuse.
   server.keepAliveTimeout = 120_000;
   server.headersTimeout = 125_000;

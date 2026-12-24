@@ -1,3 +1,5 @@
+import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   Account,
   applyWsChanges,
@@ -10,9 +12,10 @@ import {
   WsRole,
 } from '../engines/workspace.engine';
 import { isVisit } from '../engines/workspace.sample';
+import { logger } from '../lib/logger';
 import { hasDatabaseUrl, query } from '../lib/pg';
 import { backoffMs, LruCache, sleep, TakeTurns } from '../lib/resilience';
-import { AuditInput, chain } from '../ops/audit';
+import { AuditEntry, AuditInput, chain } from '../ops/audit';
 import { activeOps, IdemHit, memoryOps, OpsStore, OutboxInput } from '../ops/ops.store';
 import { AppError, ConflictError, NotFoundError } from './errors';
 
@@ -54,7 +57,7 @@ export interface Snapshot {
 
 /** Storage for workspaces. Every method is scoped to one tenant except the login lookups. */
 export interface WsStore {
-  readonly mode: 'memory' | 'postgres';
+  readonly mode: 'memory' | 'file' | 'postgres';
   createWorkspace(data: WsData): Promise<void>;
   findOwnerByEmail(email: string): Promise<Account | null>;
   findTenantByCode(code: string): Promise<Tenant | null>;
@@ -72,22 +75,25 @@ export interface WsStore {
 /* -------------------------------- Memory -------------------------------- */
 
 export class MemoryWsStore implements WsStore {
-  readonly mode = 'memory' as const;
+  readonly mode: 'memory' | 'file' = 'memory';
   private tenants = new Map<string, WsData>();
   private versions = new Map<string, number>();
   private turns = new TakeTurns();
   constructor(readonly ops = memoryOps) {}
 
-  private put(tenantId: string, data: WsData): void {
+  protected put(tenantId: string, data: WsData): void {
     this.tenants.set(tenantId, data);
     this.versions.set(tenantId, (this.versions.get(tenantId) ?? Date.now()) + 1);
   }
+  /** Called when a change to a workspace is complete. */
+  protected changed(_tenantId: string, _data: WsData): void {}
 
   async createWorkspace(data: WsData): Promise<void> {
     const owner = data.accounts.find((a) => a.role === 'owner');
     if (owner?.email && (await this.findOwnerByEmail(owner.email))) throw new ConflictError('An account with this email already exists. Log in instead.');
     if ([...this.tenants.values()].some((t) => t.tenant.code === data.tenant.code)) throw new CodeTakenError();
     this.put(data.tenant.id, data);
+    this.changed(data.tenant.id, data);
   }
 
   async findOwnerByEmail(email: string): Promise<Account | null> {
@@ -136,10 +142,58 @@ export class MemoryWsStore implements WsStore {
       if (audit) this.ops.appendAudit(tenantId, audit);
       if (outbox) this.ops.enqueue(tenantId, outbox);
       if (idem) this.ops.idem.set(idemId as string, { action: idem.action, result: idem.storeResult ? value : null });
-      return { ...(await this.read(tenantId)), value };
+      const after = await this.read(tenantId);
+      this.changed(tenantId, after.data);
+      return { ...after, value };
     });
   }
 }
+
+/* --------------------------------- Files -------------------------------- */
+
+/**
+ * For a computer without a database. One file per distributor, written before the answer goes out, so an
+ * account made here is still here after the server was restarted. The published server uses Postgres.
+ */
+export class FileWsStore extends MemoryWsStore {
+  override readonly mode = 'file' as const;
+  /** How many distributors were found when it started. */
+  readonly found: number;
+
+  constructor(readonly folder: string, ops = memoryOps) {
+    super(ops);
+    mkdirSync(folder, { recursive: true });
+    const files = readdirSync(folder).filter((f) => f.endsWith('.json'));
+    this.found = files.filter((f) => this.open(join(folder, f))).length;
+  }
+
+  private open(file: string): boolean {
+    try {
+      const { data, audit } = JSON.parse(readFileSync(file, 'utf8')) as Kept;
+      // A file written before a new kind of record existed does not have its list yet.
+      const lists = Object.fromEntries(COLLECTIONS.map((col) => [col, data[col] ?? []]));
+      this.put(data.tenant.id, { ...data, ...lists } as WsData);
+      this.ops.audit.set(data.tenant.id, audit);
+      return true;
+    } catch (err) {
+      logger.error({ err, file }, 'this account could not be read; its file was left as it is');
+      return false;
+    }
+  }
+
+  protected override changed(tenantId: string, data: WsData): void {
+    const kept: Kept = { data, audit: this.ops.audit.get(tenantId) || [] };
+    const [text, file] = [JSON.stringify(kept), join(this.folder, `${tenantId}.json`)];
+    try {
+      // Written beside the old file and swapped in, so a power cut leaves the old one or the new one, whole.
+      writeFileSync(`${file}.new`, text, { mode: 0o600 });
+      renameSync(`${file}.new`, file);
+    } catch {
+      writeFileSync(file, text, { mode: 0o600 }); // Windows will not replace a file another program has open
+    }
+  }
+}
+type Kept = { data: WsData; audit: AuditEntry[] };
 
 /* ------------------------------- Postgres ------------------------------- */
 
@@ -166,6 +220,7 @@ type AccountRow = {
   email: string | null;
   phone: string | null;
   secret_hash: string;
+  recovery_hash: string | null;
   staff_category: StaffCategory | null;
   ref_id: string | null;
   active: boolean;
@@ -199,6 +254,7 @@ const toAccount = (r: AccountRow): Account => ({
   email: r.email,
   phone: r.phone,
   secretHash: r.secret_hash,
+  recoveryHash: r.recovery_hash,
   staffCategory: r.staff_category,
   refId: r.ref_id,
   active: r.active,
@@ -241,15 +297,15 @@ function toWsData(tenant: TenantRow, accounts: AccountRow[], records: [Collectio
 }
 
 const accountRow = (a: Account) => ({
-  id: a.id, role: a.role, name: a.name, email: a.email, phone: a.phone, secret_hash: a.secretHash, staff_category: a.staffCategory, ref_id: a.refId, active: a.active, created_at: a.createdAt,
+  id: a.id, role: a.role, name: a.name, email: a.email, phone: a.phone, secret_hash: a.secretHash, recovery_hash: a.recoveryHash ?? null, staff_category: a.staffCategory, ref_id: a.refId, active: a.active, created_at: a.createdAt,
 });
 /** `from` yields one row when the save may go ahead and none when it may not. */
 const insertAccounts = (from: string, tenantId: string, rows: string) => `
-  INSERT INTO ws_accounts (id, tenant_id, role, name, email, phone, secret_hash, staff_category, ref_id, active, created_at)
-  SELECT a.id, ${tenantId}::text, a.role, a.name, a.email, a.phone, a.secret_hash, a.staff_category, a.ref_id, a.active, a.created_at
-  FROM ${from}, jsonb_to_recordset(${rows}::jsonb) AS a(id text, role text, name text, email text, phone text, secret_hash text, staff_category text, ref_id text, active boolean, created_at timestamptz)
-  ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, phone = EXCLUDED.phone, secret_hash = EXCLUDED.secret_hash,
-    staff_category = EXCLUDED.staff_category, active = EXCLUDED.active`;
+  INSERT INTO ws_accounts (id, tenant_id, role, name, email, phone, secret_hash, recovery_hash, staff_category, ref_id, active, created_at)
+  SELECT a.id, ${tenantId}::text, a.role, a.name, a.email, a.phone, a.secret_hash, a.recovery_hash, a.staff_category, a.ref_id, a.active, a.created_at
+  FROM ${from}, jsonb_to_recordset(${rows}::jsonb) AS a(id text, role text, name text, email text, phone text, secret_hash text, recovery_hash text, staff_category text, ref_id text, active boolean, created_at timestamptz)
+  ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email, phone = EXCLUDED.phone, secret_hash = EXCLUDED.secret_hash,
+    recovery_hash = EXCLUDED.recovery_hash, staff_category = EXCLUDED.staff_category, active = EXCLUDED.active`;
 
 /** Adds a whole workspace's logins and records. updated_at keeps the original order. */
 const insertAll = (from: string) => `
@@ -469,7 +525,9 @@ function friendlier(err: unknown): unknown {
   return err;
 }
 
-export const activeWsStore: WsStore = hasDatabaseUrl() ? new PgWsStore() : new MemoryWsStore();
+/** Tests start empty. A published server without its database keeps nothing, and refuses sign-ups (workspace.service). */
+const keepsFiles = !process.env.VITEST && process.env.NODE_ENV !== 'production';
+export const activeWsStore: WsStore = hasDatabaseUrl() ? new PgWsStore() : keepsFiles ? new FileWsStore(join(__dirname, '../../.data/accounts')) : new MemoryWsStore();
 
 /* ------------------------------ Live demos ------------------------------ */
 

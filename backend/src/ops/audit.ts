@@ -60,7 +60,7 @@ export function describeChanges(before: WsData, changes: WsChange[]): Record<str
     else if (c.op === 'account') {
       const old = before.accounts.find((a) => a.id === c.rec.id);
       const fields = diff(old, c.rec);
-      if ('secretHash' in fields) fields.secretHash = 'changed';
+      for (const secret of ['secretHash', 'recoveryHash']) if (secret in fields) fields[secret] = 'changed';
       out.push({ what: `accounts/${c.rec.id}`, fields });
     } else if (NOISE.has(c.col)) continue;
     else if (c.op === 'del') out.push({ what: `${c.col}/${c.id}`, deleted: true });

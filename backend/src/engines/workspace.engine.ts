@@ -13,6 +13,7 @@
  * Money is integer paise. Dates are ISO (YYYY-MM-DD), in IST.
  */
 
+import { emailOf, goodPassword, isEmail, phoneOf } from './logins';
 import { type PlanId, planInfo, type PlanInfo, PLANS, TRIAL_DAYS } from './plans';
 
 export { type PlanId, planInfo, type PlanInfo, PLANS, TRIAL_DAYS };
@@ -72,6 +73,8 @@ export interface Account {
   email: string | null;
   phone: string | null;
   secretHash: string;
+  /** Owners only: lets them choose a new password when they have forgotten the old one. */
+  recoveryHash?: string | null;
   staffCategory: StaffCategory | null;
   refId: string | null;
   active: boolean;
@@ -378,12 +381,7 @@ export function daysBetween(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 }
 
-export function normalizePhone(raw: unknown): string {
-  const digits = String(raw ?? '').replace(/\D/g, '');
-  const ten = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits.length === 11 && digits.startsWith('0') ? digits.slice(1) : digits;
-  if (!/^[6-9]\d{9}$/.test(ten)) fail('validation', 'Enter a 10-digit Indian mobile number');
-  return ten;
-}
+export const normalizePhone = (raw: unknown): string => phoneOf(raw) ?? fail('validation', 'Enter a 10-digit Indian mobile number');
 
 const text = (v: unknown, what: string, opts: { required?: boolean; max?: number } = {}): string => {
   const s = typeof v === 'string' ? v.trim() : v === undefined || v === null ? '' : String(v).trim();
@@ -1563,8 +1561,8 @@ export function applyWsChanges(data: WsData, changes: WsChange[]): WsData {
 
 /* ============================ Role projections =========================== */
 
-export type PublicAccount = Omit<Account, 'secretHash'>;
-export const publicAccount = ({ secretHash: _s, ...rest }: Account): PublicAccount => rest;
+export type PublicAccount = Omit<Account, 'secretHash' | 'recoveryHash'>;
+export const publicAccount = ({ secretHash: _s, recoveryHash: _r, ...rest }: Account): PublicAccount => rest;
 
 export function ownerDashboard(data: WsData, today: string) {
   const monthStart = `${today.slice(0, 7)}-01`;
@@ -1699,6 +1697,7 @@ export function viewFor(data: WsData, actor: Account, nowIso: string) {
     return {
       ...base,
       role: 'owner' as const,
+      hasRecoveryCode: Boolean(actor.recoveryHash),
       plans: PLANS,
       accounts: data.accounts.map(publicAccount),
       warehouses: data.warehouses.map((w) => ({ ...w, used: warehouseUsage(data, w.id) })),
@@ -1822,11 +1821,16 @@ export interface SignupInput {
   plan?: PlanId;
 }
 
+export function validEmail(raw: unknown): string {
+  const email = emailOf(text(raw, 'Email', { required: true, max: 120 }));
+  return isEmail(email) ? email : fail('validation', 'Enter a valid email');
+}
+export const validPassword = (raw: unknown): string =>
+  typeof raw === 'string' && goodPassword(raw) ? raw : fail('validation', 'Password needs at least 8 characters with letters and numbers');
+
 export function validateSignup(input: Partial<SignupInput> & { password?: string }): SignupInput & { password: string } {
-  const email = text(input.email, 'Email', { required: true, max: 120 }).toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('validation', 'Enter a valid email');
-  const password = typeof input.password === 'string' ? input.password : '';
-  if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) fail('validation', 'Password needs at least 8 characters with letters and numbers');
+  const email = validEmail(input.email);
+  const password = validPassword(input.password);
   return {
     companyName: text(input.companyName, 'Business name', { required: true, max: 120 }),
     ownerName: text(input.ownerName, 'Your name', { required: true, max: 80 }),

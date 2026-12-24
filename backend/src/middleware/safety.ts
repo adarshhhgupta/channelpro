@@ -58,7 +58,7 @@ export function installSafety(app: Express): void {
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
   const allowed = (process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
-  app.use(cors({ origin: allowed.length ? allowed : true, exposedHeaders: ['X-Request-Id', 'ETag'], maxAge: 86400 }));
+  app.use(cors({ origin: allowed.length ? allowed : true, exposedHeaders: ['X-Request-Id', 'ETag', 'X-Session'], maxAge: 86400 }));
 
   // Shed load before the event loop drowns: a fast 503 is recoverable, a hung server is not.
   const maxLag = Number(process.env.MAX_EVENT_LOOP_LAG_MS || 1500);

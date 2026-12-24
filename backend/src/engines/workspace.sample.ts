@@ -45,8 +45,8 @@ export function sampleCompany(from: string, tenantId = 'demo'): WsData {
   const midnight = Date.parse(`${today}T00:00:00+05:30`);
   const at = (daysAgo: number, hour = 11) => {
     const t = Date.parse(`${addDays(today, -daysAgo)}T${String(hour - 5).padStart(2, '0')}:30:00Z`);
-    // Nothing may happen later than now, so early in the day this morning's events move to just before now, in the same order.
-    return new Date(t <= now ? t : Math.max(midnight + hour * 1000, now - (24 - hour) * 60_000)).toISOString();
+    // Nothing may happen later than now, so early in the day this morning's events lie just before now, in the same order.
+    return new Date(daysAgo ? t : Math.max(midnight + hour * 1000, Math.min(t, now - (24 - hour) * 60_000))).toISOString();
   };
   const tenant: Tenant = {
     id: tenantId, code: 'DEMO-2026', companyName: 'Shree Ganesh Distributors', ownerName: 'Ganesh Rao', phone: '9876500000', city: 'Bengaluru', state: 'Karnataka',
