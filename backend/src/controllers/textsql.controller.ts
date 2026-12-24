@@ -7,8 +7,8 @@ import { runTenantQuery, textSqlConfigured } from '../textsql/runner';
 
 const MAX_QUESTION_LENGTH = 500;
 
-async function generateSql(question: string): Promise<string> {
-  const res = await callMl('/text_to_sql', { question, schema: SCHEMA_DOC });
+async function generateSql(tenantId: string, question: string): Promise<string> {
+  const res = await callMl(tenantId, '/text_to_sql', { question, schema: SCHEMA_DOC });
   if (!res.ok) throw new Error(`generator ${res.status}`);
   const body = (await res.json()) as { sql?: unknown };
   if (typeof body.sql !== 'string') throw new Error('generator returned no SQL');
@@ -37,7 +37,7 @@ export const askData = async (req: Request, res: Response) => {
 export async function runDataQuestion(acc: Account, question: string): Promise<{ status: number; body: Record<string, unknown> }> {
   let sql: string;
   try {
-    sql = await generateSql(question);
+    sql = await generateSql(acc.tenantId, question);
   } catch {
     return { status: 503, body: { error: 'The query assistant is unavailable right now' } };
   }

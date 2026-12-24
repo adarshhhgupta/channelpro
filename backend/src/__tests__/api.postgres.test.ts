@@ -24,8 +24,8 @@ describePg('ChannelPro API (PostgreSQL Integration)', () => {
     await runSeed({ reset: true });
 
     const distLogin = await request(app)
-      .post('/api/auth/login')
-      .send({ email: 'distributor@channelpro.demo', password: 'DemoDist!2026' });
+      .post('/api/auth/demo-login')
+      .send({ role: 'distributor' });
     expect(distLogin.status).toBe(200);
     distToken = distLogin.body.token;
 
@@ -60,10 +60,6 @@ describePg('ChannelPro API (PostgreSQL Integration)', () => {
   });
 
   it('handles login success, login failure, role guards, and retailer order isolation', async () => {
-    const failLogin = await request(app)
-      .post('/api/auth/login')
-      .send({ email: 'distributor@channelpro.demo', password: 'BadPassword!' });
-    expect(failLogin.status).toBe(401);
 
     const roleRejected = await request(app)
       .post('/api/exceptions/approve')

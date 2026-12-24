@@ -8,7 +8,6 @@ import { sleep } from './lib/resilience';
 import { activeOps } from './ops/ops.store';
 import { startOutbox, stopOutbox } from './ops/outbox';
 import { activeStore } from './repositories/store';
-import { ensureDemoWorkspace } from './services/workspace.demo';
 import { closeReadonlyPool } from './textsql/runner';
 
 /** Ready once the database is reachable and its tables are up to date. Tests import the app directly. */
@@ -40,9 +39,7 @@ export async function startUp(): Promise<void> {
     }
   }
   logger.info({ afterSec: startup.readyAfterSec }, 'ready');
-  ensureDemoWorkspace().catch((err) => captureError(err, 'demo-workspace'));
   startOutbox();
-  every(30 * 60_000, 30 * 60_000, 'demo-workspace', ensureDemoWorkspace); // a new day needs a new "today"
   every(10 * 60_000, 30_000, 'reconcile-payments', reconcileAll);
   every(6 * 3_600_000, 5 * 60_000, 'cleanup', () => activeOps.cleanup());
 }

@@ -19,12 +19,3 @@ export const payInvoice = async (req: Request, res: Response) => {
     return handleRouteError(res, err);
   }
 };
-
-export const getProfitAndLoss = async (req: Request, res: Response) => {
-  try {
-    const pnl = await activeStore.getProfitAndLoss();
-    return res.json(pnl);
-  } catch (err) {
-    return handleRouteError(res, err);
-  }
-};

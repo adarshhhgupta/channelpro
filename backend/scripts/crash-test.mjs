@@ -48,13 +48,14 @@ try {
   await connectDb();
   check('connects by itself, creates its tables and becomes ready', await until(async () => (await get('/api/health')).body.status === 'healthy', 60000));
 
-  const info = (await get('/api/ws/info')).body.demo;
-  let login;
-  await until(async () => (login = await get('/api/ws/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: info.ownerEmail, password: info.ownerPassword }) })).status === 200, 30000);
-  const auth = { Authorization: `Bearer ${login.body.token}`, 'Content-Type': 'application/json' };
-  check('demo owner can log in', login.status === 200);
+  const post = (path, body) => get(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const signup = await post('/api/ws/signup', { companyName: 'Crash Traders', ownerName: 'Owner', email: 'crash@example.com', password: 'Secret123', phone: '9876543210', city: 'Mysuru' });
+  const auth = { Authorization: `Bearer ${signup.body.token}`, 'Content-Type': 'application/json' };
+  check('a distributor can sign up', signup.status === 201);
 
-  const [f, r] = await Promise.all([get('/api/ws/insights/forecast', { headers: auth }), get('/api/ws/insights/risk', { headers: auth })]);
+  const visit = await post('/api/ws/demo', { id: 'crashtest01', from: new Date().toISOString(), steps: [] });
+  const demo = { Authorization: `Bearer ${visit.body.token}` };
+  const [f, r] = await Promise.all([get('/api/ws/insights/forecast', { headers: demo }), get('/api/ws/insights/risk', { headers: demo })]);
   check('forecast and risk run on the worker thread', f.status === 200 && r.status === 200, `error ${f.body.overall?.errorPct}% vs naive ${f.body.overall?.naiveErrorPct}%`);
 
   const bad = await Promise.all([

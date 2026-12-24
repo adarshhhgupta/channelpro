@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Account, formatInr, InboundMessage, invoicePaid, normalizePhone, Order, PaymentLink, WsData } from '../engines/workspace.engine';
 import { parseOrderMessage, ParsedOrderMessage } from '../engines/insights.engine';
+import { isVisit } from '../engines/workspace.sample';
 import { logger } from '../lib/logger';
 import { captureError } from '../lib/monitoring';
 import { CircuitOpenError } from '../lib/resilience';
@@ -8,7 +9,7 @@ import { open, seal, sha256 } from '../lib/secretbox';
 import { activeOps, Provider } from '../ops/ops.store';
 import { kickOutbox, onTopic, PermanentError } from '../ops/outbox';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../repositories/errors';
-import { activeWsStore } from '../repositories/workspace.store';
+import { loadWorkspace } from '../repositories/workspace.store';
 import { newId, runSystem } from '../services/workspace.service';
 import { UpstreamError } from './http';
 import { razorpay, RazorpayCreds, RzpLink, RzpPayment } from './razorpay';
@@ -57,8 +58,7 @@ const field = (v: unknown, name: string, re: RegExp): string => {
 };
 
 export async function connect(acc: Account, provider: Provider, input: Record<string, unknown>) {
-  const { tenant } = await activeWsStore.load(acc.tenantId);
-  if (tenant.isDemo) throw new ForbiddenError('Connecting accounts is turned off in the shared demo. Start a free trial to try it.');
+  if (isVisit(acc.tenantId)) throw new ForbiddenError('Connecting accounts is not possible in the demo. Start a free trial to try it.');
   let creds: RazorpayCreds | WhatsAppCreds;
   let info: Record<string, unknown>;
   let once: Record<string, string>;
@@ -96,7 +96,7 @@ const LINK_REUSE_MS = 5 * 86_400_000;
 
 export async function payInvoice(acc: Account, invoiceId: unknown): Promise<{ url: string; amount: number }> {
   if (acc.role !== 'owner' && acc.role !== 'retailer') throw new ForbiddenError('You do not have access to this action');
-  const data = await activeWsStore.load(acc.tenantId);
+  const data = await loadWorkspace(acc.tenantId);
   const inv = data.invoices.find((i) => i.id === invoiceId);
   if (!inv || (acc.role === 'retailer' && inv.retailerId !== acc.refId)) throw new NotFoundError('Bill not found');
   const amount = inv.amount - invoicePaid(data, inv.id);
@@ -153,7 +153,7 @@ export async function handleRazorpayEvent(tenantId: string, eventId: string, bod
 export async function reconcilePayments(tenantId: string): Promise<number> {
   const creds = await credsFor(tenantId, 'razorpay');
   if (!creds) return 0;
-  const data = await activeWsStore.load(tenantId);
+  const data = await loadWorkspace(tenantId);
   const now = Date.now();
   const age = (l: PaymentLink) => now - Date.parse(l.createdAt);
   const check = data.paymentLinks

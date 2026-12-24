@@ -18,20 +18,16 @@ describe(`MCP live-data tools (${hasPg ? 'PostgreSQL' : 'Memory'})`, () => {
   beforeAll(async () => {
     if (hasPg) await (await import('../db/migrate')).runMigrations();
     app = (await import('../server')).app;
-    const { ensureDemoWorkspace } = await import('../services/workspace.demo');
-    const { DEMO } = await import('../engines/workspace.engine');
-    await ensureDemoWorkspace();
     httpServer = app.listen(0);
     url = new URL(`http://127.0.0.1:${(httpServer.address() as AddressInfo).port}/mcp`);
 
-    const demo = await request(app).post('/api/ws/login').send({ email: DEMO.ownerEmail, password: DEMO.ownerPassword });
-    demoOwnerToken = demo.body.token;
+    const sample = await (await import('./sample')).saveSample();
+    demoOwnerToken = sample.owner;
+    demoStaffToken = sample.driver;
     const fresh = await request(app)
       .post('/api/ws/signup')
       .send({ companyName: 'Isolated Traders', ownerName: 'Fresh Owner', email: `isolated-${tag}@example.com`, password: 'Secret123', phone: `98${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, city: 'Mysuru', plan: 'starter' });
     freshOwnerToken = fresh.body.token;
-    const staff = await request(app).post('/api/ws/pin-login').send({ code: DEMO.code, phone: '9876500001', pin: DEMO.pin });
-    demoStaffToken = staff.body.token;
   });
 
   afterAll(async () => {

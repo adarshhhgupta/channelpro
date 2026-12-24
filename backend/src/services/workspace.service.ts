@@ -24,7 +24,7 @@ import { getJwtSecret } from '../middleware/auth';
 import { auditOf, describeChanges } from '../ops/audit';
 import type { OutboxInput } from '../ops/ops.store';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../repositories/errors';
-import { activeWsStore, CodeTakenError, Snapshot, WsStore } from '../repositories/workspace.store';
+import { activeWsStore, CodeTakenError, Snapshot, storeFor, WsStore } from '../repositories/workspace.store';
 
 export const WS_AUDIENCE = 'channelpro-workspace';
 
@@ -167,7 +167,7 @@ export async function pinLogin(code: unknown, phone: unknown, pin: unknown, stor
 const inactive = () => new AppError(401, 'This login is no longer active');
 
 /** Loads the signed-in account fresh from storage, so switched-off logins stop working at once. */
-export async function currentAccount(claims: WsClaims, store: WsStore = activeWsStore): Promise<Account> {
+export async function currentAccount(claims: WsClaims, store: WsStore = storeFor(claims.tid)): Promise<Account> {
   const acc = await store.getAccount(claims.aid);
   if (!acc || !acc.active || acc.tenantId !== claims.tid) throw inactive();
   return acc;
@@ -181,7 +181,7 @@ function signedIn(data: WsData, claims: WsClaims): Account {
 }
 
 /** What this login may see now, or null when `have` already names it. */
-export async function stateFor(claims: WsClaims, have?: string, store: WsStore = activeWsStore): Promise<Showing | null> {
+export async function stateFor(claims: WsClaims, have?: string, store: WsStore = storeFor(claims.tid)): Promise<Showing | null> {
   try {
     const now = new Date().toISOString();
     const snap = await store.read(claims.tid);
@@ -196,7 +196,7 @@ export async function stateFor(claims: WsClaims, have?: string, store: WsStore =
 /** Commands whose result holds a PIN, which must never be written to the database. */
 const SECRET_RESULTS: WsCommand[] = ['addStaff', 'grantLogin', 'resetPin'];
 
-export async function runAction(claims: WsClaims, name: WsCommand, input: unknown, store: WsStore = activeWsStore, idemKey?: string): Promise<Showing & { result: unknown }> {
+export async function runAction(claims: WsClaims, name: WsCommand, input: unknown, store: WsStore = storeFor(claims.tid), idemKey?: string): Promise<Showing & { result: unknown }> {
   if (idemKey !== undefined && !/^[\w-]{8,80}$/.test(idemKey)) throw new ValidationError('Bad Idempotency-Key');
   try {
     const done = await store.transact(

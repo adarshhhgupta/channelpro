@@ -13,6 +13,10 @@
  * Money is integer paise. Dates are ISO (YYYY-MM-DD), in IST.
  */
 
+import { type PlanId, planInfo, type PlanInfo, PLANS, TRIAL_DAYS } from './plans';
+
+export { type PlanId, planInfo, type PlanInfo, PLANS, TRIAL_DAYS };
+
 /* ================================ Errors ================================= */
 
 export type WsErrorCode = 'validation' | 'not_found' | 'conflict' | 'forbidden' | 'limit' | 'expired';
@@ -30,75 +34,10 @@ const fail = (code: WsErrorCode, message: string): never => {
   throw new WsError(code, message);
 };
 
-/* ================================ Plans ================================== */
-
-export type PlanId = 'starter' | 'growth' | 'enterprise';
-
-export interface PlanInfo {
-  id: PlanId;
-  name: string;
-  pricePerMonth: number | null; // paise; null = custom quote
-  tagline: string;
-  limits: { warehouses: number; staff: number; retailers: number; products: number };
-  features: string[];
-}
-
-export const TRIAL_DAYS = 14;
-
-export const PLANS: PlanInfo[] = [
-  {
-    id: 'starter',
-    name: 'Starter',
-    pricePerMonth: 99900,
-    tagline: 'For a single-godown distributor getting off notebooks',
-    limits: { warehouses: 1, staff: 5, retailers: 75, products: 150 },
-    features: ['1 warehouse', 'Up to 5 staff logins', 'Up to 75 retailer shops', 'Orders, bills and collections', 'Staff attendance and daily reports'],
-  },
-  {
-    id: 'growth',
-    name: 'Growth',
-    pricePerMonth: 249900,
-    tagline: 'For a growing team with field staff and several routes',
-    limits: { warehouses: 3, staff: 25, retailers: 500, products: 1000 },
-    features: ['Up to 3 warehouses', 'Up to 25 staff logins', 'Up to 500 retailer shops', 'Retailer and manufacturer portals', 'Profit and loss, cash with staff, deposits'],
-  },
-  {
-    id: 'enterprise',
-    name: 'Enterprise',
-    pricePerMonth: null,
-    tagline: 'For multi-branch distributors and super-stockists',
-    limits: { warehouses: 50, staff: 500, retailers: 10000, products: 20000 },
-    features: ['Unlimited-style limits', 'Priority onboarding and data import', 'Custom reports and integrations', 'Dedicated support'],
-  },
-];
-
-export const planInfo = (id: PlanId): PlanInfo => PLANS.find((p) => p.id === id) || PLANS[0];
-
 /* ================================ Types ================================== */
 
 export type WsRole = 'owner' | 'staff' | 'retailer' | 'manufacturer';
 export type StaffCategory = 'labour' | 'delivery' | 'sales' | 'collection' | 'banking' | 'supervisor';
-
-/**
- * A public demo workspace so anyone can try every role without signing up.
- * DEMO ONLY: these credentials are published on the login screen.
- */
-export const DEMO = {
-  code: 'DEMO-2026',
-  ownerEmail: 'owner@demo.channelpro.in',
-  ownerPassword: 'DemoOwner2026',
-  pin: '123456',
-  logins: [
-    { role: 'owner', label: 'Owner (Shree Ganesh Distributors)', phone: '' },
-    { role: 'delivery', label: 'Delivery agent · Ravi', phone: '9876500001' },
-    { role: 'collection', label: 'Collection agent · Imran', phone: '9876500002' },
-    { role: 'sales', label: 'Salesperson · Priya', phone: '9876500003' },
-    { role: 'banking', label: 'Banking · Suresh', phone: '9876500004' },
-    { role: 'labour', label: 'Godown labour · Manju', phone: '9876500005' },
-    { role: 'retailer', label: 'Retailer · Sri Krishna Stores', phone: '9876500011' },
-    { role: 'manufacturer', label: 'Manufacturer · Godrej Consumer', phone: '9876500021' },
-  ],
-};
 
 export const STAFF_CATEGORIES: { id: StaffCategory; label: string; does: string }[] = [
   { id: 'labour', label: 'Godown labour', does: 'Loading, unloading, stock counts' },
@@ -1591,14 +1530,10 @@ const ALWAYS_ALLOWED: WsCommand[] = ['choosePlan', 'readNotifications', 'checkIn
 
 export const isWsCommand = (name: string): name is WsCommand => Object.prototype.hasOwnProperty.call(HANDLERS, name);
 
-/** In the shared public demo, nobody may lock others out or rename the business. */
-const DEMO_LOCKED: WsCommand[] = ['resetPin', 'revokeLogin', 'grantLogin', 'updateStaff', 'updateCompany', 'choosePlan'];
-
 export function runWsCommand(name: WsCommand, data: WsData, ctx: WsCtx, input: unknown): WsResult {
   const handler = HANDLERS[name];
   if (!handler) return fail('not_found', `Unknown action ${name}`);
   if (!ctx.actor.active) fail('forbidden', 'This login is switched off');
-  if (data.tenant.isDemo && DEMO_LOCKED.includes(name)) fail('forbidden', 'This is turned off in the shared demo so other visitors keep their logins. Start a free trial to try it.');
   if (!ALWAYS_ALLOWED.includes(name)) requireWritable(data, istDate(ctx.now));
   const d = new Draft(data, ctx);
   const result = handler(d, ctx, input && typeof input === 'object' ? (input as Input) : {});

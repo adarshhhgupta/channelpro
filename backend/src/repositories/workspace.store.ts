@@ -9,10 +9,11 @@ import {
   WsData,
   WsRole,
 } from '../engines/workspace.engine';
-import { hasDatabaseUrl, query, withTransaction } from '../lib/pg';
+import { isVisit } from '../engines/workspace.sample';
+import { hasDatabaseUrl, query } from '../lib/pg';
 import { backoffMs, LruCache, sleep, TakeTurns } from '../lib/resilience';
 import { AuditInput, chain } from '../ops/audit';
-import { IdemHit, memoryOps, OutboxInput } from '../ops/ops.store';
+import { activeOps, IdemHit, memoryOps, OpsStore, OutboxInput } from '../ops/ops.store';
 import { AppError, ConflictError, NotFoundError } from './errors';
 
 /** The random workspace code is in use; signing up again with another one will work. */
@@ -66,8 +67,6 @@ export interface WsStore {
    * happen one after another. `fn` may run again if somebody else saved first, so it must only compute.
    */
   transact<T>(tenantId: string, fn: (data: WsData) => TxOut<T>, idem?: IdemKey): Promise<Snapshot & { value: T }>;
-  /** Starts the demo workspace over with new contents. Refuses any other workspace. */
-  restartDemo(data: WsData): Promise<void>;
 }
 
 /* -------------------------------- Memory -------------------------------- */
@@ -77,6 +76,7 @@ export class MemoryWsStore implements WsStore {
   private tenants = new Map<string, WsData>();
   private versions = new Map<string, number>();
   private turns = new TakeTurns();
+  constructor(readonly ops = memoryOps) {}
 
   private put(tenantId: string, data: WsData): void {
     this.tenants.set(tenantId, data);
@@ -88,10 +88,6 @@ export class MemoryWsStore implements WsStore {
     if (owner?.email && (await this.findOwnerByEmail(owner.email))) throw new ConflictError('An account with this email already exists. Log in instead.');
     if ([...this.tenants.values()].some((t) => t.tenant.code === data.tenant.code)) throw new CodeTakenError();
     this.put(data.tenant.id, data);
-  }
-
-  async restartDemo(data: WsData): Promise<void> {
-    if (this.tenants.get(data.tenant.id)?.tenant.isDemo) this.put(data.tenant.id, data);
   }
 
   async findOwnerByEmail(email: string): Promise<Account | null> {
@@ -133,13 +129,13 @@ export class MemoryWsStore implements WsStore {
     return this.turns.run(tenantId, async () => {
       const idemId = idem && `${tenantId}|${idem.accountId}|${idem.key}`;
       const now = await this.read(tenantId);
-      const seen = idem && replay<T>(memoryOps.idem.get(idemId as string) || null, idem);
+      const seen = idem && replay<T>(this.ops.idem.get(idemId as string) || null, idem);
       if (seen) return { ...now, value: seen.value };
       const { changes, value, audit, outbox } = fn(now.data);
       this.put(tenantId, applyWsChanges(now.data, changes));
-      if (audit) memoryOps.appendAudit(tenantId, audit);
-      if (outbox) memoryOps.enqueue(tenantId, outbox);
-      if (idem) memoryOps.idem.set(idemId as string, { action: idem.action, result: idem.storeResult ? value : null });
+      if (audit) this.ops.appendAudit(tenantId, audit);
+      if (outbox) this.ops.enqueue(tenantId, outbox);
+      if (idem) this.ops.idem.set(idemId as string, { action: idem.action, result: idem.storeResult ? value : null });
       return { ...(await this.read(tenantId)), value };
     });
   }
@@ -315,20 +311,6 @@ export class PgWsStore implements WsStore {
     }
   }
 
-  async restartDemo(data: WsData): Promise<void> {
-    await withTransaction(async (c) => {
-      // Only a demo, and only forwards in time: a second server doing the same finds nothing to do.
-      const turn = await c.query(
-        `UPDATE ws_tenants SET version = version + 1, created_at = $2, trial_ends_at = $3 WHERE id = $1 AND is_demo AND created_at < $2`,
-        [data.tenant.id, data.tenant.createdAt, data.tenant.trialEndsAt]
-      );
-      if (!turn.rowCount) return;
-      await c.query('DELETE FROM ws_records WHERE tenant_id = $1', [data.tenant.id]);
-      await c.query('DELETE FROM ws_accounts WHERE tenant_id = $1', [data.tenant.id]);
-      await c.query(`WITH t AS (SELECT 1), ${insertAll('t')} SELECT 1`, allParams(data));
-    });
-  }
-
   async findOwnerByEmail(email: string): Promise<Account | null> {
     const r = await query<AccountRow>(`SELECT * FROM ws_accounts WHERE role = 'owner' AND lower(email) = lower($1) LIMIT 1`, [email]);
     return r.rows[0] ? toAccount(r.rows[0]) : null;
@@ -488,3 +470,18 @@ function friendlier(err: unknown): unknown {
 }
 
 export const activeWsStore: WsStore = hasDatabaseUrl() ? new PgWsStore() : new MemoryWsStore();
+
+/* ------------------------------ Live demos ------------------------------ */
+
+/**
+ * Sample companies of the live demo's latest visitors, about 1 MB each. They never touch the database, and
+ * one that was dropped is made again from the visitor's own steps (services/demo.service.ts).
+ */
+export const demos = new LruCache<{ store: MemoryWsStore; played: number }>(40, 2 * 3_600_000);
+const nobody = new MemoryWsStore();
+const demoStore = (tenantId: string) => (isVisit(tenantId) ? demos.get(tenantId)?.store ?? nobody : null);
+
+/** Where this workspace is kept. */
+export const storeFor = (tenantId: string): WsStore => demoStore(tenantId) ?? activeWsStore;
+export const opsFor = (tenantId: string): OpsStore => demoStore(tenantId)?.ops ?? activeOps;
+export const loadWorkspace = (tenantId: string): Promise<WsData> => storeFor(tenantId).load(tenantId);

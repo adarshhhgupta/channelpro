@@ -14,8 +14,8 @@ describe('ChannelPro API (Memory Store)', () => {
     app = mod.app;
 
     const distLogin = await request(app)
-      .post('/api/auth/login')
-      .send({ email: 'distributor@channelpro.demo', password: 'DemoDist!2026' });
+      .post('/api/auth/demo-login')
+      .send({ role: 'distributor' });
     distToken = distLogin.body.token;
 
     const retLogin = await request(app)
@@ -45,10 +45,6 @@ describe('ChannelPro API (Memory Store)', () => {
     const unauth = await request(app).get('/api/orders');
     expect(unauth.status).toBe(401);
 
-    const badPass = await request(app)
-      .post('/api/auth/login')
-      .send({ email: 'distributor@channelpro.demo', password: 'wrong-password' });
-    expect(badPass.status).toBe(401);
   });
 
   it('enforces role guards and retailer order scoping', async () => {

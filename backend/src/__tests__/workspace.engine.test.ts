@@ -3,6 +3,7 @@ import {
   Account,
   applyWsChanges,
   emptyWsData,
+  istDate,
   runWsCommand,
   Tenant,
   viewFor,
@@ -11,7 +12,7 @@ import {
   WsError,
   workspaceCode,
 } from '../engines/workspace.engine';
-import { buildDemoWorkspace } from '../services/workspace.demo';
+import { SAMPLE_OWNER, sampleCompany } from '../engines/workspace.sample';
 
 const NOW = '2026-12-17T06:00:00.000Z';
 let n = 0;
@@ -165,23 +166,36 @@ describe('workspace engine', () => {
     expect(workspaceCode('Shree Ganesh Distributors', '4821')).toBe('SHREE-4821');
   });
 
-  it('builds the public demo workspace from real commands', () => {
-    const d = buildDemoWorkspace(NOW);
-    expect(d.accounts.filter((a) => a.role === 'staff')).toHaveLength(5);
-    expect(d.orders.length).toBeGreaterThanOrEqual(5);
-    const owner = viewFor(d, d.accounts[0], NOW) as any;
+  it('builds the sample company from real commands, with something to decide in every place', () => {
+    const d = sampleCompany(NOW);
+    const owner = viewFor(d, d.accounts.find((a) => a.id === SAMPLE_OWNER)!, NOW) as any;
+    expect(owner.dashboard).toMatchObject({ ordersToApprove: 4, today: '2026-12-17' });
     expect(owner.dashboard.outstanding).toBeGreaterThan(0);
-    expect(owner.dashboard.ordersToApprove).toBe(3);
+    expect(owner.dashboard.overdue).toBeGreaterThan(0);
+    expect(owner.dashboard.salesToday).toBeGreaterThan(0);
+    expect(owner.dashboard.collectedToday).toBeGreaterThan(0);
+    expect(owner.dashboard.lowStock.map((p: any) => p.name)).toEqual(['Dabur Chyawanprash 1kg']);
+    expect(owner.dashboard.staffToday.filter((s: any) => s.checkIn).length).toBeGreaterThanOrEqual(3);
+    expect(owner.purchaseOrders.map((p: any) => [p.status, p.expectedDate])).toEqual(expect.arrayContaining([['dispatched', '2026-12-17']]));
+    expect(['approved', 'out_for_delivery'].map((s) => owner.orders.filter((o: any) => o.status === s).length)).toEqual([1, 1]);
+  });
+  it('never shows something in the sample that has not happened yet, whatever the hour', () => {
+    for (const now of ['2026-12-23T18:50:00.000Z', '2026-12-24T01:00:00.000Z', '2026-12-24T05:10:00.000Z', '2026-12-24T17:00:00.000Z']) {
+      const d = sampleCompany(now);
+      expect((JSON.stringify(d).match(/20\d\d-\d\d-\d\dT[\d:.]+Z/g) || []).filter((t) => t > now)).toEqual([]);
+      expect(d.attendance.every((a) => a.date === istDate(now))).toBe(true);
+    }
   });
 });
 
 describe('workspace engine mirror', () => {
-  it('stays identical to the frontend copy', async () => {
+  it('stays identical to the frontend copy, and so does the sample company', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
-    const backend = fs.readFileSync(path.resolve(__dirname, '../engines/workspace.engine.ts'), 'utf8');
-    const frontend = fs.readFileSync(path.resolve(__dirname, '../../../frontend/src/workspace/engine.ts'), 'utf8');
-    expect(frontend).toBe(backend);
+    const read = (file: string) => fs.readFileSync(path.resolve(__dirname, file), 'utf8');
+    expect(read('../../../frontend/src/workspace/engine.ts')).toBe(read('../engines/workspace.engine.ts'));
+    expect(read('../../../frontend/src/workspace/plans.ts')).toBe(read('../engines/plans.ts'));
+    expect(read('../../../frontend/src/workspace/sample.ts')).toBe(read('../engines/workspace.sample.ts').replace("'./workspace.engine'", "'./engine'"));
   });
 });
 

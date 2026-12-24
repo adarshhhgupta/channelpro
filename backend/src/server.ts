@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
-import { demoLogin, login } from './controllers/auth.controller';
+import { demoLogin } from './controllers/auth.controller';
 import { askDataRateLimiter, clientErrorLimiter, loginRateLimiter, requireAuth, requireRole } from './middleware/auth';
 import { ask, askAssistant, askPolicy } from './controllers/assistant.controller';
 import * as ops from './controllers/ops.controller';
@@ -17,7 +17,6 @@ import {
   batchReturns,
   confirmGoodsReceipt,
   createReturnRequest,
-  getAllocationQueue,
   getGoodsReceipts,
   getProducts,
   getReturnBatches,
@@ -27,7 +26,7 @@ import {
   shipReturnBatch,
   verifyReturnRequest,
 } from './controllers/inventory.controller';
-import { getBillingAndInvoices, getProfitAndLoss, payInvoice } from './controllers/finance.controller';
+import { getBillingAndInvoices, payInvoice } from './controllers/finance.controller';
 import {
   approvePurchaseOrderHandler,
   createReorderDraftsHandler,
@@ -42,13 +41,13 @@ import {
   sendReminderHandler,
 } from './controllers/insights.controller';
 import { booksCommand, booksReport } from './controllers/books.controller';
-import { requireToken, requireWorkspace, wsAction, wsLogin, wsPinLogin, wsPublicInfo, wsSignup, wsState } from './controllers/workspace.controller';
+import { requireToken, requireWorkspace, wsAction, wsDemo, wsLogin, wsPinLogin, wsPublicInfo, wsSignup, wsState } from './controllers/workspace.controller';
 import { forecastFor, planDeliveries, riskFor } from './services/smart.service';
 import { ForbiddenError } from './repositories/errors';
 import { logger } from './lib/logger';
 import { probeStore, runLifecycle, startUp, startup } from './lifecycle';
 import { eventLoopLagMs, installErrorHandler, installSafety, safe } from './middleware/safety';
-import { activeWsStore } from './repositories/workspace.store';
+import { loadWorkspace } from './repositories/workspace.store';
 import { handleRouteError } from './repositories/errors';
 import { activeStore } from './repositories/store';
 
@@ -96,7 +95,6 @@ app.get('/api/ready', safe(async (_req, res) => {
 }));
 
 // Auth Routes
-app.post('/api/auth/login', loginRateLimiter, login);
 app.post('/api/auth/demo-login', loginRateLimiter, demoLogin);
 
 // Orders & Exceptions Routes
@@ -112,7 +110,6 @@ app.get('/api/products', requireAuth, getProducts);
 app.get('/api/stock-ledger', requireAuth, requireRole('distributor', 'warehouse_staff'), getStockLedger);
 app.get('/api/goods-receipts', requireAuth, requireRole('distributor', 'warehouse_staff', 'manufacturer'), getGoodsReceipts);
 app.post('/api/goods-receipts/confirm', requireAuth, requireRole('warehouse_staff', 'distributor'), confirmGoodsReceipt);
-app.get('/api/allocation-queue', requireAuth, requireRole('distributor', 'warehouse_staff'), getAllocationQueue);
 
 // Returns / RMA Routes
 app.get('/api/returns', requireAuth, requireRole('distributor', 'warehouse_staff', 'retailer', 'manufacturer'), getReturnRequests);
@@ -126,7 +123,6 @@ app.post('/api/returns/batches/:id/credit-note', requireAuth, requireRole('manuf
 // Finance Routes
 app.get('/api/finance/billing', requireAuth, requireRole('distributor'), getBillingAndInvoices);
 app.post('/api/finance/invoices/:id/pay', requireAuth, requireRole('distributor', 'retailer'), payInvoice);
-app.get('/api/finance/pnl', requireAuth, requireRole('distributor'), getProfitAndLoss);
 
 // Receivables, reminders & UPI links (reminders are simulated, no external API)
 app.get('/api/finance/receivables', requireAuth, requireRole('distributor'), getReceivablesHandler);
@@ -154,6 +150,7 @@ app.post('/api/books/commands/:name', requireAuth, requireRole('distributor', 'w
 
 // Workspaces: each subscribed distributor's own data, staff, retailers and manufacturers
 app.get('/api/ws/info', wsPublicInfo);
+app.post('/api/ws/demo', wsDemo);
 app.post('/api/ws/signup', loginRateLimiter, wsSignup);
 app.post('/api/ws/login', loginRateLimiter, wsLogin);
 app.post('/api/ws/pin-login', loginRateLimiter, wsPinLogin);
@@ -164,9 +161,9 @@ app.post('/api/assistant/ask', askPolicy);
 app.post('/api/ws/ask', requireWorkspace, askDataRateLimiter, safe(ask));
 
 // Smart tools for the owner (heavy work runs on a worker thread)
-app.get('/api/ws/insights/forecast', requireWorkspace, ops.ownerRoute(async (_req, acc) => forecastFor(await activeWsStore.load(acc.tenantId), new Date().toISOString())));
-app.get('/api/ws/insights/risk', requireWorkspace, ops.ownerRoute(async (_req, acc) => riskFor(await activeWsStore.load(acc.tenantId), new Date().toISOString())));
-app.post('/api/ws/routes/plan', requireWorkspace, ops.ownerRoute(async (req, acc) => planDeliveries(await activeWsStore.load(acc.tenantId), req.body || {})));
+app.get('/api/ws/insights/forecast', requireWorkspace, ops.ownerRoute(async (_req, acc) => forecastFor(await loadWorkspace(acc.tenantId), new Date().toISOString())));
+app.get('/api/ws/insights/risk', requireWorkspace, ops.ownerRoute(async (_req, acc) => riskFor(await loadWorkspace(acc.tenantId), new Date().toISOString())));
+app.post('/api/ws/routes/plan', requireWorkspace, ops.ownerRoute(async (req, acc) => planDeliveries(await loadWorkspace(acc.tenantId), req.body || {})));
 
 // Audit trail
 app.get('/api/ws/audit', requireWorkspace, ops.getAudit);

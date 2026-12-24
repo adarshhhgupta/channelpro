@@ -37,12 +37,12 @@ describe('cost safety', () => {
     const { callMl } = await import('../lib/mlService');
     const f = vi.fn(async () => new Response('{}'));
     vi.stubGlobal('fetch', f);
-    await expect(callMl('/x', {})).rejects.toThrow('switched off');
+    await expect(callMl('tnt_1', '/x', {})).rejects.toThrow('switched off');
     vi.stubEnv('ASSISTANT_KEY', 'k');
     vi.stubEnv('LLM_DAILY_MAX', '2');
-    await callMl('/x', {});
-    await callMl('/x', {});
-    await expect(callMl('/x', {})).rejects.toThrow('Daily limit');
+    await callMl('tnt_1', '/x', {});
+    await callMl('tnt_1', '/x', {});
+    await expect(callMl('tnt_1', '/x', {})).rejects.toThrow('Daily limit');
     expect(f).toHaveBeenCalledTimes(2);
   });
 });

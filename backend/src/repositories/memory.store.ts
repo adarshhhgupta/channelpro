@@ -1,11 +1,5 @@
 import { db, ExceptionRequest, Order, ReturnRequest, UserRecord, UserRole } from '../db';
 import {
-  AllocationCandidate,
-  AllocationResult,
-  AllocationStrategy,
-  computeScarceAllocation,
-} from '../engines/allocation.engine';
-import {
   DEFAULT_DISCOUNT_RULES,
   DiscountRule,
   evaluateBatch,
@@ -33,7 +27,6 @@ import type {
   PayInvoiceResult,
   PlaceOrderInput,
   ProductWithStatus,
-  ProfitLossResponse,
   ReturnBatchRecord,
   StockBatchRecord,
   StockLedgerResponse,
@@ -145,11 +138,6 @@ export class InMemoryChannelProStore implements ChannelProStore {
 
   async healthCheck(): Promise<StoreHealth> {
     return { mode: 'memory', ok: true };
-  }
-
-  async findUserByEmail(email: string): Promise<UserRecord | null> {
-    const normalized = email.trim().toLowerCase();
-    return db.users.find((u) => u.email.toLowerCase() === normalized) || null;
   }
 
   async findDemoUserByRole(role: UserRole): Promise<UserRecord | null> {
@@ -496,31 +484,6 @@ export class InMemoryChannelProStore implements ChannelProStore {
     };
   }
 
-  async getAllocationQueue(sku: string, strategy: AllocationStrategy): Promise<AllocationResult> {
-    const product = db.products.find((p) => p.sku === sku);
-    const availableStock = product ? product.currentStock : 0;
-
-    const pendingOrders = db.orders.filter(
-      (o) => o.status === 'placed' || o.status === 'payment_check' || o.status === 'held'
-    );
-
-    const candidates: AllocationCandidate[] = [];
-    for (const order of pendingOrders) {
-      const item = order.items.find((i) => i.sku === sku);
-      if (!item || item.requestedQty <= 0) continue;
-      const retailer = db.retailers.find((r) => r.id === order.retailerId);
-      candidates.push({
-        orderId: order.id,
-        retailerName: order.retailerName,
-        retailerTier: retailer?.tier,
-        createdAt: order.createdAt,
-        requestedQty: item.requestedQty,
-      });
-    }
-
-    return computeScarceAllocation(sku, availableStock, candidates, strategy);
-  }
-
   async getReturnRequests(): Promise<ReturnRequest[]> {
     return db.returnRequests;
   }
@@ -675,27 +638,6 @@ export class InMemoryChannelProStore implements ChannelProStore {
     }
 
     return { invoice, orderReleased };
-  }
-
-  async getProfitAndLoss(): Promise<ProfitLossResponse> {
-    return {
-      snapshot: {
-        revenue: 485000,
-        costOfGoods: 378000,
-        grossMargin: 107000,
-        grossMarginPercent: '22.06%',
-        flaggedBadDebt: 21000,
-        netProfit: 86000,
-      },
-      monthlyHistory: [
-        { month: 'Mar 2026', revenue: 410000, cost: 320000, margin: 90000 },
-        { month: 'Apr 2026', revenue: 445000, cost: 345000, margin: 100000 },
-        { month: 'May 2026', revenue: 430000, cost: 338000, margin: 92000 },
-        { month: 'Jun 2026', revenue: 460000, cost: 358000, margin: 102000 },
-        { month: 'Jul 2026', revenue: 472000, cost: 367000, margin: 105000 },
-        { month: 'Aug 2026 (Est)', revenue: 485000, cost: 378000, margin: 107000 },
-      ],
-    };
   }
 
   async getManufacturerPOs(): Promise<ManufacturerPORecord[]> {

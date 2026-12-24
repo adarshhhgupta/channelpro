@@ -17,14 +17,10 @@ describe.skipIf(!hasPg)('text-to-SQL restricted role (PostgreSQL)', () => {
 
   beforeAll(async () => {
     await (await import('../db/migrate')).runMigrations();
-    const { ensureDemoWorkspace } = await import('../services/workspace.demo');
-    const { DEMO } = await import('../engines/workspace.engine');
-    await ensureDemoWorkspace();
     const request = (await import('supertest')).default;
     const app = (await import('../server')).app;
     const tag = Math.random().toString(36).slice(2, 8);
-    const demo = await request(app).post('/api/ws/login').send({ email: DEMO.ownerEmail, password: DEMO.ownerPassword });
-    demoTenant = demo.body.view.me.tenantId;
+    demoTenant = (await (await import('./sample')).saveSample()).id;
     const fresh = await request(app)
       .post('/api/ws/signup')
       .send({ companyName: 'Sql Isolated', ownerName: 'Fresh', email: `sql-${tag}@example.com`, password: 'Secret123', phone: `98${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, city: 'Mysuru', plan: 'starter' });

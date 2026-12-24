@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
-import { Account, DEMO, isWsCommand, PLANS, STAFF_CATEGORIES } from '../engines/workspace.engine';
+import { Account, isWsCommand, PLANS, STAFF_CATEGORIES } from '../engines/workspace.engine';
 import { handleRouteError, NotFoundError } from '../repositories/errors';
+import { openVisit } from '../services/demo.service';
 import { currentAccount, ownerLogin, pinLogin, runAction, signup, stateFor, verifyWsToken, WsClaims } from '../services/workspace.service';
 
 declare global {
@@ -44,12 +45,16 @@ export function requireWorkspace(req: Request, res: Response, next: NextFunction
 /** Sends a view with its tag, which the app returns when it asks again. */
 const reply = (res: Response, { tag, ...body }: { tag: string } & Record<string, unknown>) => res.set('ETag', tag).json(body);
 
-export const wsPublicInfo = (_req: Request, res: Response) =>
-  res.json({
-    plans: PLANS,
-    staffCategories: STAFF_CATEGORIES,
-    demo: process.env.WS_DEMO === 'false' ? null : { code: DEMO.code, ownerEmail: DEMO.ownerEmail, ownerPassword: DEMO.ownerPassword, pin: DEMO.pin, logins: DEMO.logins },
-  });
+export const wsPublicInfo = (_req: Request, res: Response) => res.json({ plans: PLANS, staffCategories: STAFF_CATEGORIES });
+
+/** Brings the server up to date with what a visitor did in the live demo. */
+export const wsDemo = async (req: Request, res: Response) => {
+  try {
+    return res.json(await openVisit(req.body));
+  } catch (err) {
+    return handleRouteError(res, err);
+  }
+};
 
 export const wsSignup = async (req: Request, res: Response) => {
   try {

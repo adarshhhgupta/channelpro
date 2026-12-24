@@ -9,7 +9,6 @@ import type {
   UserRecord,
   UserRole,
 } from '../db';
-import type { AllocationResult, AllocationStrategy } from '../engines/allocation.engine';
 import type { DiscountRule } from '../engines/insights.engine';
 import { hasDatabaseUrl } from '../lib/pg';
 
@@ -54,18 +53,6 @@ export interface InvoiceRecord {
 export interface BillingResponse {
   retailersCreditLedger: RetailerCreditRecord[];
   invoices: InvoiceRecord[];
-}
-
-export interface ProfitLossResponse {
-  snapshot: {
-    revenue: number;
-    costOfGoods: number;
-    grossMargin: number;
-    grossMarginPercent: string;
-    flaggedBadDebt: number;
-    netProfit: number;
-  };
-  monthlyHistory: { month: string; revenue: number; cost: number; margin: number }[];
 }
 
 export interface ManufacturerPORecord {
@@ -234,7 +221,6 @@ export interface ChannelProStore {
   healthCheck(): Promise<StoreHealth>;
 
   // Auth
-  findUserByEmail(email: string): Promise<UserRecord | null>;
   findDemoUserByRole(role: UserRole): Promise<UserRecord | null>;
 
   // Orders & Exceptions
@@ -254,7 +240,6 @@ export interface ChannelProStore {
     receivedQty: number;
     verifiedBy?: string;
   }): Promise<ConfirmReceiptResult>;
-  getAllocationQueue(sku: string, strategy: AllocationStrategy): Promise<AllocationResult>;
 
   // Returns / RMA
   getReturnRequests(): Promise<ReturnRequest[]>;
@@ -273,7 +258,6 @@ export interface ChannelProStore {
   // Finance
   getBillingAndInvoices(): Promise<BillingResponse>;
   payInvoice(invoiceId: string): Promise<PayInvoiceResult>;
-  getProfitAndLoss(): Promise<ProfitLossResponse>;
 
   // Manufacturer
   getManufacturerPOs(): Promise<ManufacturerPORecord[]>;

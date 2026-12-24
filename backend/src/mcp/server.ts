@@ -3,7 +3,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import type { Account } from '../engines/workspace.engine';
-import { activeWsStore, WsStore } from '../repositories/workspace.store';
+import { storeFor, WsStore } from '../repositories/workspace.store';
 import { assertOwner, lowStockProducts, pendingDues, staffWorkload } from './tools';
 
 const asResult = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
@@ -13,7 +13,7 @@ const asResult = (value: unknown) => ({ content: [{ type: 'text' as const, text:
  * over here; none of the tool input schemas has a tenant/workspace field, so the model cannot
  * choose or override it. Tools are read-only.
  */
-export function buildMcpServer(acc: Account, store: WsStore = activeWsStore): McpServer {
+export function buildMcpServer(acc: Account, store: WsStore = storeFor(acc.tenantId)): McpServer {
   assertOwner(acc);
   const server = new McpServer({ name: 'channelpro-live-data', version: '1.0.0' });
   const load = () => store.load(acc.tenantId);

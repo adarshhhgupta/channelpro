@@ -8,12 +8,6 @@ import type {
   UserRecord,
   UserRole,
 } from '../db';
-import {
-  AllocationCandidate,
-  AllocationResult,
-  AllocationStrategy,
-  computeScarceAllocation,
-} from '../engines/allocation.engine';
 import { DEFAULT_DISCOUNT_RULES, DiscountRule, priceLineWithClearance } from '../engines/insights.engine';
 import { formatRupees, fromPaise, toPaise, toPgNumeric } from '../lib/money';
 import { checkDbHealth, query, withTransaction } from '../lib/pg';
@@ -42,7 +36,6 @@ import type {
   PayInvoiceResult,
   PlaceOrderInput,
   ProductWithStatus,
-  ProfitLossResponse,
   ReturnBatchRecord,
   StockBatchRecord,
   StockLedgerResponse,
@@ -72,37 +65,6 @@ export class PgChannelProStore implements ChannelProStore {
         error: err instanceof Error ? err.message : 'Unknown database error',
       };
     }
-  }
-
-  async findUserByEmail(email: string): Promise<UserRecord | null> {
-    const res = await query<{
-      id: string;
-      name: string;
-      email: string;
-      password_hash: string;
-      role: UserRole;
-      retailer_id: string | null;
-      manufacturer_id: string | null;
-      is_demo: boolean;
-    }>(
-      `SELECT id, name, email, password_hash, role, retailer_id, manufacturer_id, is_demo
-       FROM users
-       WHERE LOWER(email) = LOWER($1)
-       LIMIT 1`,
-      [email.trim()]
-    );
-    if (res.rowCount === 0) return null;
-    const row = res.rows[0];
-    return {
-      id: row.id,
-      name: row.name,
-      email: row.email,
-      passwordHash: row.password_hash,
-      role: row.role,
-      retailerId: row.retailer_id || undefined,
-      manufacturerId: row.manufacturer_id || undefined,
-      isDemo: Boolean(row.is_demo),
-    };
   }
 
   async findDemoUserByRole(role: UserRole): Promise<UserRecord | null> {
@@ -1074,40 +1036,6 @@ export class PgChannelProStore implements ChannelProStore {
     });
   }
 
-  async getAllocationQueue(sku: string, strategy: AllocationStrategy): Promise<AllocationResult> {
-    const balRes = await query<{ total: string }>(
-      `SELECT COALESCE(SUM(quantity), 0) AS total FROM stock_batches WHERE sku = $1`,
-      [sku]
-    );
-    const availableStock = Number(balRes.rows[0]?.total || 0);
-
-    const candRes = await query<{
-      order_id: string;
-      retailer_name: string;
-      tier: string;
-      created_at: Date;
-      requested_qty: number;
-    }>(
-      `SELECT o.id AS order_id, r.name AS retailer_name, r.tier, o.created_at, oi.requested_qty
-       FROM orders o
-       JOIN order_items oi ON oi.order_id = o.id
-       JOIN retailers r ON r.id = o.retailer_id
-       WHERE o.status IN ('placed', 'payment_check', 'held')
-         AND oi.sku = $1`,
-      [sku]
-    );
-
-    const candidates: AllocationCandidate[] = candRes.rows.map((row) => ({
-      orderId: row.order_id,
-      retailerName: row.retailer_name,
-      retailerTier: row.tier,
-      createdAt: new Date(row.created_at).toISOString(),
-      requestedQty: Number(row.requested_qty),
-    }));
-
-    return computeScarceAllocation(sku, availableStock, candidates, strategy);
-  }
-
   async getReturnRequests(): Promise<ReturnRequest[]> {
     const res = await query<{
       id: string;
@@ -1656,65 +1584,6 @@ export class PgChannelProStore implements ChannelProStore {
         orderReleased,
       };
     });
-  }
-
-  async getProfitAndLoss(): Promise<ProfitLossResponse> {
-    const totRes = await query<{ revenue: string; cost: string }>(
-      `SELECT
-         COALESCE(SUM(oi.subtotal), 0) AS revenue,
-         COALESCE(SUM(oi.requested_qty * p.cost_price), 0) AS cost
-       FROM orders o
-       JOIN order_items oi ON oi.order_id = o.id
-       JOIN products p ON p.sku = oi.sku
-       WHERE o.status IN ('approved', 'dispatched', 'delivered')`
-    );
-
-    const badDebtRes = await query<{ bad_debt: string }>(
-      `SELECT COALESCE(SUM(amount), 0) AS bad_debt FROM invoices WHERE status = 'bad_debt'`
-    );
-
-    const revPaise = toPaise(totRes.rows[0]?.revenue || '0');
-    const costPaise = toPaise(totRes.rows[0]?.cost || '0');
-    const marginPaise = revPaise - costPaise;
-    const badDebtPaise = toPaise(badDebtRes.rows[0]?.bad_debt || '0');
-    const netPaise = marginPaise - badDebtPaise;
-    const marginPct =
-      revPaise > 0 ? `${((marginPaise / revPaise) * 100).toFixed(2)}%` : '0.00%';
-
-    const histRes = await query<{ month: string; revenue: string; cost: string }>(
-      `SELECT
-         TO_CHAR(DATE_TRUNC('month', o.created_at), 'Mon YYYY') AS month,
-         COALESCE(SUM(oi.subtotal), 0) AS revenue,
-         COALESCE(SUM(oi.requested_qty * p.cost_price), 0) AS cost
-       FROM orders o
-       JOIN order_items oi ON oi.order_id = o.id
-       JOIN products p ON p.sku = oi.sku
-       WHERE o.status IN ('approved', 'dispatched', 'delivered')
-       GROUP BY DATE_TRUNC('month', o.created_at)
-       ORDER BY DATE_TRUNC('month', o.created_at) ASC
-       LIMIT 6`
-    );
-
-    return {
-      snapshot: {
-        revenue: fromPaise(revPaise),
-        costOfGoods: fromPaise(costPaise),
-        grossMargin: fromPaise(marginPaise),
-        grossMarginPercent: marginPct,
-        flaggedBadDebt: fromPaise(badDebtPaise),
-        netProfit: fromPaise(netPaise),
-      },
-      monthlyHistory: histRes.rows.map((h) => {
-        const r = toPaise(h.revenue);
-        const c = toPaise(h.cost);
-        return {
-          month: h.month,
-          revenue: fromPaise(r),
-          cost: fromPaise(c),
-          margin: fromPaise(r - c),
-        };
-      }),
-    };
   }
 
   async getManufacturerPOs(): Promise<ManufacturerPORecord[]> {

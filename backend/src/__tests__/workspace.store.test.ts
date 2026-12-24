@@ -1,12 +1,12 @@
 import { Client } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { type Account, emptyWsData, istDate, type Tenant, viewFor, type WsCommand } from '../engines/workspace.engine';
+import { type Account, emptyWsData, type Tenant, viewFor, type WsCommand } from '../engines/workspace.engine';
 import { TakeTurns, LruCache } from '../lib/resilience';
 import { firstBroken } from '../ops/audit';
-import { MemoryWsStore, PgWsStore, type WsStore } from '../repositories/workspace.store';
+import { type DemoStep, playStep, SAMPLE_OWNER, sampleCompany } from '../engines/workspace.sample';
+import { activeWsStore, demos, PgWsStore, type WsStore } from '../repositories/workspace.store';
 import { runAction, type WsClaims } from '../services/workspace.service';
-import { buildDemoWorkspace, ensureDemoWorkspace } from '../services/workspace.demo';
 
 /**
  * The parts of saving that go wrong only in real life: two servers at once, a tap that arrives twice,
@@ -56,37 +56,77 @@ describe('waiting in line', () => {
   });
 });
 
-describe('demo workspace', () => {
-  it('starts over each day, keeps logins working, and never touches anybody else', async () => {
-    const store = new MemoryWsStore();
-    const other = await company(store);
-    await ensureDemoWorkspace(store, '2026-12-24T03:00:00.000Z');
-    const first = await store.read('tnt_demo');
-    const owner: WsClaims = { ws: 1, tid: 'tnt_demo', aid: 'acc_demo_owner', role: 'owner' };
-    await act(store, owner, 'readNotifications', {});
-    await ensureDemoWorkspace(store, '2026-12-24T18:00:00.000Z'); // same day in India: visitors keep their changes
-    expect((await store.read('tnt_demo')).version).toBe(first.version + 1);
+describe('a visit to the live demo', () => {
+  const visit = (steps: DemoStep[] = [], id = `visit${tag}one`) => ({ id, from: new Date().toISOString(), steps });
+  const as = (token: string) => ({ Authorization: `Bearer ${token}` });
 
-    await ensureDemoWorkspace(store, '2026-12-24T18:31:00.000Z'); // past midnight in India
-    const next = await store.read('tnt_demo');
-    const view = viewFor(next.data, next.data.accounts.find((a) => a.id === owner.aid)!, '2026-12-24T18:31:00.000Z') as any;
-    expect(view.dashboard.today).toBe('2026-12-25');
-    expect(view.dashboard.salesToday).toBeGreaterThan(0);
-    expect(view.dashboard.collectedToday).toBeGreaterThan(0);
-    expect(view.dashboard.staffToday.filter((s: any) => s.checkIn).length).toBeGreaterThanOrEqual(3);
-    expect(next.data.accounts.map((a) => a.id).sort()).toEqual(first.data.accounts.map((a) => a.id).sort());
+  it('brings the server to the same point as the browser, and plays only what is new', async () => {
+    const { app } = await import('../server');
+    const v = visit();
+    let data = sampleCompany(v.from);
+    /** What the browser does when the visitor presses something. */
+    const press = (who: string, name: WsCommand, body: object) => {
+      const step = { who, at: new Date().toISOString(), name, body };
+      const done = playStep(data, step, v.steps.length);
+      data = done.data;
+      v.steps.push(step);
+      return done.result as any;
+    };
+    const open = async () => (await request(app).post('/api/ws/demo').send(v)).body.token as string;
+    const same = async () => {
+      const there = (await request(app).get('/api/ws/state').set(as(await open()))).body;
+      const here = viewFor(data, data.accounts.find((a) => a.id === SAMPLE_OWNER)!, new Date().toISOString()) as any;
+      for (const what of ['orders', 'products', 'invoices', 'accounts', 'purchaseOrders', 'stockMoves'] as const) expect(there[what].map(({ tenantId: _t, ...x }: any) => x), what).toEqual(here[what].map(({ tenantId: _t, ...x }: any) => x));
+    };
+    await same();
+    const krishna = data.orders.find((o) => o.status === 'placed' && o.total === 237000)!;
+    press(SAMPLE_OWNER, 'approveOrder', { id: krishna.id });
+    const asha = press(SAMPLE_OWNER, 'addStaff', { name: 'Asha', category: 'delivery', phone: '9876599999' }).account.id;
+    await same();
+    press(SAMPLE_OWNER, 'assignDelivery', { id: krishna.id, staffId: asha });
+    press(asha, 'markDelivered', { id: krishna.id }); // by somebody who joined during the visit
+    await Promise.all([open(), open(), open()]); // three pages ask at once
+    await same();
 
-    const mine = (await store.read(other.id)).data;
-    await store.restartDemo(mine);
-    expect((await store.read(other.id)).data).toBe(mine); // refused: not a demo
+    // It all shows in the history, which is still unbroken.
+    const token = await open();
+    const audit = (await request(app).get('/api/ws/audit').set(as(token))).body.entries;
+    expect(audit.map((e: any) => [e.actorName, e.action])).toEqual([['Asha', 'markDelivered'], ['Ganesh Rao', 'assignDelivery'], ['Ganesh Rao', 'addStaff'], ['Ganesh Rao', 'approveOrder']]);
+    expect((await request(app).get('/api/ws/audit/verify').set(as(token))).body).toEqual({ ok: true, checked: 4 });
+    // After a restart the same visit makes the same company again.
+    demos.delete(`demo_${v.id}`);
+    expect((await request(app).get('/api/ws/state').set(as(token))).status).toBe(401);
+    await same();
   });
-  it('never shows something that has not happened yet, whatever the hour', () => {
-    for (const now of ['2026-12-23T18:50:00.000Z', '2026-12-24T01:00:00.000Z', '2026-12-24T05:10:00.000Z', '2026-12-24T17:00:00.000Z']) {
-      const d = buildDemoWorkspace(now);
-      const late = (JSON.stringify(d).match(/20\d\d-\d\d-\d\dT[\d:.]+Z/g) || []).filter((t) => t > now);
-      expect(late).toEqual([]);
-      expect(d.attendance.every((a) => a.date === istDate(now))).toBe(true);
-    }
+
+  it('answers the smart pages, never touches the database, and cannot connect real accounts', async () => {
+    const { app } = await import('../server');
+    const { token } = (await request(app).post('/api/ws/demo').send(visit([], `visit${tag}two`))).body;
+    const forecast = await request(app).get('/api/ws/insights/forecast').set(as(token));
+    expect(forecast.body.products).toHaveLength(6);
+    expect(forecast.body.overall.errorPct).toBeLessThan(forecast.body.overall.naiveErrorPct);
+    const risk = await request(app).get('/api/ws/insights/risk').set(as(token));
+    expect(JSON.stringify(risk.body.alerts)).toContain('Annapurna Bazaar'); // the order with an extra zero
+    const parsed = await request(app).post('/api/ws/messages/parse').set(as(token)).send({ text: '20 cinthol soap and 5 honey' });
+    expect(parsed.body.items).toHaveLength(2);
+    const ask = await request(app).post('/api/ws/ask').set(as(token)).send({ question: 'who owes me money' });
+    expect(ask.body).toMatchObject({ via: 'live', topic: 'dues' });
+    expect((await request(app).put('/api/ws/integrations/razorpay').set(as(token)).send({ keyId: 'rzp_test_123456', keySecret: 'abcdefgh' })).status).toBe(403);
+    await expect(activeWsStore.read(`demo_visit${tag}two`)).rejects.toThrow('Workspace not found');
+  });
+
+  it('refuses what is not a visit, and skips what the rules refuse', async () => {
+    const { app } = await import('../server');
+    const send = async (body: object) => (await request(app).post('/api/ws/demo').send(body)).status;
+    expect(await send({})).toBe(400);
+    expect(await send({ ...visit(), id: '../../etc' })).toBe(400);
+    expect(await send({ ...visit(), from: '2020-01-01T00:00:00.000Z' })).toBe(400);
+    expect(await send({ ...visit(), from: 'yesterday' })).toBe(400);
+    expect(await send({ ...visit(), steps: Array(3001).fill({}) })).toBe(400);
+    const at = new Date().toISOString();
+    const odd = [null, 7, { who: 'acc_nobody', at, name: 'checkIn', body: {} }, { who: SAMPLE_OWNER, at, name: '__proto__', body: {} }, { who: SAMPLE_OWNER, at: 'soon', name: 'addExpense', body: { category: 'Tea', amount: 100 } }, { who: SAMPLE_OWNER, at, name: 'approveOrder', body: null }] as unknown as DemoStep[];
+    const { token } = (await request(app).post('/api/ws/demo').send(visit(odd, `visit${tag}odd`))).body;
+    expect((await request(app).get('/api/ws/audit').set(as(token))).body.entries).toEqual([]);
   });
 });
 
@@ -258,23 +298,6 @@ describe.skipIf(!hasPg)('workspace storage (PostgreSQL)', () => {
     await expect(store.createWorkspace(again)).rejects.toThrow('already exists');
     await expect(store.createWorkspace({ ...again, tenant: { ...again.tenant, code: before.data.tenant.code } })).rejects.toThrow('workspace code');
     await expect(store.read(`${id}b`)).rejects.toThrow('Workspace not found');
-  });
-
-  it('renews the demo in the database once, while someone is using it', async () => {
-    const [a, b] = [new PgWsStore(), new PgWsStore()];
-    await ensureDemoWorkspace(a);
-    const { query } = await import('../lib/pg');
-    await query(`UPDATE ws_tenants SET created_at = created_at - INTERVAL '3 days' WHERE id = 'tnt_demo'`); // made three days ago
-    const tenants = Number((await query('SELECT count(*) AS n FROM ws_tenants')).rows[0].n);
-    const old = await a.read('tnt_demo');
-    const owner: WsClaims = { ws: 1, tid: 'tnt_demo', aid: 'acc_demo_owner', role: 'owner' };
-    await Promise.all([ensureDemoWorkspace(a), ensureDemoWorkspace(b), act(a, owner, 'readNotifications', {})]);
-    const now = await b.read('tnt_demo');
-    expect(now.version).toBeGreaterThan(old.version);
-    expect(now.version).toBeLessThanOrEqual(old.version + 2); // renewed once, plus the visitor's change
-    expect(now.data.orders.some((o) => istDate(o.createdAt) === istDate(new Date().toISOString()))).toBe(true);
-    expect((await a.read('tnt_demo')).data).toEqual(now.data);
-    expect(Number((await query('SELECT count(*) AS n FROM ws_tenants')).rows[0].n)).toBe(tenants);
   });
 });
 

@@ -15,8 +15,6 @@ describe(`Workspace API (${hasPg ? 'PostgreSQL' : 'Memory'})`, () => {
   beforeAll(async () => {
     if (hasPg) await (await import('../db/migrate')).runMigrations();
     app = (await import('../server')).app;
-    const { ensureDemoWorkspace } = await import('../services/workspace.demo');
-    await ensureDemoWorkspace();
   });
 
   afterAll(async () => {
@@ -88,16 +86,12 @@ describe(`Workspace API (${hasPg ? 'PostgreSQL' : 'Memory'})`, () => {
     expect(weak.status).toBe(400);
   });
 
-  it('serves the demo workspace and keeps workspace tokens off the old API', async () => {
+  it('keeps workspace tokens off the old API, and has no public login', async () => {
     const info = await request(app).get('/api/ws/info');
     expect(info.body.plans).toHaveLength(3);
-    const demo = info.body.demo;
-    const owner = await request(app).post('/api/ws/login').send({ email: demo.ownerEmail, password: demo.ownerPassword });
-    expect(owner.status).toBe(200);
-    expect(owner.body.view.dashboard.ordersToApprove).toBeGreaterThanOrEqual(0);
-    const retailer = await request(app).post('/api/ws/pin-login').send({ code: demo.code, phone: '9876500011', pin: demo.pin });
-    expect(retailer.body.view.role).toBe('retailer');
-    const old = await request(app).get('/api/products').set({ Authorization: `Bearer ${owner.body.token}` });
+    expect(JSON.stringify(info.body)).not.toMatch(/password|pin/i);
+    const { token } = await signup('Epsilon Traders');
+    const old = await request(app).get('/api/products').set({ Authorization: `Bearer ${token}` });
     expect(old.status).toBe(401);
     const noAuth = await request(app).get('/api/ws/state');
     expect(noAuth.status).toBe(401);

@@ -1,8 +1,9 @@
+import { isVisit } from '../engines/workspace.sample';
 import { CircuitBreaker } from './resilience';
 
 /**
- * The optional Python service that uses a paid language model. Off unless ASSISTANT_KEY is set, and
- * capped per day, so it can never cost money by accident.
+ * The optional Python service that uses a paid language model. Off unless ASSISTANT_KEY is set, capped
+ * per day, and never used for visitors of the demo, so it can never cost money by accident.
  */
 export const mlBreaker = new CircuitBreaker('assistant service', 3, 45_000);
 const base = () => (process.env.ML_SERVICE_URL || (process.env.RENDER ? 'https://channelpro-ml.onrender.com' : 'http://localhost:8000')).replace(/\/+$/, '');
@@ -28,8 +29,8 @@ function spend(): void {
   used += 1;
 }
 
-export const callMl = (path: string, body: unknown): Promise<Response> => {
-  if (!llmEnabled()) return Promise.reject(new LlmLimitError('Paid AI is switched off'));
+export const callMl = (tenantId: string, path: string, body: unknown): Promise<Response> => {
+  if (!llmEnabled() || isVisit(tenantId)) return Promise.reject(new LlmLimitError('Paid AI is switched off'));
   return mlBreaker.run(async () => {
     spend();
     const res = await fetch(`${base()}${path}`, {

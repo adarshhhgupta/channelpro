@@ -22,14 +22,7 @@ describe('text-to-SQL endpoint (generator and database mocked)', () => {
     process.env.ASSISTANT_KEY = 'test'; // paid AI is off by default
     process.env.LLM_DAILY_MAX = '1000';
     app = (await import('../server')).app;
-    const { ensureDemoWorkspace } = await import('../services/workspace.demo');
-    const { DEMO } = await import('../engines/workspace.engine');
-    await ensureDemoWorkspace();
-    const o = await request(app).post('/api/ws/login').send({ email: DEMO.ownerEmail, password: DEMO.ownerPassword });
-    ownerToken = o.body.token;
-    ownerTenantId = o.body.view.me.tenantId;
-    const s = await request(app).post('/api/ws/pin-login').send({ code: DEMO.code, phone: '9876500001', pin: DEMO.pin });
-    staffToken = s.body.token;
+    ({ owner: ownerToken, driver: staffToken, id: ownerTenantId } = await (await import('./sample')).saveSample());
   });
 
   beforeEach(() => {
@@ -74,6 +67,22 @@ describe('text-to-SQL endpoint (generator and database mocked)', () => {
     delete process.env.TEXT_TO_SQL_DATABASE_URL;
     expect((await ask(ownerToken)).status).toBe(503);
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it('never spends money on a visitor of the demo', async () => {
+    const f = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ sql: 'select 1', answer: 'paid' }) }));
+    vi.stubGlobal('fetch', f);
+    const { token } = (await request(app).post('/api/ws/demo').send({ id: 'visitoraskingthings', from: new Date().toISOString(), steps: [] })).body;
+    expect((await ask(token)).status).toBe(503);
+    for (const path of ['/api/ws/ask', '/api/ws/assistant/ask']) {
+      for (const question of ['average order value by area last month', 'Explain how a distributor should set prices']) {
+        const r = await request(app).post(path).set('Authorization', `Bearer ${token}`).send({ question });
+        expect([r.status, r.body.via], question).toEqual([200, expect.stringMatching(/^(live|policy)$/)]);
+      }
+    }
+    expect(f).not.toHaveBeenCalled();
+    await request(app).post('/api/ws/assistant/ask').set('Authorization', `Bearer ${ownerToken}`).send({ question: 'Explain how a distributor should set prices' });
+    expect(f).toHaveBeenCalledTimes(1); // a real account may
   });
 
   it('validates the question, handles generator failure and hides database errors', async () => {

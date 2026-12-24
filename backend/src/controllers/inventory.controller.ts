@@ -1,5 +1,4 @@
 import { Request, Response } from 'express';
-import { AllocationStrategy } from '../engines/allocation.engine';
 import { handleRouteError } from '../repositories/errors';
 import { activeStore } from '../repositories/store';
 
@@ -39,18 +38,6 @@ export const confirmGoodsReceipt = async (req: Request, res: Response) => {
       receivedQty: Number(receivedQty),
       verifiedBy: verifiedBy || req.user?.email,
     });
-    return res.json(result);
-  } catch (err) {
-    return handleRouteError(res, err);
-  }
-};
-
-export const getAllocationQueue = async (req: Request, res: Response) => {
-  try {
-    const targetSku = typeof req.query.sku === 'string' ? req.query.sku : 'CH-NICO-4MG';
-    const targetStrategy: AllocationStrategy =
-      req.query.strategy === 'pro-rata' ? 'pro-rata' : 'priority-weighted';
-    const result = await activeStore.getAllocationQueue(targetSku, targetStrategy);
     return res.json(result);
   } catch (err) {
     return handleRouteError(res, err);

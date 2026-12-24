@@ -7,9 +7,9 @@ import { captureError } from '../lib/monitoring';
 import { logger } from '../lib/logger';
 import { sha256, validHmac } from '../lib/secretbox';
 import { AuditEntry, firstBroken } from '../ops/audit';
-import { activeOps, Provider } from '../ops/ops.store';
+import type { Provider } from '../ops/ops.store';
 import { ForbiddenError, handleRouteError, NotFoundError, ValidationError } from '../repositories/errors';
-import { activeWsStore } from '../repositories/workspace.store';
+import { loadWorkspace, opsFor } from '../repositories/workspace.store';
 
 /** Runs a handler and turns whatever it throws into the right HTTP answer. */
 export const route = (h: (req: Request, acc: Account) => Promise<unknown>) => async (req: Request, res: Response) => {
@@ -39,7 +39,7 @@ export const createPaymentLink = route((req, acc) => payInvoice(acc, req.body?.i
 export const parseMessage = ownerRoute(async (req, acc) => {
   const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   if (!text) throw new ValidationError('Paste the message first');
-  const { items, unclear } = parseForWorkspace(await activeWsStore.load(acc.tenantId), text);
+  const { items, unclear } = parseForWorkspace(await loadWorkspace(acc.tenantId), text);
   return { items, unclear };
 });
 
@@ -47,7 +47,7 @@ export const parseMessage = ownerRoute(async (req, acc) => {
 
 export const getAudit = ownerRoute(async (req, acc) => {
   const before = Number(req.query.before) || undefined;
-  return { entries: await activeOps.listAudit(acc.tenantId, { before, limit: 50 }) };
+  return { entries: await opsFor(acc.tenantId).listAudit(acc.tenantId, { before, limit: 50 }) };
 });
 
 export const verifyAudit = ownerRoute(async (_req, acc) => {
@@ -56,7 +56,7 @@ export const verifyAudit = ownerRoute(async (_req, acc) => {
   let after = 0;
   let last: AuditEntry | null = null;
   for (;;) {
-    const page: AuditEntry[] = await activeOps.listAudit(acc.tenantId, { after, limit: 500, ascending: true });
+    const page: AuditEntry[] = await opsFor(acc.tenantId).listAudit(acc.tenantId, { after, limit: 500, ascending: true });
     if (!page.length) return { ok: true, checked };
     const broken: number | null = firstBroken(page, last);
     if (broken !== null) return { ok: false, checked, brokenAt: broken };

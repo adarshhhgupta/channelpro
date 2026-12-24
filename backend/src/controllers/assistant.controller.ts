@@ -1,9 +1,10 @@
 import { Request, Response } from 'express';
 import type { Account } from '../engines/workspace.engine';
+import { isVisit } from '../engines/workspace.sample';
 import { callMl, llmEnabled } from '../lib/mlService';
 import { routeQuestion } from '../ml/router';
 import { handleRouteError } from '../repositories/errors';
-import { activeWsStore } from '../repositories/workspace.store';
+import { loadWorkspace } from '../repositories/workspace.store';
 import { answerFromPolicy, smallTalk } from '../services/policy';
 import { answerDirectly } from '../services/smart.service';
 import { signWsToken } from '../services/workspace.service';
@@ -31,7 +32,7 @@ function readQuestion(req: Request): string | Reply {
 async function assistantReply(acc: Account, question: string): Promise<Reply> {
   if (llmEnabled()) {
     try {
-      const upstream = await callMl('/assistant/ask', { question, role: 'owner', mcp_token: signWsToken(acc, '2m') });
+      const upstream = await callMl(acc.tenantId, '/assistant/ask', { question, role: 'owner', mcp_token: signWsToken(acc, '2m') });
       const body = upstream.ok ? ((await upstream.json()) as Record<string, unknown>) : null;
       if (body && !body.error && body.answer) return { status: 200, body: { ...body, via: 'assistant' } };
     } catch {
@@ -41,7 +42,7 @@ async function assistantReply(acc: Account, question: string): Promise<Reply> {
   return { status: 200, body: { question, ...answerFromPolicy(question), via: 'policy' } };
 }
 
-/** POST /api/assistant/ask: the classic demo's assistant. Open to visitors, so it never uses paid AI. */
+/** POST /api/assistant/ask: answers from the policies. Open to everybody, so it never uses paid AI. */
 export const askPolicy = (req: Request, res: Response) => {
   const q = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
   if (!q) return res.status(400).json({ error: 'Please type a question' });
@@ -70,9 +71,10 @@ export const ask = async (req: Request, res: Response) => {
   try {
     const { route, confidence } = routeQuestion(q);
     if (route !== 'data' && route !== 'policy' && confidence >= 0.6) {
-      return res.json({ via: 'live', topic: route, confidence, ...(await answerDirectly(route, await activeWsStore.load(acc.tenantId), new Date().toISOString())) });
+      return res.json({ via: 'live', topic: route, confidence, ...(await answerDirectly(route, await loadWorkspace(acc.tenantId), new Date().toISOString())) });
     }
-    if (route === 'data' && confidence >= 0.5 && textSqlConfigured() && llmEnabled()) {
+    // A visitor's sample company is not in the database, so there is nothing to query for it.
+    if (route === 'data' && confidence >= 0.5 && textSqlConfigured() && llmEnabled() && !isVisit(acc.tenantId)) {
       const r = await runDataQuestion(acc, q.slice(0, 500));
       if (r.status === 200) {
         const rows = r.body.rows as Record<string, unknown>[];
