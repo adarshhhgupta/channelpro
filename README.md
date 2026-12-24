@@ -1,6 +1,11 @@
 <div align="center">
 
-# ChannelPro
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/channelpro-dark.svg" />
+    <img src="docs/logo/channelpro.svg" alt="ChannelPro" height="76" />
+  </picture>
+</h1>
 
 **Runs a distributor's whole day: orders, godown, deliveries, collections and the team.**
 
@@ -17,19 +22,21 @@ For FMCG, pharma and food distributors in India
 
 <br />
 
-<img src="docs/dashboard.png" alt="The owner's yard: a truck at the gate, racks in the godown, orders on the desk, a crate at the loading bay and vans on the road" width="92%" />
+<img src="docs/dashboard.png" alt="The owner's yard in 3D: a truck at the gate, racks in the godown, orders on the desk, a crate at the loading bay, a van at a shop and cash in front of the bank, with a list of what needs the owner now" width="92%" />
 
 </div>
 
 ---
 
-## One site, three places
+## Where everything is
 
 | Address | What it is |
 | :--- | :--- |
 | [`/`](https://channelpro-frontend.onrender.com) | **The main page.** What ChannelPro does, who sees what, and the plans. |
 | [`/demo`](https://channelpro-frontend.onrender.com/demo) | **The live demo.** The real app with a sample company, without a login. Every visitor gets a copy that nobody else sees. |
-| [`/app`](https://channelpro-frontend.onrender.com/app) | **A distributor's own account.** Sign up, add godowns, products, shops, manufacturers and staff, and work with real data. |
+| [`/free-trial`](https://channelpro-frontend.onrender.com/free-trial) | **A new account.** Three short steps, no card. It ends with a recovery code, the way back in when the password is forgotten. |
+| [`/login`](https://channelpro-frontend.onrender.com/login) | **The way back in.** For owners with email and password, for staff, shops and manufacturers with a PIN. |
+| [`/app`](https://channelpro-frontend.onrender.com/app) | **A distributor's own account.** Godowns, products, shops, manufacturers, staff, and work with real data. |
 
 The demo can be opened as anybody who works there: [delivery agent](https://channelpro-frontend.onrender.com/demo?as=delivery), [salesperson](https://channelpro-frontend.onrender.com/demo?as=sales), [collection agent](https://channelpro-frontend.onrender.com/demo?as=collection), [banking](https://channelpro-frontend.onrender.com/demo?as=banking), [godown labour](https://channelpro-frontend.onrender.com/demo?as=labour), [retail shop](https://channelpro-frontend.onrender.com/demo?as=retailer) or [manufacturer](https://channelpro-frontend.onrender.com/demo?as=manufacturer).
 
@@ -44,7 +51,7 @@ ChannelPro gives all of them one record. The owner, six kinds of staff, the shop
 
 ## What it does
 
-**The yard.** The owner's first page is a 3D picture of the business as it is right now. Trucks wait at the gate, the racks are as full as the stock, open orders lie on the desk and approved ones stand at the loading bay. Work is done right in it: check in a truck, press the rubber stamp to approve, drag a crate onto a van. A new owner starts with an empty page and builds the yard step by step.
+**The yard.** The business as it is right now, in 3D ([try it](https://channelpro-frontend.onrender.com/demo/yard)). Trucks wait at the gate, the racks are as full as the stock, open orders lie on the desk, approved ones stand at the loading bay, and collected cash waits in front of the bank. It can be moved and zoomed like a map, and the work is done right in it: check in a truck, press the rubber stamp to approve, drag a crate onto a van, note a payment, take the cash to the bank. A new owner starts with an empty page and builds the yard step by step.
 
 **Orders.** From a shop's own login, a salesperson, the phone or a WhatsApp message. Approval checks stock, credit limit and overdue bills, raises the bill and takes the goods out of stock.
 
@@ -89,7 +96,8 @@ flowchart LR
 - **Exactly once.** Versioned saves, idempotency keys, a transactional outbox and verified webhooks: a repeated tap, two servers at once or a lost connection never book anything twice.
 - **Hard to bring down.** A crash test cuts the database, floods the server and feeds it bad input on every push.
 - **Machine learning without libraries.** Forecasts, anomaly detection, late-payment risk and vehicle routing are written in TypeScript and measured against simple baselines.
-- **3D without libraries.** The yard and the road on the homepage are drawn on a canvas. Everything in them is a real button, so a keyboard and a screen reader reach it too. The homepage downloads 85 KB.
+- **No waiting for a server that is far away.** What the owner does is on the screen at once, worked out by the same rules in the browser. The server's answer takes its place; if it says no, the change is taken back.
+- **3D without libraries.** The yard, the road on the homepage and the pictures beside the login are drawn on a canvas. Everything in the yard is a real button, so a keyboard and a screen reader reach it too. The homepage downloads 95 KB.
 
 The reasons, the algorithms and the measured results are in **[docs/engineering.md](docs/engineering.md)**.
 
@@ -100,7 +108,7 @@ Every distributor's data is separate, and every table has row security switched 
 | Table | Holds |
 | :--- | :--- |
 | `ws_tenants` | One row for each distributor: company, plan, version number |
-| `ws_accounts` | Logins of owners, staff, shops and manufacturers |
+| `ws_accounts` | Logins of owners, staff, shops and manufacturers. Passwords, PINs and recovery codes only as hashes |
 | `ws_records` | Orders, products, stock, bills, payments and everything else, as JSON for each collection |
 | `ws_audit` | Who changed what. Each entry carries the hash of the one before, and edits are refused |
 | `ws_outbox`, `ws_inbox` | Messages to send, and webhooks already handled |
@@ -111,7 +119,7 @@ Every distributor's data is separate, and every table has row security switched 
 
 ## Run it on your computer
 
-You need Node.js 20. A database is optional: without one, the server keeps everything in memory.
+You need Node.js 20. A database is optional: without one, the server keeps the accounts you make in files on your computer, in `backend/.data`.
 
 ```bash
 git clone https://github.com/adarshhhgupta/channelpro.git
@@ -121,7 +129,7 @@ cd backend && npm install && npm run dev      # http://localhost:5000
 cd frontend && npm install && npm run dev     # http://localhost:3000, in a second terminal
 ```
 
-To keep the data, copy [`backend/.env.example`](backend/.env.example) to `backend/.env` and set `DATABASE_URL`. The server creates its tables when it starts. The other settings are explained in the same file.
+To use a real database, copy [`backend/.env.example`](backend/.env.example) to `backend/.env` and set `DATABASE_URL`. The server creates its tables when it starts. The other settings are explained in the same file.
 
 Or everything at once, with PostgreSQL and the AI service: `docker compose up --build`
 
@@ -168,6 +176,8 @@ Except where noted, requests need `Authorization: Bearer <token>` from one of th
 | `POST` | `/api/ws/signup` | Creates a distributor with a 14-day trial, and the owner's login (public) |
 | `POST` | `/api/ws/login` | Owner login with email and password (public) |
 | `POST` | `/api/ws/pin-login` | Staff, shop or manufacturer login with workspace code, phone and PIN (public) |
+| `POST` | `/api/ws/reset` | A new password for an owner who has the recovery code (public) |
+| `POST` | `/api/ws/my-login` | The owner changes email, password or recovery code, or logs out all other devices |
 | `POST` | `/api/ws/demo` | Replays a visit to the demo and gives a login for it (public) |
 | `GET` | `/api/ws/state` | Everything this login may see. Answers 304 when nothing changed |
 | `POST` | `/api/ws/actions/:name` | Does something: `createOrder`, `approveOrder`, `recordPayment`, `stockIn`, … |

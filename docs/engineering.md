@@ -52,11 +52,27 @@ can be created in Singapore.
 
 The free server sleeps after 15 quiet minutes. The homepage wakes it on opening (`frontend/src/lib/wake.ts`),
 the demo does not need it at all, and a login entered early goes through by itself. The homepage downloads
-85 KB (it was 384 KB): the apps behind it load while people read, and CI fails if it grows past 110 KB.
+95 KB (it was 384 KB): the apps behind it load while people read, and CI fails if it grows past 110 KB. The two
+fonts it starts with are 43 KB, cut down to the letters we use and served from our own site.
 
 `.github/workflows/daily-check.yml` uses the live site every morning and emails you if anything is broken. That
 daily use should also stop Supabase pausing the free project after a quiet week. GitHub switches scheduled
 workflows off after 60 days without a commit, and emails first.
+
+## Logging in (`backend/src/services/workspace.service.ts`, `frontend/src/enter`)
+
+- **Where accounts are.** With `DATABASE_URL` in PostgreSQL. Without it, on a developer's computer, in one JSON file per distributor in `backend/.data`: written to a new file, then renamed over the old one, before the answer goes out, so a power cut leaves the old or the new version and never half of one. In production without a database the server refuses to make accounts.
+- **The login token** is good for 90 days and carries a fingerprint of the password hash. A new password or PIN therefore ends all older logins without a list of them. A token older than a day is replaced in the `X-Session` header of any answer.
+- **The recovery code** is made in the browser and sent with the sign-up, so the owner has it even if the answer gets lost. It has 12 letters and digits without those that look alike (59 bits), is stored as a hash, and works once.
+- **Guessing** is limited to 10 wrong tries in 15 minutes for each address. Right ones do not count, so a shop's whole team can log in behind one connection.
+- `logins.ts` cleans up emails, phone numbers and codes. The server and the browser use the same file, and CI compares the two copies.
+
+## Being quick (`frontend/src/workspace/ahead.ts`, `frontend/src/lib`)
+
+- **Ahead of the server.** For everything that makes nothing new (approve, load, deliver, check in, deposit, move stock), the browser runs the same rules on what the owner sees and shows the result at once. Requests go out one after the other, because the second often needs the first. Each answer replaces the picture, and what is still on its way is put on top of it again. A test plays 720 random steps and compares every guess with the server's answer: they are equal, also in what is refused.
+- **Going back.** Each entry of the browser's history has a name, and `address.tsx` remembers how far it was scrolled. The browser's own way would scroll the old page before the new one is there.
+- **Melting** (`melt.ts`) uses View Transitions between places, never inside one, so nobody waits for an effect while working. A click during those 0.24 seconds goes to what is really there, and a device that is too slow for it gets none.
+- **The service worker** answers from its copies only for files that have their version in their name.
 
 ## The live demo (`frontend/src/workspace/demo.ts`)
 
@@ -73,7 +89,32 @@ the server is behind it, for the demo the same rule engine runs in the browser.
 and plans the way: a checked-in truck throws its boxes on the rack and leaves, an approved slip is stamped and
 becomes a crate. Whatever happens, in whatever order and however fast, everything must end up where the list
 says, and nothing may jump. A test runs random working days through the real rules and checks both after every
-step; 4,500 of them (720,000 changes) pass. The canvas only draws. What can be pressed is a real button on top.
+step; 4,500 of them (720,000 changes) pass.
+
+**Drawing.** Without a graphics card, a line thicker than one real pixel is by far the most expensive thing on a canvas.
+So `road/effort.ts` watches how long the frames take. A device that cannot keep up gets lines of one pixel while something
+moves (half the time per picture), and if that is not enough, fewer pixels. Standing still, the picture is always drawn
+as well as it can be. Solids without a dent get all their edges in one stroke, because their visible faces never cover
+each other; the driver's cab and the roof are drawn face by face.
+
+**Pressing.** `draw.ts` also returns where every thing is in the picture: the corners of its box as the camera sees
+them. `pick.ts` takes the outline of those corners (a convex hull), and the nearest thing whose outline holds the
+pointer is the one that is pressed. A rectangle around a slanted rack also covers its neighbours: with those, a fifth
+of all presses on a laptop and up to three of four on a phone went to the wrong rack. Small things get a margin, wider
+for a finger than for a mouse, and ground without a thing belongs to its place. A test presses every rack, crate and
+table at twelve picture sizes. For keyboards and screen readers, the same things are real buttons on top.
+
+**The page** (`workspace/owner/YardPage.tsx`). The place and the thing that is worked on are in the address, so
+Back, a reload and a shared link all work. The layout follows the size of the room it has (container queries), not of
+the window: the panel stands beside the picture, or below it as a sheet that slides over it. `useYard.ts` works out
+everything there is to do once, for the overview, the page and the labels in the picture. On a slow device the picture
+has fewer pixels while it moves, and all of them again when it stands still.
+
+**Double presses.** Idempotency keys protect against a request that is sent again, not against a button that is pressed
+twice: those are two requests with two keys. So `useWorkspace.tsx` gives the same action with the same content, asked
+for again while the first one runs or shortly after, the answer of the first. And because a button that has done its
+work often makes way for another one, the yard page and every dialog ignore a press that comes too soon to be meant
+for what stands there now.
 
 ## Machine learning (`backend/src/ml`, no ML libraries)
 
