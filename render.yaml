@@ -57,7 +57,7 @@ services:
 
   # 3. ChannelPro React Frontend (Free Static Site on Global CDN)
   - type: web
-    name: channelpro-frontend
+    name: channelpro-ind
     runtime: static
     rootDir: frontend
     buildCommand: npm install && npm run build

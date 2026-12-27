@@ -131,7 +131,7 @@ jobs:
         run: |
           # Compares only the service part of each link; never prints either.
           if [ "${BACKEND%%\?*}" = "${FRONTEND%%\?*}" ]; then
-            echo "::error::RENDER_FRONTEND_DEPLOY_HOOK holds the BACKEND's deploy link. Copy the link from channelpro-frontend -> Settings -> Deploy Hook."; exit 1
+            echo "::error::RENDER_FRONTEND_DEPLOY_HOOK holds the BACKEND's deploy link. Copy the link from channelpro-ind -> Settings -> Deploy Hook."; exit 1
           fi
 
       - name: Trigger Render backend deploy
@@ -189,7 +189,7 @@ jobs:
 
       - name: Post-deploy smoke test (frontend)
         env:
-          FRONTEND_URL: https://channelpro-frontend.onrender.com
+          FRONTEND_URL: https://channelpro-ind.onrender.com
         run: |
           for i in $(seq 1 20); do
             live=$(curl -sf --max-time 20 "$FRONTEND_URL/version.json?$i" | jq -r '.commit // empty' 2>/dev/null || true)

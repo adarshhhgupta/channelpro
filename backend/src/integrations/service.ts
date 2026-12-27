@@ -37,7 +37,7 @@ function friendly(err: unknown, name: string): unknown {
 }
 
 const publicBase = () => (process.env.PUBLIC_API_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5000').replace(/\/+$/, '');
-const appUrl = () => (process.env.PUBLIC_APP_URL || 'https://channelpro-frontend.onrender.com').replace(/\/+$/, '');
+const appUrl = () => (process.env.PUBLIC_APP_URL || 'https://channelpro-ind.onrender.com').replace(/\/+$/, '');
 export const webhookUrl = (tenantId: string, p: Provider) => `${publicBase()}/api/webhooks/${p}/${tenantId}`;
 
 /* ------------------------------ Connecting ------------------------------ */

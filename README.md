@@ -11,10 +11,10 @@
 
 For every distribution business in India
 
-[Website](https://channelpro-frontend.onrender.com) · [Live demo](https://channelpro-frontend.onrender.com/demo) · [API health](https://channelpro-backend.onrender.com/api/health) · [Report a bug](https://github.com/adarshhhgupta/channelpro/issues)
+[Website](https://channelpro-ind.onrender.com) · [Live demo](https://channelpro-ind.onrender.com/demo) · [API health](https://channelpro-backend.onrender.com/api/health) · [Report a bug](https://github.com/adarshhhgupta/channelpro/issues)
 
 [![CI](https://github.com/adarshhhgupta/channelpro/actions/workflows/ci.yml/badge.svg)](https://github.com/adarshhhgupta/channelpro/actions/workflows/ci.yml)
-[![Live demo](https://img.shields.io/badge/demo-open_it-2F7D5B?style=flat-square)](https://channelpro-frontend.onrender.com/demo)
+[![Live demo](https://img.shields.io/badge/demo-open_it-2F7D5B?style=flat-square)](https://channelpro-ind.onrender.com/demo)
 [![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![Node.js](https://img.shields.io/badge/Node.js-Express%20%2B%20TypeScript-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://expressjs.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
@@ -32,13 +32,13 @@ For every distribution business in India
 
 | Address | What it is |
 | :--- | :--- |
-| [`/`](https://channelpro-frontend.onrender.com) | **The main page.** What ChannelPro does, who sees what, and the plans. |
-| [`/demo`](https://channelpro-frontend.onrender.com/demo) | **The live demo.** The real app with a sample company, without a login. Every visitor gets a copy that nobody else sees. |
-| [`/free-trial`](https://channelpro-frontend.onrender.com/free-trial) | **A new account.** Three short steps, no card. It ends with a recovery code, the way back in when the password is forgotten. |
-| [`/login`](https://channelpro-frontend.onrender.com/login) | **The way back in.** For owners with email and password, for staff, shops and manufacturers with a PIN. |
-| [`/app`](https://channelpro-frontend.onrender.com/app) | **A distributor's own account.** Godowns, products, shops, manufacturers, staff, and work with real data. |
+| [`/`](https://channelpro-ind.onrender.com) | **The main page.** What ChannelPro does, who sees what, and the plans. |
+| [`/demo`](https://channelpro-ind.onrender.com/demo) | **The live demo.** The real app with a sample company, without a login. Every visitor gets a copy that nobody else sees. |
+| [`/free-trial`](https://channelpro-ind.onrender.com/free-trial) | **A new account.** Three short steps, no card. It ends with a recovery code, the way back in when the password is forgotten. |
+| [`/login`](https://channelpro-ind.onrender.com/login) | **The way back in.** For owners with email and password, for staff, shops and manufacturers with a PIN. |
+| [`/app`](https://channelpro-ind.onrender.com/app) | **A distributor's own account.** Godowns, products, shops, manufacturers, staff, and work with real data. |
 
-The demo can be opened as anybody who works there: [delivery agent](https://channelpro-frontend.onrender.com/demo?as=delivery), [salesperson](https://channelpro-frontend.onrender.com/demo?as=sales), [collection agent](https://channelpro-frontend.onrender.com/demo?as=collection), [banking](https://channelpro-frontend.onrender.com/demo?as=banking), [godown labour](https://channelpro-frontend.onrender.com/demo?as=labour), [retail shop](https://channelpro-frontend.onrender.com/demo?as=retailer) or [manufacturer](https://channelpro-frontend.onrender.com/demo?as=manufacturer).
+The demo can be opened as anybody who works there: [delivery agent](https://channelpro-ind.onrender.com/demo?as=delivery), [salesperson](https://channelpro-ind.onrender.com/demo?as=sales), [collection agent](https://channelpro-ind.onrender.com/demo?as=collection), [banking](https://channelpro-ind.onrender.com/demo?as=banking), [godown labour](https://channelpro-ind.onrender.com/demo?as=labour), [retail shop](https://channelpro-ind.onrender.com/demo?as=retailer) or [manufacturer](https://channelpro-ind.onrender.com/demo?as=manufacturer).
 
 > [!NOTE]
 > The free server sleeps when nobody uses it and needs up to a minute to wake. The main page and the demo open without it. Accounts, and the demo's forecast, risk, route and question pages, wait for it.
@@ -51,7 +51,7 @@ ChannelPro gives all of them one record. The owner, six kinds of staff, the shop
 
 ## What it does
 
-**The yard.** The business as it is right now, in 3D ([try it](https://channelpro-frontend.onrender.com/demo/yard)). Trucks wait at the gate, the racks are as full as the stock, open orders lie on the desk, approved ones stand at the loading bay, and collected cash waits in front of the bank. It can be moved and zoomed like a map, and the work is done right in it: check in a truck, press the rubber stamp to approve, drag a crate onto a van, note a payment, take the cash to the bank. A new owner starts with an empty page and builds the yard step by step.
+**The yard.** The business as it is right now, in 3D ([try it](https://channelpro-ind.onrender.com/demo/yard)). Trucks wait at the gate, the racks are as full as the stock, open orders lie on the desk, approved ones stand at the loading bay, and collected cash waits in front of the bank. It can be moved and zoomed like a map, and the work is done right in it: check in a truck, press the rubber stamp to approve, drag a crate onto a van, note a payment, take the cash to the bank. A new owner starts with an empty page and builds the yard step by step.
 
 **Orders.** From a shop's own login, a salesperson, the phone or a WhatsApp message. Approval checks stock, credit limit and overdue bills, raises the bill and takes the goods out of stock.
 

@@ -3,7 +3,7 @@
 # Run every morning by .github/workflows/daily-check.yml; GitHub emails the owner when it fails.
 set -euo pipefail
 API=${API:-https://channelpro-backend.onrender.com}
-SITE=${SITE:-https://channelpro-frontend.onrender.com}
+SITE=${SITE:-https://channelpro-ind.onrender.com}
 fail() { echo "::error::$1"; exit 1; }
 
 start=$SECONDS
@@ -32,6 +32,6 @@ script=$(grep -o '/assets/index-[^"]*\.js' <<<"$page" | head -1 || true)
 [ -n "$script" ] || fail "The website opens, but its app is missing from the page"
 [[ "$(curl -sf --max-time 60 "$SITE$script")" == *"${API#https://}"* ]] || fail "The website is not connected to the live server"
 for path in demo app; do
-  [[ "$(curl -sf --max-time 60 "$SITE/$path")" == *"$script"* ]] || fail "$SITE/$path does not open. In Render, channelpro-frontend needs the rewrite rule /* to /index.html"
+  [[ "$(curl -sf --max-time 60 "$SITE/$path")" == *"$script"* ]] || fail "$SITE/$path does not open. In Render, channelpro-ind needs the rewrite rule /* to /index.html"
 done
 echo "The website is up and connected"
