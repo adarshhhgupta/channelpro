@@ -11,7 +11,7 @@
 
 For every distribution business in India
 
-[Website](https://channelpro-ind.onrender.com) · [Live demo](https://channelpro-ind.onrender.com/demo) · [API health](https://channelpro-backend.onrender.com/api/health) · [Report a bug](https://github.com/adarshhhgupta/channelpro/issues)
+[Website](https://channelpro-ind.onrender.com) · [Live demo](https://channelpro-ind.onrender.com/demo) · [How it works](#how-an-order-moves) · [Architecture](#architecture) · [Machine learning](#machine-learning) · [CI/CD](#cicd-and-deployment)
 
 [![CI](https://github.com/adarshhhgupta/channelpro/actions/workflows/ci.yml/badge.svg)](https://github.com/adarshhhgupta/channelpro/actions/workflows/ci.yml)
 [![Live demo](https://img.shields.io/badge/demo-open_it-2F7D5B?style=flat-square)](https://channelpro-ind.onrender.com/demo)
@@ -28,80 +28,111 @@ For every distribution business in India
 
 ---
 
-## Where everything is
+## Overview
 
-| Address | What it is |
-| :--- | :--- |
-| [`/`](https://channelpro-ind.onrender.com) | **The main page.** What ChannelPro does, who sees what, and the plans. |
-| [`/demo`](https://channelpro-ind.onrender.com/demo) | **The live demo.** The real app with a sample company, without a login. Every visitor gets a copy that nobody else sees. |
-| [`/free-trial`](https://channelpro-ind.onrender.com/free-trial) | **A new account.** Three short steps, no card. It ends with a recovery code, the way back in when the password is forgotten. |
-| [`/login`](https://channelpro-ind.onrender.com/login) | **The way back in.** For owners with email and password, for staff, shops and manufacturers with a PIN. |
-| [`/app`](https://channelpro-ind.onrender.com/app) | **A distributor's own account.** Godowns, products, shops, manufacturers, staff, and work with real data. |
+A distributor stands between manufacturers and many small shops. Orders arrive by phone and chat, shops expect credit, goods leave the godown before anyone checks what a shop already owes, and cash travels with the staff.
 
-The demo can be opened as anybody who works there: [delivery agent](https://channelpro-ind.onrender.com/demo?as=delivery), [salesperson](https://channelpro-ind.onrender.com/demo?as=sales), [collection agent](https://channelpro-ind.onrender.com/demo?as=collection), [banking](https://channelpro-ind.onrender.com/demo?as=banking), [godown labour](https://channelpro-ind.onrender.com/demo?as=labour), [retail shop](https://channelpro-ind.onrender.com/demo?as=retailer) or [manufacturer](https://channelpro-ind.onrender.com/demo?as=manufacturer).
+**ChannelPro keeps all of it in one record.** The owner, six kinds of staff, retail shops and manufacturers each have their own login and see only their part.
 
-> [!NOTE]
-> The free server sleeps when nobody uses it and needs up to a minute to wake. The main page and the demo open without it. Accounts, and the demo's forecast, risk, route and question pages, wait for it.
+> **Why I built it.** Coming from a business background, I have observed these operations closely since childhood. ChannelPro is my solution to the problems I saw in the daily workflow.
 
-## The problem
+## A look inside
 
-A distributor stands between manufacturers and hundreds of small shops. Shops order by phone and chat and expect credit. Manufacturers want clean purchase orders. Goods leave the godown before anybody checks what a shop already owes, cash travels with the staff, and at the end of the month nobody knows the profit.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/yard.png" alt="3D yard view" /><br /><sub><b>3D yard.</b> Trucks, racks, orders and cash, as they are right now.</sub></td>
+    <td width="50%"><img src="docs/images/orders.png" alt="Orders waiting for approval" /><br /><sub><b>Orders.</b> One press raises the bill and reduces stock.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/forecast.png" alt="Forecast and reorder suggestions" /><br /><sub><b>Forecast.</b> What will sell, and what to reorder.</sub></td>
+    <td width="50%"><img src="docs/images/money.png" alt="Profit and loss" /><br /><sub><b>Money and profit.</b> Visible only to the owner.</sub></td>
+  </tr>
+</table>
 
-ChannelPro gives all of them one record. The owner, six kinds of staff, the shops and the manufacturers each log in and see exactly their part of it.
+<sub>All screens show sample data.</sub>
 
-## What it does
+### Try it as any role
 
-**The yard.** The business as it is right now, in 3D ([try it](https://channelpro-ind.onrender.com/demo/yard)). Trucks wait at the gate, the racks are as full as the stock, open orders lie on the desk, approved ones stand at the loading bay, and collected cash waits in front of the bank. It can be moved and zoomed like a map, and the work is done right in it: check in a truck, press the rubber stamp to approve, drag a crate onto a van, note a payment, take the cash to the bank. A new owner starts with an empty page and builds the yard step by step.
+No sign up needed: [Owner](https://channelpro-ind.onrender.com/demo) · [Delivery agent](https://channelpro-ind.onrender.com/demo?as=delivery) · [Salesperson](https://channelpro-ind.onrender.com/demo?as=sales) · [Collection agent](https://channelpro-ind.onrender.com/demo?as=collection) · [Banking](https://channelpro-ind.onrender.com/demo?as=banking) · [Godown labour](https://channelpro-ind.onrender.com/demo?as=labour) · [Retail shop](https://channelpro-ind.onrender.com/demo?as=retailer) · [Manufacturer](https://channelpro-ind.onrender.com/demo?as=manufacturer)
 
-**Orders.** From a shop's own login, a salesperson, the phone or a WhatsApp message. Approval checks stock, credit limit and overdue bills, raises the bill and takes the goods out of stock.
-
-**Godowns.** Several of them, each with a maximum capacity that no stock-in can break, transfers, and a history for every change.
-
-**Deliveries.** Routes planned for each van, stops in order on the agent's phone, and payment collected at the door.
-
-**Money, only for the owner.** Who owes what, cash still with the staff, deposits, expenses, and profit and loss. What staff may not see is never sent to their phones, and a test checks it.
-
-**Team.** Logins with a phone number and PIN, attendance, tasks, and a day report that fills itself.
-
-**The smart part.** All of it runs on the server without paid AI:
-
-- Sales forecast for the next four weeks, with suggested purchase orders
-- Unusual orders, large write-offs and shops likely to pay late
-- Questions in English or Hinglish, answered from live data and the company's policies
-- A tamper-evident history of every change, and an [MCP](https://modelcontextprotocol.io) endpoint for AI assistants
-
-**Coming next.** Tally-style books, GST invoices, payment reminders, damage returns and near-expiry clearance can be tried in the demo. They will move to real accounts one by one.
-
-## How it is built
+## How an order moves
 
 ```mermaid
 flowchart LR
-    subgraph Browser
-        Home["/ main page"]
-        Demo["/demo live demo"]
-        App["/app own account"]
-    end
-    API["Express + TypeScript API"]
-    DB[("PostgreSQL")]
-    ML["Python AI service<br/>(optional, off by default)"]
-
-    Demo -->|"only for the smart pages"| API
-    App --> API
-    API --> DB
-    API -.-> ML
+    A["Order placed<br/>shop, sales or WhatsApp"] --> B["Owner approves<br/>stock and credit checked"]
+    B --> C["Bill raised<br/>stock reduced"]
+    C --> D["Loaded and delivered"]
+    D --> E["Money collected"]
+    E --> F["Deposited in bank"]
 ```
 
-- **One set of rules.** `workspace.engine.ts` decides everything: who may do what, and what follows from it. It has no input or output of its own, so the server runs it for real accounts and the browser runs the same file for the demo. CI fails if the two copies differ.
-- **The demo is a list of steps.** A visit is a start time and what the visitor did. It is replayed in the browser, survives a reload and works in two tabs. The server can replay it too, so nothing of the demo is stored in the database.
-- **Exactly once.** Versioned saves, idempotency keys, a transactional outbox and verified webhooks: a repeated tap, two servers at once or a lost connection never book anything twice.
-- **Hard to bring down.** A crash test cuts the database, floods the server and feeds it bad input on every push.
-- **Machine learning without libraries.** Forecasts, anomaly detection, late-payment risk and vehicle routing are written in TypeScript and measured against simple baselines.
-- **No waiting for a server that is far away.** What the owner does is on the screen at once, worked out by the same rules in the browser. The server's answer takes its place; if it says no, the change is taken back.
-- **3D without libraries.** The yard, the road on the homepage and the pictures beside the login are drawn on a canvas. Everything in the yard is a real button, so a keyboard and a screen reader reach it too. The homepage downloads 95 KB.
+## Features
 
-The reasons, the algorithms and the measured results are in **[docs/engineering.md](docs/engineering.md)**.
+| Area | What it does |
+| :--- | :--- |
+| **Orders** | From a shop login, a salesperson, the phone or a WhatsApp message |
+| **Godowns** | Several godowns with capacity limits, transfers and a history of every change |
+| **Deliveries** | A planned route for each van, and payment collected at the door |
+| **Money** | Who owes what, cash with staff, deposits, expenses, profit and loss |
+| **Team** | Phone and PIN logins, attendance, tasks and day reports |
+| **Intelligence** | Forecasting, risk alerts and questions in English or Hinglish |
 
-### The database
+## Architecture
+
+```mermaid
+flowchart LR
+    U["Owner, staff,<br/>shop, manufacturer"] --> W["React web app"]
+    W --> API["Express API"]
+    API --> DB[("PostgreSQL<br/>Supabase")]
+    API --> ML["Machine learning<br/>(worker thread)"]
+    API <--> R["Razorpay API"]
+    API <--> WA["WhatsApp Business API"]
+    API -.-> AI["Python AI service<br/>(optional)"]
+```
+
+| Layer | Technology | Why it is used |
+| :--- | :--- | :--- |
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS | Many role screens share the same parts, and type checks catch money and stock mistakes early |
+| 3D view | Canvas 2D | A 3D yard without a 3D library, so pages stay light |
+| Backend | Node.js, Express, TypeScript | The same language as the frontend, so business rules are shared |
+| Security | JWT, bcrypt, rate limits | Signed logins, and passwords and PINs stored only as hashes |
+| Database | PostgreSQL 16 | Connected business records need to be reliable |
+| Mobile | Capacitor | An Android project in [`frontend/android`](frontend/android) |
+
+### Design decisions
+
+- **One set of rules.** `workspace.engine.ts` decides who may do what and what follows. The server runs it for real accounts and the browser runs the same file for the demo. CI fails if the two copies differ.
+- **Nothing is booked twice.** Versioned saves, idempotency keys, a transactional outbox and verified webhooks handle repeated taps and lost connections.
+- **Fast on screen.** A change appears at once, and is taken back if the server refuses it.
+
+## Machine learning
+
+The models are written in TypeScript without ML libraries.
+
+```mermaid
+flowchart LR
+    S["Past sales"] --> W["Weekly totals"] --> M["Six methods compete<br/>on earlier weeks"] --> F["4 week forecast"] --> O["Reorder suggestion"]
+```
+
+| Task | Method |
+| :--- | :--- |
+| Demand forecasting | Moving average, exponential smoothing, damped trend, TSB, boosted trees and a blend |
+| Safety stock | Based on how wrong past forecasts were |
+| Unusual orders | Isolation Forest |
+| Late payment risk | Logistic regression |
+| Question routing | Naive Bayes |
+| Delivery routes | Clarke-Wright savings with local search |
+
+The algorithms and measured results are in [docs/engineering.md](docs/engineering.md).
+
+## Payments and WhatsApp
+
+A business connects its own accounts. Keys are stored encrypted, and every incoming event is checked by its signature.
+
+- **Razorpay:** a payment link is created for a bill, and the payment is confirmed back to the server.
+- **WhatsApp:** a shop's message is read into an order and the shop gets a reply. Unclear items go for manual review.
+
+## Database
 
 Every distributor's data is separate, and every table has row security switched on.
 
@@ -116,6 +147,23 @@ Every distributor's data is separate, and every table has row security switched 
 | `ws_integrations` | Connected Razorpay and WhatsApp accounts, encrypted |
 
 `backend/migrations/` also creates the tables of the first version. They go when its last five tools have moved.
+
+## CI/CD and deployment
+
+```mermaid
+flowchart LR
+    P["Push to main"] --> C["Type check<br/>and build"] --> T["Tests on a real<br/>PostgreSQL"] --> X["Crash and<br/>restore tests"] --> D{"All passed?"}
+    D -->|Yes| R["Deploy the same<br/>commit to Render"] --> V["Check the live site"]
+    D -->|No| N["Nothing is deployed"]
+```
+
+| Part | Where it runs |
+| :--- | :--- |
+| Frontend | Render static site |
+| API and AI service | Render web services |
+| Database | Supabase PostgreSQL |
+| Pipeline | [GitHub Actions](.github/workflows/ci.yml) with private Render deploy hooks |
+| Backups | Encrypted, restored once as a test ([how to switch it on](docs/engineering.md#backups)) |
 
 ## Run it on your computer
 
@@ -143,27 +191,6 @@ cd backend && npm run test:crash  # attacks the compiled server
 cd frontend && npm test           # YARD_SEEDS=1000 plays more random days through the yard
 cd ml_service && python -m pytest
 ```
-
-## Deployment
-
-A push to `main` runs every check in [GitHub Actions](.github/workflows/ci.yml). Only when all of them pass are the services deployed to Render ([`render.yaml`](render.yaml)), and the live site is checked afterwards.
-
-| Part | Where |
-| :--- | :--- |
-| Frontend | Render static site |
-| API and AI service | Render web services, free plan |
-| Database | Supabase PostgreSQL |
-| Backups | Nightly, encrypted, and restored once as a test ([how to switch it on](docs/engineering.md#backups)) |
-
-## Tech stack
-
-| Layer | Technology |
-| :--- | :--- |
-| Frontend | React 18, TypeScript, Vite, Tailwind CSS, Canvas 2D |
-| Backend | Node.js, Express, TypeScript, bcrypt, JWT, pino |
-| Database | PostgreSQL 16 |
-| AI service | Python, FastAPI, Anthropic SDK |
-| Mobile | Capacitor project for Android in [`frontend/android`](frontend/android) |
 
 <details>
 <summary><b>API</b></summary>
@@ -197,14 +224,20 @@ The routes of the first version (`/api/orders`, `/api/books`, `/api/returns` and
 
 </details>
 
-## What is next
+## Roadmap
 
-- [ ] Move the five tools from the demo into real accounts: books, GST invoices, reminders, returns and clearance
-- [ ] Then remove the server code and the tables of the first version
+- [ ] Move books, GST invoices, reminders, returns and clearance from the demo into real accounts
+- [ ] Remove the server code and tables of the first version
 - [ ] Collect plan fees when a trial ends
 - [ ] E-invoices and e-way bills through the GST portal
-- [ ] Notifications on the phone and through WhatsApp
+- [ ] Phone and WhatsApp notifications
 
-## License and author
+---
 
-Created by **Adarsh Kumar Gupta**. [MIT License](LICENSE).
+<div align="center">
+
+Built by **Adarsh Kumar Gupta** · [GitHub](https://github.com/adarshhhgupta) · [MIT License](LICENSE)
+
+If you try ChannelPro, share your feedback through [issues](https://github.com/adarshhhgupta/channelpro/issues).
+
+</div>
