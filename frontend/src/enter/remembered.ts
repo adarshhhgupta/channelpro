@@ -1,3 +1,4 @@
+import { apart } from '../lib/config';
 import type { WsView } from '../workspace/engine';
 
 /**
@@ -6,7 +7,7 @@ import type { WsView } from '../workspace/engine';
  */
 export type Remembered = { name: string; company: string; does: string } & ({ kind: 'owner'; email: string } | { kind: 'pin'; code: string; phone: string });
 
-const KEY = 'channelpro-logins';
+const KEY = apart('channelpro-logins');
 /** A shop's counter or a godown's phone is often used by several people. */
 const MOST = 5;
 

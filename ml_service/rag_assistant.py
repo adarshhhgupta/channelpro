@@ -52,12 +52,12 @@ DOCUMENTS_KB = [
     {
         "source_doc": "Distributor Policy Manual 2026.pdf",
         "section_title": "Return & Exchange Policy",
-        "chunk_text": "Godrej Consumer Products damaged goods policy: Retailers may report damaged units within 72 hours of delivery. Damaged units with verified batch numbers are batch-shipped back to Godrej warehouse every Friday. Credit notes are issued to distributor within 5 working days of batch receipt."
+        "chunk_text": "Damaged goods policy: Retailers may report damaged units within 72 hours of delivery. Damaged units with verified batch numbers are batch-shipped back to the manufacturer every Friday. Credit notes are issued to distributor within 5 working days of batch receipt."
     },
     {
-        "source_doc": "Pharma Storage SOP v4.pdf",
+        "source_doc": "Storage SOP v4.pdf",
         "section_title": "Temperature & Aging Storage Rules",
-        "chunk_text": "Cipla Health storage guidelines: ORS and Nicotex products must be stored in cool dry area below 25°C. Stock aging past 60 days must trigger automated promotional coupons (12% off) to clear inventory before reaching 75% of total shelf life."
+        "chunk_text": "Storage guidelines: Goods must be stored in a cool dry area below 25°C unless the manufacturer states otherwise. Stock aging past 60 days must trigger automated promotional coupons (12% off) to clear inventory before reaching 75% of total shelf life."
     },
     {
         "source_doc": "ChannelPro Operational Guidelines.pdf",

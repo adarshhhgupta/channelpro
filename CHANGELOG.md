@@ -4,6 +4,7 @@
 
 ### Logging in that can be trusted
 - **On your own computer, accounts stay.** Without a database the server used to keep them only in memory, so every restart forgot them. Now each account is a file in `backend/.data`, written before the answer is sent. On the live site accounts are in the cloud database, as before, and the server refuses to make one when it could not keep it.
+- **One account in both places**: `npm run live` in `frontend` opens the site on your computer with the live server behind it. `npm run dev` stays a test copy. The browser keeps the two apart.
 - **The login remembers people, not passwords.** Whoever has logged in on a device before is greeted by name and only types the password or PIN. Several people can share a phone.
 - **A recovery code** at sign-up, and `/login/forgot` to choose a new password with it. Older accounts are reminded to make one.
 - **You stay logged in for 90 days** from the last visit, or only until the tab is closed if you prefer that. A new password or PIN logs out all other devices. Settings has a card for all of it, and says where the data is kept.

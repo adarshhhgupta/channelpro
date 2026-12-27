@@ -58,7 +58,7 @@ export const LandingPage: React.FC<{ hasSession?: boolean }> = ({ hasSession }) 
       {/* Hero */}
       <section className="max-w-[1180px] mx-auto px-4 sm:px-8 pt-24 sm:pt-32 pb-12 sm:pb-20 grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-x-14 gap-y-8 lg:gap-y-7">
         <Reveal className="lg:self-end">
-          <div className="mono text-[11px] tracking-wider uppercase text-[var(--slate)] mb-3 sm:mb-4">For FMCG, pharma and food distributors</div>
+          <div className="mono text-[11px] tracking-wider uppercase text-[var(--slate)] mb-3 sm:mb-4">For every distribution business</div>
           <h1 className="display font-semibold text-3xl sm:text-5xl lg:text-[56px] leading-[1.08] tracking-tight m-0">
             Run your whole distribution business from your phone.
           </h1>

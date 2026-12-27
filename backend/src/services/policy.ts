@@ -13,12 +13,12 @@ const DOCS = [
   {
     source: 'Distributor Policy Manual 2026.pdf',
     section: 'Return & Exchange Policy',
-    text: 'Godrej Consumer Products damaged goods policy: Retailers may report damaged units within 72 hours of delivery. Damaged units with verified batch numbers are batch-shipped back to Godrej warehouse every Friday. Credit notes are issued to distributor within 5 working days of batch receipt.',
+    text: 'Damaged goods policy: Retailers may report damaged units within 72 hours of delivery. Damaged units with verified batch numbers are batch-shipped back to the manufacturer every Friday. Credit notes are issued to distributor within 5 working days of batch receipt.',
   },
   {
-    source: 'Pharma Storage SOP v4.pdf',
+    source: 'Storage SOP v4.pdf',
     section: 'Temperature & Aging Storage Rules',
-    text: 'Cipla Health storage guidelines: ORS and Nicotex products must be stored in cool dry area below 25°C. Stock aging past 60 days must trigger automated promotional coupons (12% off) to clear inventory before reaching 75% of total shelf life.',
+    text: 'Storage guidelines: Goods must be stored in a cool dry area below 25°C unless the manufacturer states otherwise. Stock aging past 60 days must trigger automated promotional coupons (12% off) to clear inventory before reaching 75% of total shelf life.',
   },
   {
     source: 'ChannelPro Operational Guidelines.pdf',
@@ -35,7 +35,7 @@ const DOCS = [
 /** Words people use, English and Hinglish, mapped to the words in the documents. */
 const SAME: Record<string, string> = {
   return: 'return exchange', refund: 'return credit note', wapas: 'return', vapas: 'return', broken: 'damaged', toota: 'damaged', tuta: 'damaged', kharab: 'damaged', defective: 'damaged', exchange: 'exchange', replace: 'exchange',
-  store: 'stored storage', keep: 'stored', rakhna: 'stored', cold: 'cool temperature', temp: 'temperature', thanda: 'cool', medicine: 'pharma storage', dawai: 'pharma storage', expiry: 'shelf aging', expired: 'shelf aging', old: 'aging', purana: 'aging', discount: 'coupons off',
+  store: 'stored storage', keep: 'stored', rakhna: 'stored', cold: 'cool temperature', temp: 'temperature', thanda: 'cool', medicine: 'stored storage', dawai: 'stored storage', expiry: 'shelf aging', expired: 'shelf aging', old: 'aging', purana: 'aging', discount: 'coupons off',
   credit: 'credit', udhaar: 'credit', limit: 'limit breaches', advance: 'prepaid', dispatch: 'dispatch', hold: 'held', stuck: 'held', override: 'exception overrides', approve: 'approval',
   short: 'short shipment discrepancy', missing: 'short discrepancy', less: 'short discrepancy', kam: 'short discrepancy', receive: 'receipt inbound', truck: 'inbound shipment', count: 'count physical', mismatch: 'discrepancy',
 };
@@ -56,7 +56,7 @@ const idf = (t: string) => {
   return Math.log(1 + (INDEX.length - n + 0.5) / (n + 0.5));
 };
 
-const HELP = 'You can ask about returns and damaged goods, how to store medicines, credit limits and held orders, or short deliveries.';
+const HELP = 'You can ask about returns and damaged goods, how to store stock, credit limits and held orders, or short deliveries.';
 
 export function smallTalk(q: string): PolicyAnswer | null {
   const t = q.toLowerCase().replace(/[^a-z\s]/g, '').replace(/\s+/g, ' ').trim();

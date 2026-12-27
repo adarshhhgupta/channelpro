@@ -9,7 +9,7 @@
 
 **Runs a distributor's whole day: orders, godown, deliveries, collections and the team.**
 
-For FMCG, pharma and food distributors in India
+For every distribution business in India
 
 [Website](https://channelpro-frontend.onrender.com) · [Live demo](https://channelpro-frontend.onrender.com/demo) · [API health](https://channelpro-backend.onrender.com/api/health) · [Report a bug](https://github.com/adarshhhgupta/channelpro/issues)
 
@@ -128,6 +128,8 @@ cd channelpro
 cd backend && npm install && npm run dev      # http://localhost:5000
 cd frontend && npm install && npm run dev     # http://localhost:3000, in a second terminal
 ```
+
+To use the accounts of the live website on your own computer, run `npm run live` in `frontend` instead. It needs no backend, and what you do there is real.
 
 To use a real database, copy [`backend/.env.example`](backend/.env.example) to `backend/.env` and set `DATABASE_URL`. The server creates its tables when it starts. The other settings are explained in the same file.
 

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, X } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { go, Link, useAddress } from '../lib/address';
+import { LIVE_FROM_HERE } from '../lib/config';
 import { ApiError, session, type SignedIn, wsApi } from '../workspace/api';
 import { emailOf, goodPassword, isEmail, likelyEmail, phoneOf, recoveryOf } from '../workspace/logins';
 import { WakingNote } from '../workspace/WakingNote';
@@ -115,8 +116,9 @@ export const LoginPage: React.FC = () => {
           </div>
         </div>
         <p role="status" className={welcome ? 'gate-welcome' : 'sr-only'}>{welcome ? `Come in, ${welcome}` : ''}</p>
+        {LIVE_FROM_HERE && <p className={`gate-local ${welcome ? 'is-gone' : ''}`}>Connected to the live website. Accounts work here and there, and everything you do is real.</p>}
         {local && (
-          <p className={`gate-local ${welcome ? 'is-gone' : ''}`}>This is a test copy on your own computer. Accounts made here are kept on this computer, and accounts of the live website do not work here.</p>
+          <p className={`gate-local ${welcome ? 'is-gone' : ''}`}>This is a test copy on your own computer. Accounts made here are kept on this computer, and accounts of the live website do not work here. For those, start the site with <code>npm run live</code>.</p>
         )}
       </main>
     </div>

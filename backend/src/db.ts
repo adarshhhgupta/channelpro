@@ -110,9 +110,9 @@ class InMemoryStore {
   products: Product[] = [
     { sku: 'GC-SOAP-75G', name: 'Cinthol Original Soap 75g (Pack of 4)', category: 'Personal Care', manufacturerId: 'mfg_01', unitPrice: 140, costPrice: 112, reorderPoint: 120, safetyStock: 30, unitOfMeasure: 'Packs', currentStock: 180 },
     { sku: 'GC-HIT-400ML', name: 'Godrej Kala HIT Mosquito Spray 400ml', category: 'Household', manufacturerId: 'mfg_01', unitPrice: 230, costPrice: 184, reorderPoint: 80, safetyStock: 20, unitOfMeasure: 'Cans', currentStock: 45 },
-    { sku: 'CH-ORSL-200ML', name: 'Cipla ORS Apple Flavor 200ml Liquid', category: 'Pharma Wellness', manufacturerId: 'mfg_02', unitPrice: 35, costPrice: 26.5, reorderPoint: 250, safetyStock: 50, unitOfMeasure: 'Tetrapacks', currentStock: 320 },
-    { sku: 'CH-NICO-4MG', name: 'Nicotex Mint Chewing Gum 4mg (9s)', category: 'Pharma Wellness', manufacturerId: 'mfg_02', unitPrice: 110, costPrice: 85, reorderPoint: 40, safetyStock: 10, unitOfMeasure: 'Strips', currentStock: 25 },
-    { sku: 'DB-HONEY-500G', name: 'Dabur 100% Pure Honey 500g Squeeze Bottle', category: 'FMCG Foods', manufacturerId: 'mfg_03', unitPrice: 245, costPrice: 196, reorderPoint: 60, safetyStock: 15, unitOfMeasure: 'Jars', currentStock: 95 },
+    { sku: 'CH-ORSL-200ML', name: 'Cipla ORS Apple Flavor 200ml Liquid', category: 'Health and Wellness', manufacturerId: 'mfg_02', unitPrice: 35, costPrice: 26.5, reorderPoint: 250, safetyStock: 50, unitOfMeasure: 'Tetrapacks', currentStock: 320 },
+    { sku: 'CH-NICO-4MG', name: 'Nicotex Mint Chewing Gum 4mg (9s)', category: 'Health and Wellness', manufacturerId: 'mfg_02', unitPrice: 110, costPrice: 85, reorderPoint: 40, safetyStock: 10, unitOfMeasure: 'Strips', currentStock: 25 },
+    { sku: 'DB-HONEY-500G', name: 'Dabur 100% Pure Honey 500g Squeeze Bottle', category: 'Packaged Foods', manufacturerId: 'mfg_03', unitPrice: 245, costPrice: 196, reorderPoint: 60, safetyStock: 15, unitOfMeasure: 'Jars', currentStock: 95 },
   ];
 
   stockMovements: StockMovement[] = [

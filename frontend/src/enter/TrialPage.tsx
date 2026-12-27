@@ -3,6 +3,7 @@ import { ArrowLeft, Check } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { go, Link, useAddress } from '../lib/address';
+import { LIVE_FROM_HERE } from '../lib/config';
 import { ApiError, session, wsApi } from '../workspace/api';
 import { emailOf, goodPassword, isEmail, likelyEmail, phoneOf } from '../workspace/logins';
 import { PLANS, type PlanId, TRIAL_DAYS } from '../workspace/plans';
@@ -222,7 +223,8 @@ export const TrialPage: React.FC = () => {
                   <Go tone="ink" busy={busy}>{step === 2 ? 'Create my account' : 'Next'}</Go>
                 </div>
               </div>
-              {local && <p className="trial-local">This is a test copy on your own computer. The account you make here is kept on this computer and is not on the live website.</p>}
+              {LIVE_FROM_HERE && <p className="trial-local">Connected to the live website. The account you make here works there too.</p>}
+              {local && <p className="trial-local">This is a test copy on your own computer. The account you make here is kept on this computer and is not on the live website. For one that works in both, start the site with <code>npm run live</code>.</p>}
             </form>
           )}
         </main>

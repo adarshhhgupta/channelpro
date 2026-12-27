@@ -28,9 +28,9 @@ ON CONFLICT (retailer_id) DO NOTHING;
 INSERT INTO products (sku, name, category, manufacturer_id, unit_price, cost_price, reorder_point, safety_stock, unit_of_measure) VALUES
 ('GC-SOAP-75G', 'Cinthol Original Soap 75g (Pack of 4)', 'Personal Care', 'mfg_01', 140.00, 112.00, 120, 30, 'Packs'),
 ('GC-HIT-400ML', 'Godrej Kala HIT Mosquito Spray 400ml', 'Household', 'mfg_01', 230.00, 184.00, 80, 20, 'Cans'),
-('CH-ORSL-200ML', 'Cipla ORS Apple Flavor 200ml Liquid', 'Pharma Wellness', 'mfg_02', 35.00, 26.50, 250, 50, 'Tetrapacks'),
-('CH-NICO-4MG', 'Nicotex Mint Chewing Gum 4mg (9s)', 'Pharma Wellness', 'mfg_02', 110.00, 85.00, 40, 10, 'Strips'),
-('DB-HONEY-500G', 'Dabur 100% Pure Honey 500g Squeeze Bottle', 'FMCG Foods', 'mfg_03', 245.00, 196.00, 60, 15, 'Jars')
+('CH-ORSL-200ML', 'Cipla ORS Apple Flavor 200ml Liquid', 'Health and Wellness', 'mfg_02', 35.00, 26.50, 250, 50, 'Tetrapacks'),
+('CH-NICO-4MG', 'Nicotex Mint Chewing Gum 4mg (9s)', 'Health and Wellness', 'mfg_02', 110.00, 85.00, 40, 10, 'Strips'),
+('DB-HONEY-500G', 'Dabur 100% Pure Honey 500g Squeeze Bottle', 'Packaged Foods', 'mfg_03', 245.00, 196.00, 60, 15, 'Jars')
 ON CONFLICT (sku) DO NOTHING;
 
 -- 4. Initial Stock Batches & Ledger Movement
@@ -115,7 +115,7 @@ ON CONFLICT (code) DO NOTHING;
 -- 11. Document Chunks for RAG Assistant Grounded Context
 INSERT INTO document_chunks (id, source_doc, section_title, manufacturer_id, chunk_text) VALUES
 ('doc_01', 'Distributor Policy Manual 2026.pdf', 'Return & Exchange Policy', 'mfg_01', 'Godrej Consumer Products damaged goods policy: Retailers may report damaged units within 72 hours of delivery. Damaged units with verified batch numbers are batch-shipped back to Godrej warehouse every Friday. Credit notes are issued to distributor within 5 working days of batch receipt.'),
-('doc_02', 'Pharma Storage SOP v4.pdf', 'Temperature & Aging Storage Rules', 'mfg_02', 'Cipla Health storage guidelines: ORS and Nicotex products must be stored in cool dry area below 25°C. Stock aging past 60 days must trigger automated promotional coupons to clear inventory before reaching 75% of total shelf life.'),
+('doc_02', 'Storage SOP v4.pdf', 'Temperature & Aging Storage Rules', 'mfg_02', 'Storage guidelines: Goods must be stored in a cool dry area below 25°C unless the manufacturer states otherwise. Stock aging past 60 days must trigger automated promotional coupons to clear inventory before reaching 75% of total shelf life.'),
 ('doc_03', 'ChannelPro Operational Guidelines.pdf', 'Payment Gated Dispatch Protocol', NULL, 'Payment Gate Protocol: Orders from prepaid retailers remain in Held status until payment proof is verified. Credit limit breaches require explicit Exception Approval by a Distributor Manager with recorded rationale.')
 ON CONFLICT (id) DO NOTHING;
 

@@ -1,9 +1,9 @@
 import type { WsCommand, WsView } from './engine';
 import type { DemoVisit } from './sample';
 
-import { API_BASE } from '../lib/config';
+import { API_BASE, apart } from '../lib/config';
 import { serverAnswered } from '../lib/wake';
-const TOKEN_KEY = 'channelpro-ws-token';
+const TOKEN_KEY = apart('channelpro-ws-token');
 
 export type OwnerView = Extract<WsView, { role: 'owner' }>;
 export type StaffView = Extract<WsView, { role: 'staff' }>;
