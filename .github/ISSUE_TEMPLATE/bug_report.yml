@@ -1,0 +1,46 @@
+name: Bug report
+description: Something does not work as it should
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out passwords, PINs, recovery codes and real customer data. For security problems, see SECURITY.md.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repeat it
+      placeholder: |
+        1. Open ...
+        2. Press ...
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - Live demo
+        - Live site with an account
+        - On my own computer
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: Logged in as
+      options:
+        - Not logged in
+        - Owner
+        - Staff
+        - Retail shop
+        - Manufacturer
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: Android phone, Chrome
