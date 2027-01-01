@@ -224,6 +224,10 @@ The routes of the first version (`/api/orders`, `/api/books`, `/api/returns` and
 
 </details>
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), and report security problems as described in [SECURITY.md](SECURITY.md).
+
 ## Roadmap
 
 - [ ] Move books, GST invoices, reminders, returns and clearance from the demo into real accounts
