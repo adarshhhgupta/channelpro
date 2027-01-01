@@ -155,7 +155,10 @@ describePg('ChannelPro books API (PostgreSQL Integration)', () => {
     expect(xml.status).toBe(200);
     expect(xml.headers['content-type']).toMatch(/xml/);
     expect(xml.text).toContain('<ENVELOPE>');
-    const gst = await request(app).get('/api/books/reports/gst').query({ month: today().slice(0, 7) }).set(auth('distributor'));
+    // The bill in the sample data is two days old, so early in a month it belongs to the month before.
+    const book = await request(app).get('/api/books/reports/dayBook').set(auth('distributor'));
+    const bill = book.body.vouchers.find((v: { number: string }) => v.number === 'INV-8801');
+    const gst = await request(app).get('/api/books/reports/gst').query({ month: bill.date.slice(0, 7) }).set(auth('distributor'));
     expect(gst.status).toBe(200);
     expect(gst.body.gstr1.b2b.length).toBeGreaterThan(0);
   });
