@@ -70,6 +70,8 @@ jobs:
           cmp backend/src/engines/workspace.engine.ts frontend/src/workspace/engine.ts
           cmp backend/src/engines/plans.ts frontend/src/workspace/plans.ts
           cmp backend/src/engines/logins.ts frontend/src/workspace/logins.ts
+          cmp backend/src/engines/accounts.engine.ts frontend/src/lib/accounts.engine.ts
+          cmp backend/src/engines/insights.engine.ts frontend/src/lib/insights.engine.ts
           sed "s#'./workspace.engine'#'./engine'#" backend/src/engines/workspace.sample.ts | cmp - frontend/src/workspace/sample.ts
 
       - name: Test frontend
